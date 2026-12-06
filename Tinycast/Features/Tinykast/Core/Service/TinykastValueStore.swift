@@ -23,6 +23,15 @@ final class TinykastValueStore {
         notify()
     }
 
+    func bool(_ key: String) -> Bool { defaults.bool(forKey: key) }
+
+    func set(_ value: Bool, for key: String) {
+        guard value != bool(key) else { return }
+        defaults.set(value, forKey: key)
+        revision += 1
+        notify()
+    }
+
     func reload() { notify() }
 
     /// Runs after any change, this process's or the peer's, until the token is removed.

@@ -1,7 +1,10 @@
 import Foundation
 
 extension TinykastServices {
+    private static let hudSlot: CGFloat = 52
+
     init(core: AppCore) {
+        let transcription = TinykastTranscription(core: core)
         self.init(
             prepareClipboardWrite: { [weak core] in core?.clipboardManager.prepareForTinycastPasteboardMutation() },
             didWriteClipboard: { [weak core] in
@@ -19,6 +22,33 @@ extension TinykastServices {
                         id: action.defaultsKey, shortcut: shortcut,
                         onKeyDown: { [weak hotKeys] _ in hotKeys?.perform(action) }, onKeyUp: nil)
                 }
+            },
+            transcribe: { try await transcription.transcribe($0) },
+            makeHUD: { [weak core] dwell in
+                HUDPresenter(
+                    anchor: .edgeInset(Theme.Size.hudEdgeOffset + Self.hudSlot), dwell: dwell,
+                    screen: { core?.settings.openOnCursorScreen == true ? .underCursor : .primary })
+            },
+            makeWindow: { [weak core] title, size, autosaveName in
+                AppWindowController(
+                    title: title, contentSize: size, resizable: true, autosaveName: autosaveName,
+                    activation: core?.activationPolicy, closesOnEscape: true)
             })
+    }
+}
+
+/// Builds the Dictation bridge on first use, so an add-on that never transcribes never touches Dictation.
+@MainActor
+private final class TinykastTranscription {
+    private weak var core: AppCore?
+    private var runner: TinykastTranscriptionRunner?
+
+    init(core: AppCore) { self.core = core }
+
+    func transcribe(_ audio: URL) async throws -> String {
+        guard let core else { throw TinykastTranscribeError.unavailable }
+        let runner = runner ?? TinykastTranscriptionRunner(dictation: TinykastDictationBridge(core: core))
+        self.runner = runner
+        return try await runner.transcribe(audio)
     }
 }

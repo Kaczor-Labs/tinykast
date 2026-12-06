@@ -19,6 +19,8 @@ final class TinykastContext {
     private(set) var unavailableCommands: Set<String> = []
     /// Returns true to claim a link from the add-on corner of the app's scheme.
     @ObservationIgnored private(set) var openLink: (@MainActor (URL) -> Bool)?
+    /// Returns true to take a link or file the add-on declared through `switchID(opening:)`.
+    @ObservationIgnored private(set) var openURL: (@MainActor (URL) -> Bool)?
 
     init(
         switchStore: TinykastSwitchStore, values: TinykastValueStore, feedback: TinykastFeedback,
@@ -67,6 +69,8 @@ final class TinykastContext {
 
     func handleLinks(_ handler: (@MainActor (URL) -> Bool)?) { openLink = handler }
 
+    func handleOpenURL(_ handler: (@MainActor (URL) -> Bool)?) { openURL = handler }
+
     func attach(_ module: any TinykastModule) { self.module = module }
 
     /// Called after the module stopped: everything it claimed goes with it.
@@ -75,5 +79,6 @@ final class TinykastContext {
         wantedTaps.removeAll()
         unavailableCommands = []
         openLink = nil
+        openURL = nil
     }
 }

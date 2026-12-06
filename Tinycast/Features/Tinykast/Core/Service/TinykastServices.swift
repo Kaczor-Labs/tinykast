@@ -9,4 +9,11 @@ struct TinykastServices {
     var didWriteClipboard: @MainActor (_ changeCount: Int) -> Void = { _ in }
     /// Takes a command's shortcut off the keyboard until the returned closure puts it back.
     var releaseShortcut: @MainActor (_ entryID: String) -> @MainActor () -> Void = { _ in {} }
+    /// Speech to text through the user's own Dictation model; throws `TinykastTranscribeError`.
+    var transcribe: @MainActor @Sendable (URL) async throws -> String = { _ in
+        throw TinykastTranscribeError.unavailable
+    }
+    /// A pill of the add-on's own, one slot above the message pill, so neither replaces the other.
+    var makeHUD: (@MainActor (_ dwell: TimeInterval) -> HUDPresenter)?
+    var makeWindow: (@MainActor (_ title: String, _ size: CGSize, _ autosaveName: String) -> AppWindowController)?
 }
