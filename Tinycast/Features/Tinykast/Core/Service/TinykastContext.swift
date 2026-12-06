@@ -8,6 +8,7 @@ final class TinykastContext {
     let switchStore: TinykastSwitchStore
     let values: TinykastValueStore
     let feedback: TinykastFeedback
+    let services: TinykastServices
     let now: @MainActor () -> Date
     @ObservationIgnored private let hub: TinykastTapHub
     @ObservationIgnored private let onTapsChanged: @MainActor () -> Void
@@ -21,7 +22,7 @@ final class TinykastContext {
 
     init(
         switchStore: TinykastSwitchStore, values: TinykastValueStore, feedback: TinykastFeedback,
-        hub: TinykastTapHub, now: @escaping @MainActor () -> Date,
+        services: TinykastServices = TinykastServices(), hub: TinykastTapHub, now: @escaping @MainActor () -> Date,
         onTapsChanged: @escaping @MainActor () -> Void, onCommandsChanged: @escaping @MainActor () -> Void
     ) {
         self.switchStore = switchStore
@@ -29,6 +30,7 @@ final class TinykastContext {
         self.hub = hub
         self.onTapsChanged = onTapsChanged
         self.feedback = feedback
+        self.services = services
         self.now = now
         self.onCommandsChanged = onCommandsChanged
     }

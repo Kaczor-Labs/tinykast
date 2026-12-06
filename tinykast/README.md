@@ -9,9 +9,9 @@ shortcuts and links, and runs their code only while a switch is on.
 
 ## Add-ons
 
-Each is a switch in Settings › Tinykast. The first seven need the Accessibility permission, because
-they read keys or clicks through one shared event tap. The tap, its observers and every listener are
-installed when the first such switch turns on and removed when the last turns off, so an app with
+Each is a switch in Settings › Tinykast. Those that read keys or clicks need the Accessibility
+permission, because they go through one shared event tap. The tap, its observers and every listener
+are installed when the first such switch turns on and removed when the last turns off, so an app with
 every switch off runs no timer, no tap and no audio listener.
 
 | Switch                                 | What it does                                                                                          |
@@ -26,6 +26,12 @@ every switch off runs no timer, no tap and no audio listener.
 | Output device priority                 | Keeps a ranked list of outputs and switches to the highest connected one when a device comes or goes. |
 | Microphone priority                    | The same for microphones, on a list of its own.                                                       |
 | AirPods noise control                  | Five commands for connected AirPods and Beats: cycle, Noise Cancellation, Transparency, Adaptive, Off. |
+| Cut and paste in Finder                | ⌘X then ⌘V in Finder moves the files: Finder's own Move Item Here does it, so Undo works.               |
+| Paste images as files in Finder        | ⌘V in a Finder folder saves a copied image there as a PNG file; anything else pastes as usual.         |
+| Copy Path                              | Three commands copy Finder's selection as paths, shell-quoted paths or `file://` links.               |
+| Paste Plain Text                       | A command pastes the clipboard's text unformatted, then puts the clipboard back.                       |
+| Password generator                     | Generate Password copies a random password, marked so clipboard managers do not keep it.              |
+| AirDrop Selected Files                 | A command sends the files selected in Finder with AirDrop.                                            |
 
 An app that shows another computer (a virtual machine or a remote desktop) keeps ⌘M, and gets a
 confirmed ⌘Q as the key itself rather than as a quit request.
@@ -35,6 +41,10 @@ A device the list has never seen is left alone for two seconds, then ranked firs
 to it and below the other hardware if it did not. Noise control watches nothing: it talks to
 Bluetooth only while a command runs, asks for Bluetooth access the first time one does, and reports
 each switch in the HUD.
+
+Copy Path, AirDrop Selected Files and the image paste ask Finder for its selection or folder over
+Apple events, so macOS asks once for Automation access to Finder. A Paste Plain Text shortcut may be
+⌘V itself: the command lets go of its shortcut while it posts its own ⌘V.
 
 ## Install and run
 
@@ -87,7 +97,7 @@ What the host does with each part:
 | `TinykastCommand`     | A launcher row, a recordable shortcut and the link `tinykast://command/tk-<slug>`, all live only while its switch is enabled.                                  |
 | `TinykastSettingsRow` | A view shown under its switch while that switch is enabled.                                                                                                   |
 | `makeModule`          | Built and started when the add-on's first switch turns on; stopped when the last turns off, and when the app quits.                                           |
-| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, failure report), `setUnavailable`, `handleLinks`, `isEnabled`, `now`.      |
+| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, failure report), `services` (clipboard history, shortcut release), `setUnavailable`, `handleLinks`, `isEnabled`, `now`. |
 | `TinykastTap`         | A subscription to the shared event tap, made with `context.subscribe` and owned by a switch. `context.isTapLive` says whether macOS let the tap run.          |
 | `context.values`      | Strings the add-on keeps beside its switches, in the same preferences domain, so Settings and the app read one copy.                                          |
 

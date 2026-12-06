@@ -12,7 +12,7 @@ final class TinykastCore {
         domain = TinykastSwitchStore.suiteName(bundleID: Bundle.main.bundleIdentifier ?? "Tinykast")
         host = TinykastHost(
             addons: addons, defaults: UserDefaults(suiteName: domain) ?? .standard,
-            feedback: TinykastFeedback(core: core), tapHub: .live())
+            feedback: TinykastFeedback(core: core), services: TinykastServices(core: core), tapHub: .live())
     }
 
     /// The main app's half: Settings' own process lists the add-ons and runs none.

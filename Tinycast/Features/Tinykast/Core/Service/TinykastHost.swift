@@ -26,7 +26,8 @@ final class TinykastHost {
 
     init(
         addons: [any TinykastAddon.Type], defaults: UserDefaults,
-        feedback: TinykastFeedback = TinykastFeedback(), tapHub: TinykastTapHub? = nil,
+        feedback: TinykastFeedback = TinykastFeedback(), services: TinykastServices = TinykastServices(),
+        tapHub: TinykastTapHub? = nil,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         let store = TinykastSwitchStore(defaults: defaults, switches: addons.flatMap { $0.switches })
@@ -40,7 +41,7 @@ final class TinykastHost {
             Slot(
                 addon: addon,
                 context: TinykastContext(
-                    switchStore: store, values: values, feedback: feedback, hub: hub, now: now,
+                    switchStore: store, values: values, feedback: feedback, services: services, hub: hub, now: now,
                     onTapsChanged: { [weak self] in self?.applyTaps() },
                     onCommandsChanged: { [weak self] in self?.publishCommands() }))
         }
