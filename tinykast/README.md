@@ -410,6 +410,7 @@ User-facing text an add-on owns goes in `Tinycast/Features/Tinykast/Tinykast.xcs
 | `Tinycast/Features/Tinykast/Core/Service/TinykastTap*.swift` | the shared event tap: hub, router, thread and policy   |
 | `Tinycast/Features/Tinykast/Core/Service/ChildProcess.swift` | one user-installed tool in its own process group, found by `DownloadToolLookup` |
 | `Tinycast/Features/Tinykast/<Name>/`      | one add-on                                                               |
+| `Tinycast/Features/Tinykast/Bitwarden/`   | vault unlock and search through `bw`; not registered until its system lock hooks land |
 | `Tinycast/Features/Tinykast/TinykastRegistry.swift` | the list of compiled-in add-ons                                |
 | `Tests/tk-*.swift`                        | the fork's Swift Testing suites, part of the `TinycastTests` target      |
 | `tinykast/upstream-hooks.txt`             | the upstream files the fork is allowed to edit                           |
