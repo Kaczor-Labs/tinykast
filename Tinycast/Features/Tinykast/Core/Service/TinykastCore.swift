@@ -12,7 +12,12 @@ final class TinykastCore {
         domain = TinykastSwitchStore.suiteName(bundleID: Bundle.main.bundleIdentifier ?? "Tinykast")
         host = TinykastHost(
             addons: addons, defaults: UserDefaults(suiteName: domain) ?? .standard,
-            feedback: TinykastFeedback(core: core), services: TinykastServices(core: core), tapHub: .live())
+            feedback: TinykastFeedback(core: core), services: TinykastServices(core: core), tapHub: .live(),
+            windows: TinykastWindowHooks(
+                willOpen: { [weak core] in core?.activationPolicy.windowWillOpen() },
+                didOpen: { [weak core] in core?.activationPolicy.windowDidOpen($0) },
+                didClose: { [weak core] in core?.activationPolicy.windowDidClose($0) }),
+            runTool: TinykastTool.live)
     }
 
     /// The main app's half: Settings' own process lists the add-ons and runs none.
@@ -36,6 +41,10 @@ final class TinykastCore {
     }
 
     func open(_ url: URL) -> Bool { host.open(url, scheme: AppURLScheme.current) }
+
+    func focusExisting() -> Bool { host.focusExisting() }
+
+    func prepareForTermination() async { await host.prepareForTermination() }
 
     /// A pane's toggle lands in Settings' process; this is how the main app's host hears of it.
     var sharedDomain: SharedStateMirror.Domain {

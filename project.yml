@@ -65,6 +65,8 @@ targets:
           - Features/Dictation/Helper
           - Features/FileSearch/Helper
           - Resources/EmojiKeywords
+          # Tinykast: the Finder preview's own entry point, compiled into its extension only.
+          - Features/Tinykast/QuickLook/Extension
       # A folder reference keeps the packs in their own directory, which `EmojiIndex` lists.
       - path: Tinycast/Resources/EmojiKeywords
         type: folder
@@ -100,6 +102,8 @@ targets:
         copy:
           destination: wrapper
           subpath: Contents/Helpers
+      # Tinykast: the Finder preview, embedded in Contents/PlugIns.
+      - target: TinykastQuickLook
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(TINYCAST_BUNDLE_IDENTIFIER)"
@@ -217,3 +221,66 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: "$(TINYCAST_BUNDLE_IDENTIFIER).dictation"
         SKIP_INSTALL: YES
         SWIFT_OPTIMIZATION_LEVEL: -O
+
+  # Tinykast: Finder's Space preview of Markdown and text. It shares the editor's parser and styler
+  # and runs sandboxed in its own short-lived process, so the app itself gains nothing at idle.
+  TinykastQuickLook:
+    type: app-extension
+    platform: macOS
+    info:
+      path: Tinycast/Features/Tinykast/QuickLook/Extension/Info.plist
+      properties:
+        CFBundleDisplayName: Tinykast Preview
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.quicklook.preview
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).PreviewViewController"
+          NSExtensionAttributes:
+            QLSupportedContentTypes:
+              - net.daringfireball.markdown
+              - public.plain-text
+            QLSupportsSearchableItems: false
+            QLIsDataBasedPreview: false
+    entitlements:
+      path: Tinycast/Features/Tinykast/QuickLook/Extension/TinykastQuickLook.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.files.user-selected.read-only: true
+    sources:
+      - Tinycast/Features/Tinykast/QuickLook/Extension/PreviewViewController.swift
+      - Tinycast/Features/Tinykast/QuickLook/Model/QuickLookPreviewPolicy.swift
+      - Tinycast/Features/Tinykast/QuickLook/Service/QuickLookPreviewReader.swift
+      - Tinycast/Features/Tinykast/QuickLook/UI/QuickLookPreviewView.swift
+      - Tinycast/Features/Tinykast/Editor/Model/EditorFileBytes.swift
+      - Tinycast/Features/Tinykast/Editor/Model/EditorInlineScanner.swift
+      - Tinycast/Features/Tinykast/Editor/Model/EditorLineEnding.swift
+      - Tinycast/Features/Tinykast/Editor/Model/EditorMarkdown.swift
+      - Tinycast/Features/Tinykast/Editor/Model/EditorMarkdownParser.swift
+      - Tinycast/Features/Tinykast/Editor/Model/EditorRevealPolicy.swift
+      - Tinycast/Features/Tinykast/Editor/Model/EditorSizePolicy.swift
+      - Tinycast/Features/Tinykast/Editor/Model/EditorViewMode.swift
+      - Tinycast/Features/Tinykast/Editor/UI/EditorBlockDecoration.swift
+      - Tinycast/Features/Tinykast/Editor/UI/EditorBlockLayoutFragment.swift
+      - Tinycast/Features/Tinykast/Editor/UI/EditorCheckboxGeometry.swift
+      - Tinycast/Features/Tinykast/Editor/UI/EditorLayoutFragmentProvider.swift
+      - Tinycast/Features/Tinykast/Editor/UI/EditorMarkdownStyler.swift
+      - Tinycast/Features/Tinykast/Editor/UI/EditorMarkdownTypography.swift
+      - Tinycast/Features/Tinykast/Tinykast.xcstrings
+      # What the styler's colour tokens need, compiled in as upstream wrote it.
+      - Tinycast/DesignSystem/Theme.swift
+      - Tinycast/DesignSystem/IconTint.swift
+      - Tinycast/Platform/Appearance.swift
+      - Tinycast/Platform/Images/SystemIconTheme.swift
+    configFiles:
+      Debug: Config/Tinycast.xcconfig
+    settings:
+      base:
+        # Pinned like the helpers: a build that overrides PRODUCT_NAME must not rename the extension.
+        EXECUTABLE_NAME: TinykastQuickLook
+        PRODUCT_NAME: TinykastQuickLook
+        WRAPPER_NAME: TinykastQuickLook.appex
+        PRODUCT_MODULE_NAME: TinykastQuickLook
+        PRODUCT_BUNDLE_IDENTIFIER: "$(TINYCAST_BUNDLE_IDENTIFIER).quicklook"
+        LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+        SKIP_INSTALL: YES

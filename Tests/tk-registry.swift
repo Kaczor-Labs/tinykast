@@ -16,7 +16,7 @@ struct TinykastRegistryTests {
                 "downloads.enabled", "downloads.aria2", "downloads.distill", "downloads.distillTimestamps",
                 "downloads.torrents", "downloads.keepSharing", "downloads.useIPhone",
                 "capture.screenshots", "capture.scrolling", "capture.text", "capture.codes", "capture.pins",
-                "capture.recording", "capture.colorPicker",
+                "capture.recording", "capture.colorPicker", "editor", "editor.notes", "editor.quicklook",
             ])
         #expect(switches.allSatisfy { !$0.defaultEnabled })
         #expect(switches.flatMap(\.dependencies).allSatisfy { switches.map(\.id).contains($0) })
@@ -43,7 +43,7 @@ struct TinykastRegistryTests {
         let host = TinykastHost(
             addons: TinykastRegistry.addons, defaults: scratch.defaults, feedback: TinykastFeedback())
         let sections = TinykastSettingsView.sections(host.slots)
-        #expect(sections.map { $0.slots.count } == [3, 3, 1, 1, 1, 2, 1, 1, 1, 1])
+        #expect(sections.map { $0.slots.count } == [3, 3, 1, 1, 1, 2, 1, 1, 1, 1, 2])
         #expect(Set(sections.map { $0.title }).count == sections.count)
         #expect(sections.first?.title == HideCommandMAddon.title)
     }

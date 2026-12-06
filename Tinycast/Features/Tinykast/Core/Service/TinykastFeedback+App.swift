@@ -27,10 +27,10 @@ extension TinykastFeedback {
                 guard await core?.tinykastPresent(request) == 0 else { return nil }
                 return state.values[name]
             },
-            choose: { [weak core] title, options in
+            choose: { [weak core] title, message, options in
                 let actions = options.map { DialogAction(title: $0) } + [Self.cancel]
                 let index = await core?.choose(
-                    title: title, message: nil, symbol: nil, options: actions, defaultIndex: 0)
+                    title: title, message: message, symbol: nil, options: actions, defaultIndex: 0)
                 return index.flatMap { options.indices.contains($0) ? $0 : nil }
             })
     }

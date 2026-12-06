@@ -27,7 +27,8 @@ final class TinykastHost {
     init(
         addons: [any TinykastAddon.Type], defaults: UserDefaults,
         feedback: TinykastFeedback = TinykastFeedback(), services: TinykastServices = TinykastServices(),
-        tapHub: TinykastTapHub? = nil,
+        tapHub: TinykastTapHub? = nil, windows: TinykastWindowHooks = TinykastWindowHooks(),
+        runTool: @escaping TinykastToolRunner = TinykastTool.none,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         let store = TinykastSwitchStore(defaults: defaults, switches: addons.flatMap { $0.switches })
@@ -41,7 +42,8 @@ final class TinykastHost {
             Slot(
                 addon: addon,
                 context: TinykastContext(
-                    switchStore: store, values: values, feedback: feedback, services: services, hub: hub, now: now,
+                    switchStore: store, values: values, feedback: feedback, services: services, hub: hub,
+                    windows: windows, runTool: runTool, now: now,
                     onTapsChanged: { [weak self] in self?.applyTaps() },
                     onCommandsChanged: { [weak self] in self?.publishCommands() }))
         }
@@ -56,6 +58,7 @@ final class TinykastHost {
     func start() {
         guard !isRunning else { return }
         isRunning = true
+        for slot in slots { slot.addon.hostStarted(slot.context) }
         reconcile()
     }
 
@@ -88,6 +91,12 @@ final class TinykastHost {
         if let claim = slots.lazy.compactMap({ slot in slot.addon.switchID(opening: url).map { (slot, $0) } }).first {
             return openClaimed(url, by: claim.0, switchID: claim.1)
         }
+        if url.isFileURL {
+            if !slots.contains(where: { $0.context.openFiles?([url]) == true }) {
+                feedback.message(String(localized: "Editor is off", table: "Tinykast"), .neutral)
+            }
+            return true
+        }
         guard TinykastLink.claims(url, scheme: scheme) else { return false }
         if !slots.contains(where: { $0.context.openLink?(url) == true }) {
             feedback.message(String(localized: "No add-on opens this link", table: "Tinykast"), .danger)
@@ -104,6 +113,15 @@ final class TinykastHost {
         let title = switches.first { $0.id == switchID }?.title ?? slot.addon.title
         feedback.message(String(localized: "\(title) is off", table: "Tinykast"), .neutral)
         return true
+    }
+
+    /// True when an add-on brought a window of its own forward, so the palette stays away.
+    func focusExisting() -> Bool {
+        slots.contains { $0.context.focusExisting?() == true }
+    }
+
+    func prepareForTermination() async {
+        for slot in slots { await slot.context.terminate?() }
     }
 
     private func reconcile() {

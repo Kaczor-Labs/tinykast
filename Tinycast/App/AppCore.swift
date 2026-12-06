@@ -584,6 +584,7 @@ final class AppCore {
         if onboardingCoordinator.focusExisting() { return }
         if supportCoordinator.focusExisting() { return }
         if customCommandCoordinator.focusOutputWindow() { return }
+        if tinykast.focusExisting() { return }
         paletteCoordinator.showPalette(mode: .launcher, restoreAnyMode: true)
     }
 
@@ -668,6 +669,7 @@ final class AppCore {
 
     func flushNotesForTermination() async {
         await notesCoordinator.prepareForTermination()
+        await tinykast.prepareForTermination()
     }
 
     func stopDictationForTermination() async {

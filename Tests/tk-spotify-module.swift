@@ -164,7 +164,7 @@ struct SpotifyModuleTests {
         let rig = try TinykastTapRig("spotify-search", switches: SpotifyAddon.switches)
         var feedback = rig.context.feedback
         var offered: [String] = []
-        feedback.choose = { _, options in
+        feedback.choose = { _, _, options in
             offered = options
             return 0
         }
@@ -242,7 +242,7 @@ struct SpotifyModuleTests {
         let rig = try TinykastTapRig("spotify-stale-pick", switches: SpotifyAddon.switches)
         let picker = SpotifyDialog<Int?>()
         var feedback = rig.context.feedback
-        feedback.choose = { _, _ in await picker.ask() }
+        feedback.choose = { _, _, _ in await picker.ask() }
         let module = try module(rig, server: server)
         module.feedback = feedback
         module.start()

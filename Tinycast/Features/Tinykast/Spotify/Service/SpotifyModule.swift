@@ -129,7 +129,8 @@ final class SpotifyModule: TinykastModule {
         feedback.endProgress()
         let offered = Array(found.prefix(Self.offeredResults))
         guard !offered.isEmpty else { return feedback.message(Text.noResults(words), .neutral) }
-        guard let index = await feedback.choose(Text.results(words), offered.map(\.label)), offered.indices.contains(index)
+        guard let index = await feedback.choose(Text.results(words), nil, offered.map(\.label)),
+            offered.indices.contains(index)
         else { return }
         await play(offered[index])
     }

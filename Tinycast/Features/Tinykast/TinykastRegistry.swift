@@ -4,7 +4,7 @@ enum TinykastRegistry {
         HideCommandMAddon.self, ShowDesktopAddon.self, QuitProtectionAddon.self, MicrophoneAddon.self,
         MusicBlockAddon.self, AudioAddon.self, SpotifyAddon.self, MiddleClickAddon.self, GreenMaximizeAddon.self,
         FinderToolsAddon.self, CopyPathAddon.self, PastePlainTextAddon.self, SmallCommandsAddon.self,
-        DownloadsAddon.self, CaptureAddon.self,
+        DownloadsAddon.self, CaptureAddon.self, EditorAddon.self, QuickLookAddon.self,
     ]
 
     @MainActor static var commandActions: [HotKeyAction] {
@@ -27,6 +27,7 @@ enum TinykastRegistry {
                     "aria2c", "yt-dlp", "iphone", "hotspot",
                     "spotify", "soloist", "music player",
                     "screenshot", "screen recording", "gif", "color picker", "capture text", "qr code", "pin",
+                    "editor", "text file", "notes folder", "quick look", "finder preview",
                 ])
         }
     }
