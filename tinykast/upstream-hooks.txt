@@ -12,6 +12,7 @@ Tinycast/App/AppCore+SettingsProcess.swift
 Tinycast/App/AppCore.swift
 Tinycast/App/SharedStateMirror.swift
 Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
+Tinycast/Features/Dictation/Service/DictationCoordinator.swift
 Tinycast/Features/HotKeys/Model/HotKeyAction+EntryID.swift
 Tinycast/Features/HotKeys/Model/HotKeyAction.swift
 Tinycast/Features/HotKeys/Service/HotKeyManager.swift
@@ -21,5 +22,6 @@ Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
 Tinycast/Features/Settings/SettingsDetailView.swift
 Tinycast/Features/Settings/SettingsSearchCatalog.swift
 Tinycast/Features/Settings/SettingsTab.swift
+Tinycast/Info.plist
 Tinycast/Windows/Dialog/DialogController.swift
 project.yml
