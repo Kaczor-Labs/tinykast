@@ -14,6 +14,7 @@ final class TinykastHost {
     }
 
     let switchStore: TinykastSwitchStore
+    let preferences: TinykastPreferences
     private(set) var slots: [Slot] = []
     /// The enabled commands the launcher lists; an unavailable one keeps only its shortcut.
     private(set) var launcherCommands: [TinykastCommand] = []
@@ -28,12 +29,14 @@ final class TinykastHost {
     ) {
         let store = TinykastSwitchStore(defaults: defaults, switches: addons.flatMap { $0.switches })
         switchStore = store
+        let preferences = TinykastPreferences(defaults: defaults)
+        self.preferences = preferences
         self.feedback = feedback
         slots = addons.map { addon in
             Slot(
                 addon: addon,
                 context: TinykastContext(
-                    switchStore: store, feedback: feedback, now: now,
+                    switchStore: store, preferences: preferences, feedback: feedback, now: now,
                     onCommandsChanged: { [weak self] in self?.publishCommands() }))
         }
         store.onChange = { [weak self] in self?.reconcile() }

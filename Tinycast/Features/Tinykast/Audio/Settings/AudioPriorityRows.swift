@@ -1,0 +1,90 @@
+import SwiftUI
+
+/// One direction's ranked list: its order, what is connected and which device is in use.
+struct AudioPriorityRows: View {
+    let context: TinykastContext
+    let direction: AudioPriorityDevice.Direction
+    /// Nil until the first read, so no device shows as disconnected before anything is known.
+    @State private var inventory: AudioPrioritySnapshot?
+
+    var body: some View {
+        let list = store.list(for: direction)
+        let connected = Dictionary(
+            (inventory?.devices(direction) ?? []).map { ($0.uid, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let names = store.names
+        Text(
+            "The highest connected device is used. A new device joins the list two seconds after it connects.",
+            tableName: "Tinykast"
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .task { await watch() }
+        ForEach(list, id: \.self) { uid in
+            AudioPriorityRow(
+                name: connected[uid] ?? names[uid] ?? uid, isConnected: inventory == nil || connected[uid] != nil,
+                isCurrent: inventory?.current[direction] == uid, canMoveUp: uid != list.first,
+                canMoveDown: uid != list.last, move: { move(uid, by: $0) }, remove: { remove(uid) })
+        }
+        .onMove { offsets, destination in
+            var moved = list
+            moved.move(fromOffsets: offsets, toOffset: destination)
+            store.save(moved, for: direction)
+        }
+    }
+
+    private var store: AudioPriorityStore { AudioPriorityStore(preferences: context.preferences) }
+
+    /// Listens only while the pane shows the list; leaving it ends the task and the listener with it.
+    private func watch() async {
+        let transport = AudioPriorityTransport.live
+        do {
+            for try await _ in transport.changes() {
+                guard let snapshot = try? await transport.snapshot() else { continue }
+                inventory = snapshot
+            }
+        } catch {}
+    }
+
+    private func move(_ uid: String, by offset: Int) {
+        var list = store.list(for: direction)
+        guard let index = list.firstIndex(of: uid), list.indices.contains(index + offset) else { return }
+        list.swapAt(index, index + offset)
+        store.save(list, for: direction)
+    }
+
+    private func remove(_ uid: String) {
+        store.save(store.list(for: direction).filter { $0 != uid }, for: direction)
+    }
+}
+
+private struct AudioPriorityRow: View {
+    let name: String
+    let isConnected: Bool
+    let isCurrent: Bool
+    let canMoveUp: Bool
+    let canMoveDown: Bool
+    let move: (Int) -> Void
+    let remove: () -> Void
+
+    var body: some View {
+        SettingsRow(title: name, subtitle: status, labelOpacity: isConnected ? 1 : 0.45) {
+            if !isConnected {
+                Button(String(localized: "Remove", table: "Tinykast"), action: remove)
+            }
+            Button(String(localized: "Move up", table: "Tinykast"), systemImage: "chevron.up") { move(-1) }
+                .disabled(!canMoveUp)
+            Button(String(localized: "Move down", table: "Tinykast"), systemImage: "chevron.down") { move(1) }
+                .disabled(!canMoveDown)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: Text("Move up", tableName: "Tinykast")) { if canMoveUp { move(-1) } }
+        .accessibilityAction(named: Text("Move down", tableName: "Tinykast")) { if canMoveDown { move(1) } }
+    }
+
+    private var status: String? {
+        if isCurrent { return String(localized: "Current", table: "Tinykast") }
+        return isConnected ? nil : String(localized: "Disconnected", table: "Tinykast")
+    }
+}

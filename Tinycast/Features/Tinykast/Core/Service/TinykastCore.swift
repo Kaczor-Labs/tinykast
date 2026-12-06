@@ -40,8 +40,11 @@ final class TinykastCore {
     /// A pane's toggle lands in Settings' process; this is how the main app's host hears of it.
     var sharedDomain: SharedStateMirror.Domain {
         .init(
-            observe: { [store = host.switchStore] in _ = store.stored },
-            reload: { [store = host.switchStore] in store.reload() },
+            observe: { [host] in _ = (host.switchStore.stored, host.preferences.revision) },
+            reload: { [host] in
+                host.preferences.reload()
+                host.switchStore.reload()
+            },
             settle: { [domain] in _ = CFPreferencesAppSynchronize(domain as CFString) })
     }
 }

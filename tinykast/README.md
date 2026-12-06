@@ -5,7 +5,7 @@ who want their own compiled-in add-ons on top of it. An add-on is a folder of Sw
 switches, launcher commands and settings rows; the host lists them in Settings, binds their
 shortcuts and links, and runs their code only while a switch is on.
 
-**Status:** experimental. The add-on host is in place and no add-on is registered.
+**Status:** experimental.
 
 ## Install and run
 
@@ -31,6 +31,21 @@ Tinykast installs beside Tinycast and shares nothing with it:
 Preferences, Application Support, caches and Keychain items are keyed by the bundle identifier. A
 build with this identifier belongs to no upstream release channel, so it never updates itself from
 upstream's releases.
+
+## Add-ons
+
+Every switch is off until you turn it on in Settings › Tinykast.
+
+| Switch                 | What it does                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Output device priority | Keeps a ranked list of outputs and switches to the highest connected one when a device connects or disconnects. A device you pick by hand stays until then. |
+| Microphone priority    | The same for microphones, on a list of its own.                                                                                                             |
+| AirPods noise control  | Adds five commands for connected AirPods and Beats: Cycle Noise Control, and one each for Noise Cancellation, Transparency, Adaptive Audio and Off.         |
+
+A device the list has never seen is left alone for two seconds, then ranked first if macOS switched
+to it and below the other hardware if it did not. Device priority listens to the audio system only
+while one of its switches is on. Noise control watches nothing: it talks to Bluetooth only while a
+command runs, asks for Bluetooth access the first time one does, and reports each switch in the HUD.
 
 ## Write an add-on
 
@@ -58,9 +73,10 @@ What the host does with each part:
 | `TinykastCommand`     | A launcher row, a recordable shortcut and the link `tinykast://command/tk-<slug>`, all live only while its switch is enabled.                                  |
 | `TinykastSettingsRow` | A view shown under its switch while that switch is enabled.                                                                                                   |
 | `makeModule`          | Built and started when the add-on's first switch turns on; stopped when the last turns off, and when the app quits.                                           |
-| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, failure report), `setUnavailable`, `handleLinks`, `isEnabled`, `now`.      |
+| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, failure report), `preferences`, `setUnavailable`, `handleLinks`, `isEnabled`, `now`. |
 
-A command marked with `setUnavailable` leaves the launcher and keeps its shortcut. A link under
+`preferences` stores what an add-on keeps beyond its switches, in the same preferences domain, and
+carries a Settings row's edit to the running module. A command marked with `setUnavailable` leaves the launcher and keeps its shortcut. A link under
 `tinykast://addons/…` is offered to each running module's `handleLinks` handler. The Settings tab
 is hidden while the registry is empty. A shortcut or link that runs a command whose switch is off
 shows “… is off” in the HUD.
@@ -141,4 +157,5 @@ Auto-merge needs “Allow auto-merge” in the repository settings; without it t
 
 ## License
 
-[AGPL-3.0](../LICENSE), the same as Tinycast. [NOTICE.md](../NOTICE.md) credits upstream.
+[AGPL-3.0](../LICENSE), the same as Tinycast. [NOTICE.md](../NOTICE.md) credits upstream and the
+GPL-3.0-or-later code the add-ons adapt.

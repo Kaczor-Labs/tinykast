@@ -10,6 +10,14 @@ Ammar and the Tinycast contributors, changed since December 2026 and distributed
 General Public License v3. The changes are the commits on the `custom` branch that upstream's `main`
 does not have, and the complete corresponding source is https://github.com/Kaczor-Labs/tinykast.
 
+## Audio device priority
+
+The device priority code under `Tinycast/Features/Tinykast/Audio/` is adapted from
+[Vorssaint](https://github.com/vorssaint/vorssaint-utils), Copyright (C) 2026 Vorssaint, licensed under the
+GNU General Public License v3 or later. Each adapted file carries an `SPDX-License-Identifier:
+GPL-3.0-or-later` header, and is conveyed here combined with Tinycast under the GNU Affero General
+Public License v3, as section 13 of both licenses allows.
+
 ## Dictation model resources
 
 Tinycast's dictation code uses Apple's frameworks only. No speech model is bundled with the app.

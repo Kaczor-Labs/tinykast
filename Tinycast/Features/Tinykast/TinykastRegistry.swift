@@ -1,6 +1,6 @@
 /// Every compiled-in add-on, in Settings order; an add-on joins by adding its type here.
 enum TinykastRegistry {
-    static let addons: [any TinykastAddon.Type] = []
+    static let addons: [any TinykastAddon.Type] = [AudioAddon.self]
 
     @MainActor static var commandActions: [HotKeyAction] {
         addons.flatMap { $0.commands }.map { .tinykastCommand(entryID: $0.id) }

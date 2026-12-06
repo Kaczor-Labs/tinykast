@@ -6,6 +6,7 @@ import Observation
 @Observable
 final class TinykastContext {
     let switchStore: TinykastSwitchStore
+    let preferences: TinykastPreferences
     let feedback: TinykastFeedback
     let now: @MainActor () -> Date
     @ObservationIgnored private let onCommandsChanged: @MainActor () -> Void
@@ -16,10 +17,11 @@ final class TinykastContext {
     @ObservationIgnored private(set) var openLink: (@MainActor (URL) -> Bool)?
 
     init(
-        switchStore: TinykastSwitchStore, feedback: TinykastFeedback, now: @escaping @MainActor () -> Date,
-        onCommandsChanged: @escaping @MainActor () -> Void
+        switchStore: TinykastSwitchStore, preferences: TinykastPreferences, feedback: TinykastFeedback,
+        now: @escaping @MainActor () -> Date = { Date() }, onCommandsChanged: @escaping @MainActor () -> Void = {}
     ) {
         self.switchStore = switchStore
+        self.preferences = preferences
         self.feedback = feedback
         self.now = now
         self.onCommandsChanged = onCommandsChanged
