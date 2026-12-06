@@ -2,7 +2,7 @@
 enum TinykastRegistry {
     static let addons: [any TinykastAddon.Type] = [
         HideCommandMAddon.self, ShowDesktopAddon.self, QuitProtectionAddon.self, MicrophoneAddon.self,
-        MusicBlockAddon.self, MiddleClickAddon.self, GreenMaximizeAddon.self,
+        MusicBlockAddon.self, AudioAddon.self, MiddleClickAddon.self, GreenMaximizeAddon.self,
     ]
 
     @MainActor static var commandActions: [HotKeyAction] {
@@ -19,6 +19,7 @@ enum TinykastRegistry {
                 keywords: [
                     "add-ons", "addons", "plugins", "hide", "show desktop", "f3", "quit protection", "microphone",
                     "mute", "apple music", "media keys", "middle click", "trackpad", "green button", "maximize",
+                    "audio", "output", "device priority", "airpods", "beats", "noise control", "transparency",
                 ])
         }
     }
