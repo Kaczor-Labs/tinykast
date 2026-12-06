@@ -1,10 +1,11 @@
 /// Every compiled-in add-on, in Settings order; an add-on joins by adding its type here.
 enum TinykastRegistry {
     static let addons: [any TinykastAddon.Type] = [
-        HideCommandMAddon.self, ShowDesktopAddon.self, QuitProtectionAddon.self, MicrophoneAddon.self,
-        MusicBlockAddon.self, AudioAddon.self, SpotifyAddon.self, MiddleClickAddon.self, GreenMaximizeAddon.self,
-        FinderToolsAddon.self, CopyPathAddon.self, PastePlainTextAddon.self, SmallCommandsAddon.self,
-        DownloadsAddon.self, CaptureAddon.self, EditorAddon.self, QuickLookAddon.self, TailnetAddon.self,
+        HideCommandMAddon.self, ShowDesktopAddon.self, QuitProtectionAddon.self, KeyboardBacklightAddon.self,
+        MicrophoneAddon.self, MusicBlockAddon.self, AudioAddon.self, SpotifyAddon.self, MiddleClickAddon.self,
+        GreenMaximizeAddon.self, FinderToolsAddon.self, CopyPathAddon.self, PastePlainTextAddon.self,
+        SmallCommandsAddon.self, DownloadsAddon.self, CaptureAddon.self, EditorAddon.self, QuickLookAddon.self,
+        TailnetAddon.self,
     ]
 
     @MainActor static var commandActions: [HotKeyAction] {
@@ -29,6 +30,7 @@ enum TinykastRegistry {
                     "screenshot", "screen recording", "gif", "color picker", "capture text", "qr code", "pin",
                     "editor", "text file", "notes folder", "quick look", "finder preview",
                     "tailnet", "tailscale", "taildrop", "send files", "receive files",
+                    "keyboard backlight", "key brightness",
                 ])
         }
     }
