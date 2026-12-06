@@ -12,7 +12,8 @@ shortcuts and links, and runs their code only while a switch is on.
 Each is a switch in Settings › Tinykast. Those that read keys or clicks need the Accessibility
 permission, because they go through one shared event tap. The tap, its observers and every listener
 are installed when the first such switch turns on and removed when the last turns off, so an app with
-every switch off runs no timer, no tap and no audio listener.
+every switch off runs no timer, no tap and no audio listener. The [Capture](#capture) switches need
+Screen Recording instead. Every switch starts off.
 
 | Switch                                 | What it does                                                                                          |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -32,6 +33,13 @@ every switch off runs no timer, no tap and no audio listener.
 | Paste Plain Text                       | A command pastes the clipboard's text unformatted, then puts the clipboard back.                       |
 | Password generator                     | Generate Password copies a random password, marked so clipboard managers do not keep it.              |
 | AirDrop Selected Files                 | A command sends the files selected in Finder with AirDrop.                                            |
+| Screenshots                            | Capture an area, window or screen, then copy, save or annotate it.                                     |
+| Scrolling Capture                      | Stitch a long page into one picture while it scrolls.                                                  |
+| Capture Text                           | Copy the text in an area of the screen.                                                                |
+| Scan QR Code                           | Copy what a QR code or barcode on the screen says.                                                     |
+| Pinned Screenshots                     | Keep a screenshot floating above other windows. Needs Screenshots.                                     |
+| Screen Recording                       | Record an area, window or screen as a video or a GIF, with pause, a countdown and click rings.         |
+| Color Picker                           | Copy a pixel's color as hex, `rgb()`, `hsl()` or a SwiftUI `Color`.                                    |
 
 An app that shows another computer (a virtual machine or a remote desktop) keeps ⌘M, and gets a
 confirmed ⌘Q as the key itself rather than as a quit request.
@@ -85,6 +93,52 @@ aria2`) and ships none; a missing tool is named with its install command.
   across both interfaces is not measured; HTTP connections are.
 - **Third parties.** A single X post is read through `api.fxtwitter.com`. aria2c joins the
   BitTorrent DHT through `dht.transmissionbt.com`.
+
+### Capture
+
+Every capture command opens one selection surface over a frozen picture of the screen. Drag for an
+area, click a window, or press Return for the whole screen. Each tool has its own switch, and the
+surface, the preview and the launcher offer only the tools that are switched on.
+
+| Key            | Does                                                                     |
+| -------------- | ------------------------------------------------------------------------ |
+| 1 to 6         | Switch tool: screenshot, recording, text, color, scrolling area, QR code |
+| Space, held    | Move the area being dragged instead of resizing it                       |
+| Shift, Option  | Keep the area square; grow it from its center                            |
+| Z, scroll      | Show or hide the pixel loupe; change its zoom                            |
+| Arrows         | With the loupe up, move the pointer by one pixel (Shift: ten)            |
+| C              | With the loupe up, copy the color under the pointer and stay             |
+| R              | Capture the last area again                                              |
+| Esc            | Cancel                                                                   |
+
+A screenshot goes to the clipboard, a file or both, and then shows a floating preview with Copy, Save,
+Edit, Pin, Copy Text and Discard. Copy stays available after a copy; only a second Save is refused.
+Capture Text copies recognized text and never a code; Scan QR Code copies a code's payload and runs no
+text recognition. The editor draws arrows, lines, rectangles, ellipses, highlights, text, numbered
+steps, and blur or pixelate areas, and crops. A pin is a floating copy of a capture: it stays in later
+captures, and Close All Pins removes every pin, including one set to let clicks through. A scrolling
+capture follows your own scrolling; scrolling for you needs the Accessibility permission.
+
+A recording shows a pill at the bottom center with its clock, Pause and Stop. The pill, the countdown,
+the area outline and every other capture surface are excluded from the recorded frames; a surface that
+appears mid-recording joins the exclusion as soon as it is up. Click rings are drawn on screen
+so that they are recorded; a recording of a single window does not show them. A microphone that is
+refused or will not start costs only the narration: the recording goes on and says so.
+
+Without Screen Recording access a capture command raises macOS's prompt once, and after that offers
+System Settings in the app's own dialog; nothing is frozen and no surface opens. Pick Color still
+works, through the system color sampler.
+
+While nothing is being captured the add-on holds no timer, no stream, no event monitor and no window:
+each surface is built when it is shown and released when it is dismissed. Text recognition loads on
+first use, and macOS keeps its models in the app's memory afterwards.
+
+Not included: a video editor beyond the trimmer, audio-only recording, per-app audio, pointer
+smoothing, and upward or sticky-header-aware scrolling capture.
+
+A Debug build started with `TINYKAST_CAPTURE_SELFTEST=<path to a .json file>` and a Capture switch on
+runs the pipelines on generated pictures (text and QR reading, annotation export, GIF export, color
+copy on a private pasteboard, every HUD opened and closed) and writes the result to that file.
 
 ## Install and run
 

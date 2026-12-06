@@ -20,9 +20,9 @@ upstream's and still holds. The fork's own rules, which `tinykast/check-hygiene.
   added as its own line rather than edited into an upstream line, in a file that
   `tinykast/upstream-hooks.txt` lists.
 - **An add-on reaches the app through its `TinykastContext` only**, and reports through the app's
-  own HUD and dialogs (`TinykastFeedback`). The fork adds no notch or floating-pill surface; a
-  progress HUD an add-on makes through `context.services.makeHUD` is the app's own `HUDPresenter`,
-  with no notch chrome, and is allowed.
+  own HUD and dialogs (`TinykastFeedback`). The fork adds no notch surface; an add-on's HUD is built on
+  the app's own `HUDPresenter`, made directly or through `context.services.makeHUD`, and its panel
+  recipes, with no notch chrome, and exists only while its work does.
 - **`Model/` purity holds in the fork too.** A file under `Features/*/Model/` or
   `Features/Tinykast/*/Model/` imports neither AppKit nor SwiftUI.
 - **Nothing private is committed**: no personal or internal project names, hostnames, addresses,
