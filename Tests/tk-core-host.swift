@@ -180,6 +180,60 @@ struct TinykastHostTests {
         #expect(messages.shown == ["No add-on opens this link"])
     }
 
+    @Test func aFileReachesTheModuleThatHandlesFiles() throws {
+        var opened: [URL] = []
+        host.start()
+        host.switchStore.set("probe.main", on: true)
+        probe.handleFiles {
+            opened += $0
+            return true
+        }
+        let file = URL(fileURLWithPath: "/tmp/notes/a.md")
+
+        #expect(host.open(file, scheme: "tinykast"))
+        #expect(opened == [file])
+        #expect(messages.shown.isEmpty)
+    }
+
+    @Test func aFileNoModuleHandlesSaysTheEditorIsOffAndIsStillConsumed() {
+        host.start()
+        host.switchStore.set("probe.main", on: true)
+
+        #expect(host.open(URL(fileURLWithPath: "/tmp/notes/a.md"), scheme: "tinykast"))
+        #expect(messages.shown == ["Editor is off"])
+    }
+
+    @Test func aStoppedModuleNoLongerTakesFilesFocusOrTheQuit() async {
+        var asked: [String] = []
+        host.start()
+        host.switchStore.set("probe.main", on: true)
+        probe.handleFiles { _ in true }
+        probe.onFocusExisting {
+            asked.append("focus")
+            return true
+        }
+        probe.onTermination { asked.append("quit") }
+
+        #expect(host.focusExisting())
+        await host.prepareForTermination()
+        host.switchStore.set("probe.main", on: false)
+
+        #expect(!host.focusExisting())
+        await host.prepareForTermination()
+        #expect(asked == ["focus", "quit"])
+        #expect(probe.openFiles == nil)
+    }
+
+    @Test func theEditorTakesAFileTheAppWasAskedToOpen() async throws {
+        let rig = try EditorModuleRig("editor-dispatch")
+        let path = try rig.files.write("doc.md", "# Title")
+
+        #expect(rig.context.openFiles?([URL(fileURLWithPath: path)]) == true)
+        await rig.module.quiesce()
+
+        #expect(rig.module.controllers.map(\.session.path) == [path])
+    }
+
     @Test func theRegistryDeclaresEverySwitchAndCommandOnce() {
         let addons = TinykastRegistry.addons
         let switches = addons.flatMap { $0.switches }.map(\.id)
