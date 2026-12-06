@@ -108,7 +108,8 @@ final class TailnetSender {
                 }
                 return .result(failure.text, .danger)
             } catch {
-                return nil
+                guard !(error is CancellationError), !Task.isCancelled else { return nil }
+                return .result(TailnetFailure.childFailed(error, device: peer.name).text, .danger)
             }
         }
         guard !Task.isCancelled else { return nil }
@@ -132,37 +133,39 @@ final class TailnetSender {
         // The exit status says only that it failed; a fresh look at the device says why.
         let answer = await system.peers()
         try Task.checkCancellation()
-        if case .success(let found) = answer, found.list.peers.contains(where: { $0.id == job.peer.id }) {
+        switch answer {
+        case .failure(.notRunning): return .failed(.notRunning)
+        case .success(let found) where found.list.peers.contains(where: { $0.id == job.peer.id }):
             return .failed(.sendFailed(job.peer.name))
+        default: return .failed(.deviceUnavailable(job.peer.name))
         }
-        return .failed(.deviceUnavailable(job.peer.name))
     }
 
     /// Runs the child while a timer reads the shared offset; the timer ends with the child.
     private func watched(_ job: Job, child: ChildProcess) async throws -> DownloadProcessResult {
         watch = TailnetStallWatch(now: system.uptime())
         stalled = false
-        report(job, .moving)
+        report(job, .moving, at: system.offset(job.descriptor))
         let operation = operation
         let poll = Task { [weak self, system] in
             while (try? await system.pause()) != nil, !Task.isCancelled {
                 // A cancelled send's timer may still fire once; it must not touch the next send's pill.
                 guard let self, self.operation == operation else { return }
-                let verdict = watch.note(offset: system.offset(job.descriptor), now: system.uptime())
+                let offset = system.offset(job.descriptor)
+                let verdict = watch.note(offset: offset, now: system.uptime())
                 guard verdict != .stalled else {
                     stalled = true
                     return child.cancel()
                 }
-                report(job, verdict)
+                report(job, verdict, at: offset)
             }
         }
         defer { poll.cancel() }
         return try await child.run()
     }
 
-    private func report(_ job: Job, _ verdict: TailnetStallWatch.Verdict) {
-        let phase = TailnetProgress.phase(
-            offset: system.offset(job.descriptor), size: job.item.size, quiet: verdict, device: job.peer.name)
+    private func report(_ job: Job, _ verdict: TailnetStallWatch.Verdict, at offset: Int64) {
+        let phase = TailnetProgress.phase(offset: offset, size: job.item.size, quiet: verdict, device: job.peer.name)
         show(.sending(TailnetProgress(name: job.item.name, position: job.position, count: job.count, phase: phase)))
     }
 

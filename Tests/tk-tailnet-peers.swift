@@ -119,6 +119,19 @@ struct TailnetFileNameTests {
         #expect(TailnetFileName.sanitize(expected) == expected)
     }
 
+    @Test(arguments: [
+        (".partial." + String(repeating: "x", count: 40), ".partia_"),
+        (".DELETED   " + String(repeating: "x", count: 40), ".DELETE_")
+    ])
+    func aCutThatLandsOnAReservedEndingIsEscapedWithinTheLimit(_ ending: String, _ expected: String) {
+        let stem = String(repeating: "a", count: TailnetFileName.maxBytes - 8)
+
+        let cut = TailnetFileName.sanitize(stem + ending)
+
+        #expect(cut == stem + expected && cut.utf8.count == TailnetFileName.maxBytes)
+        #expect(TailnetFileName.sanitize(cut) == cut)
+    }
+
     @Test func aLongNameIsCutToTheLimitAndKeepsItsExtension() {
         let cut = TailnetFileName.sanitize(String(repeating: "ż", count: 200) + ".jpeg")
 

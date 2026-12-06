@@ -66,6 +66,7 @@ struct TailnetSendTests {
         let percents = world.pill.progress.compactMap(\.percent)
         #expect(percents == percents.sorted() && percents.allSatisfy { $0 <= TailnetProgress.cap })
         #expect(!module.isSending && world.calls.stillOpen == 0 && world.calls.peakOpen == 1)
+        #expect(world.calls.offsetReads == world.calls.clockReads)
     }
 
     @Test func twoThousandFilesAreSentWithOneDescriptorOpenAtATime() async throws {
@@ -223,12 +224,37 @@ struct TailnetSendTests {
     }
 
     @Test(arguments: [true, false])
-    func aFailedSendIsExplainedByAFreshLookAtTheDevice(_ stillThere: Bool) async throws {
+    func aChildThatCannotStartEndsThePillWithTheReason(_ missing: Bool) async throws {
+        let world = try TailnetWorld("tailnet-spawn")
+        world.selection = [try world.file("one.bin"), try world.file("two.bin")]
+        try world.status(Support.oneDevice())
+        try world.cli(send: "exit 0")
+        let broken = world.bin.appending(path: "broken")
+        if !missing { try Data("#!/bin/sh\n".utf8).write(to: broken) }
+        var system = world.system
+        let counted = system.child
+        system.child = { _, arguments, standardInput in counted(broken, arguments, standardInput) }
+        let module = world.module(system: system)
+        module.start()
+        defer { module.stop() }
+
+        module.send(.selection)
+        let result = try #require(await world.pill.nextResult())
+
+        let expected: TailnetFailure = missing ? .toolMissing : .sendFailed(TailnetWorld.device)
+        #expect(result.tone == .danger && result.text == expected.text)
+        #expect(world.pill.shown.last == .result(expected.text, .danger))
+        #expect(!module.isSending && world.calls.children == 1 && world.calls.stillOpen == 0)
+    }
+
+    @Test(arguments: ["still there", "gone", "daemon stopped"])
+    func aFailedSendIsExplainedByAFreshLookAtTheDevice(_ after: String) async throws {
         let world = try TailnetWorld("tailnet-fail")
         world.selection = [try world.file("one.bin"), try world.file("two.bin")]
         try world.status(Support.oneDevice())
+        let node = Support.node(TailnetWorld.device, target: after == "gone" ? 5 : 1)
         try world.status(
-            Support.status(peers: [Support.node(TailnetWorld.device, target: stillThere ? 1 : 5)]), as: "after.json")
+            Support.status(backend: after == "daemon stopped" ? "Stopped" : "Running", peers: [node]), as: "after.json")
         try world.cli(send: #"/bin/cp "$dir/after.json" "$dir/status.json"; echo "no such peer" >&2; exit 1"#)
         let module = world.module()
         module.start()
@@ -237,7 +263,11 @@ struct TailnetSendTests {
         module.send(.selection)
         let result = try #require(await world.pill.nextResult())
 
-        let expected: TailnetFailure = stillThere ? .sendFailed(TailnetWorld.device) : .deviceUnavailable(TailnetWorld.device)
+        let expected: TailnetFailure = switch after {
+        case "still there": .sendFailed(TailnetWorld.device)
+        case "gone": .deviceUnavailable(TailnetWorld.device)
+        default: .notRunning
+        }
         #expect(result.tone == .danger && result.text == expected.text)
         #expect(world.calls.children == 1 && world.calls.stillOpen == 0)
     }

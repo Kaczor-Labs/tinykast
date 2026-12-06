@@ -28,6 +28,11 @@ enum TailnetFailure: Error, Equatable, Sendable {
         }
     }
 
+    /// Why a child could not run: with no tool at its path, nothing was even tried.
+    static func childFailed(_ error: any Error, device: String) -> TailnetFailure {
+        (error as? POSIXError)?.code == .ENOENT ? .toolMissing : .sendFailed(device)
+    }
+
     /// Why an empty plan is empty: only folders were selected, or nothing sendable at all.
     static func emptyPlan(_ plan: TailnetSendPlan) -> TailnetFailure {
         !plan.skipped.isEmpty && plan.skipped.allSatisfy { $0 == .folder } ? .foldersUnsupported : .nothingToSend

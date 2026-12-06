@@ -74,6 +74,14 @@ struct TailnetPickerStateTests {
         #expect(state.handle(.confirm) == (count == 0 ? .open : .picked(Self.peers(count)[count - 1])))
     }
 
+    @Test func aRowShowsItsDigitOnlyWhileThatDigitWouldPickIt() {
+        var state = TailnetPickerState(peers: Self.peers(12))
+
+        #expect((0..<12).map { state.shortcut(at: $0) } == [1, 2, 3, 4, 5, 6, 7, 8, 9, nil, nil, nil])
+        _ = state.handle(.text("mac"))
+        #expect(state.visible.count == 6 && (0..<6).allSatisfy { state.shortcut(at: $0) == nil })
+    }
+
     @Test func aClickPicksOnlyARowThatIsListed() {
         var state = TailnetPickerState(peers: Self.peers(3))
         _ = state.handle(.text("mac"))
@@ -182,6 +190,59 @@ struct TailnetPickerSessionTests {
         window.close()
 
         #expect(answers.given == [nil])
+    }
+
+    @MainActor
+    private final class Screen {
+        var shows = 0
+        var hides = 0
+        let changes = AsyncStream<Void>.makeStream()
+    }
+
+    private static func picker(on screen: Screen) -> TailnetPicker {
+        TailnetPicker(
+            show: { _ in
+                screen.shows += 1
+                screen.changes.continuation.yield()
+            },
+            hide: {
+                screen.hides += 1
+                screen.changes.continuation.yield()
+            })
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func cancellingASendThatWaitsAtThePickerClosesItAndEndsTheWait() async throws {
+        let screen = Screen()
+        let picker = Self.picker(on: screen)
+        let peers = TailnetPickerStateTests.peers(2)
+
+        let waiting = Task { await picker.pick(from: peers, fileCount: 1) }
+        for await _ in screen.changes.stream { break }
+        waiting.cancel()
+        for await _ in screen.changes.stream { break }
+
+        try #require(screen.shows == 1 && screen.hides == 1)
+        #expect(await waiting.value == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aSendCancelledBeforeItReachesThePickerNeverOpensIt() async {
+        let screen = Screen()
+        let picker = Self.picker(on: screen)
+        let asked = AsyncStream<TailnetPeer?>.makeStream()
+
+        let late = Task {
+            asked.continuation.yield(await picker.pick(from: TailnetPickerStateTests.peers(2), fileCount: 1))
+        }
+        late.cancel()
+        var answers: [TailnetPeer?] = []
+        for await given in asked.stream {
+            answers.append(given)
+            break
+        }
+
+        #expect(answers == [nil] && screen.shows == 0)
     }
 
     @Test func aPickerWithNoWindowToShowAnswersNothing() async {

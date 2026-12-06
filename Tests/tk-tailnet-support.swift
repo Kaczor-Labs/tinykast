@@ -101,6 +101,8 @@ final class TailnetCalls: Sendable {
         var opened = 0
         var children = 0
         var captures = 0
+        var offsets = 0
+        var clocks = 0
     }
 
     private let state = Mutex(State())
@@ -110,6 +112,8 @@ final class TailnetCalls: Sendable {
     var stillOpen: Int { state.withLock { $0.open } }
     var children: Int { state.withLock { $0.children } }
     var captures: Int { state.withLock { $0.captures } }
+    var offsetReads: Int { state.withLock { $0.offsets } }
+    var clockReads: Int { state.withLock { $0.clocks } }
 
     func didOpen() {
         state.withLock {
@@ -122,6 +126,8 @@ final class TailnetCalls: Sendable {
     func didClose() { state.withLock { $0.open -= 1 } }
     func didSpawn() { state.withLock { $0.children += 1 } }
     func didCapture() { state.withLock { $0.captures += 1 } }
+    func didReadOffset() { state.withLock { $0.offsets += 1 } }
+    func didReadClock() { state.withLock { $0.clocks += 1 } }
 }
 
 /// Scratch folders, a stand-in `tailscale`, a clock and an add-on context of a suite's own.
@@ -202,7 +208,14 @@ final class TailnetWorld {
             live.close(descriptor)
         }
         system.pause = { [clock] in try await clock.pause() }
-        system.uptime = { [clock] in clock.now }
+        system.offset = { [calls] descriptor in
+            calls.didReadOffset()
+            return live.offset(descriptor)
+        }
+        system.uptime = { [clock, calls] in
+            calls.didReadClock()
+            return clock.now
+        }
         system.selection = { [weak self] in await self?.selection ?? [] }
         system.clipboardFiles = { [weak self] in self?.clipboard ?? [] }
         system.chooseFiles = { [] }

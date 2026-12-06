@@ -25,7 +25,7 @@ struct TailnetPickerView: View {
                         LazyVStack(spacing: Theme.Spacing.xs) {
                             ForEach(Array(rows.enumerated()), id: \.element.id) { index, peer in
                                 TailnetPickerRow(
-                                    peer: peer, shortcut: index < 9 ? index + 1 : nil, isSelected: peer.id == selected
+                                    peer: peer, shortcut: session.state.shortcut(at: index), isSelected: peer.id == selected
                                 )
                                 .id(peer.id)
                                 .onTapGesture { session.click(peer.id) }

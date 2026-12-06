@@ -51,13 +51,17 @@ struct TailnetPickerState: Sendable, Equatable {
         case .cancel: return .cancelled
         case .delete: retype(String(query.dropLast()))
         case .text(let text):
-            // A digit picks its row only before a filter begins, since device names carry digits too.
-            if query.isEmpty, let row = Int(text), (1...9).contains(row), visible.indices.contains(row - 1) {
+            if let row = Int(text), shortcut(at: row - 1) == row, visible.indices.contains(row - 1) {
                 return .picked(visible[row - 1])
             }
             retype(query + text)
         }
         return .open
+    }
+
+    /// The digit that picks row `index`; none once a filter begins, as device names carry digits.
+    func shortcut(at index: Int) -> Int? {
+        query.isEmpty && (0..<9).contains(index) ? index + 1 : nil
     }
 
     /// A click on a listed row.

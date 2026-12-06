@@ -7,9 +7,9 @@ import Observation
 final class TailnetPickerSession {
     private(set) var state: TailnetPickerState
     let fileCount: Int
-    @ObservationIgnored private var done: (@MainActor (TailnetPeer?) -> Void)?
+    @ObservationIgnored fileprivate var done: (@MainActor (TailnetPeer?) -> Void)?
 
-    init(peers: [TailnetPeer], fileCount: Int, done: @escaping @MainActor (TailnetPeer?) -> Void) {
+    init(peers: [TailnetPeer], fileCount: Int, done: (@MainActor (TailnetPeer?) -> Void)? = nil) {
         state = TailnetPickerState(peers: peers)
         self.fileCount = fileCount
         self.done = done
@@ -38,35 +38,69 @@ final class TailnetPickerSession {
 /// The add-on's own device picker: a small window with arrow keys, Return, Escape and a list.
 @MainActor
 final class TailnetPicker {
+    typealias MakeWindow = @MainActor (_ title: String, _ size: CGSize, _ autosaveName: String) -> AppWindowController
+
     static let size = CGSize(width: 380, height: 340)
 
-    private let makeWindow: (@MainActor (_ title: String, _ size: CGSize, _ autosaveName: String) -> AppWindowController)?
-    private var window: AppWindowController?
+    private let show: (@MainActor (TailnetPickerSession) -> Void)?
+    private let hide: @MainActor () -> Void
     private var session: TailnetPickerSession?
 
-    init(makeWindow: (@MainActor (String, CGSize, String) -> AppWindowController)?) {
-        self.makeWindow = makeWindow
+    /// `show` puts a session on screen and `hide` takes it off; nil `show` means no window.
+    init(show: (@MainActor (TailnetPickerSession) -> Void)?, hide: @escaping @MainActor () -> Void = {}) {
+        self.show = show
+        self.hide = hide
     }
 
-    /// Nil when the picker was closed, or where no app provides a window.
+    convenience init(makeWindow: MakeWindow?) {
+        guard let makeWindow else {
+            self.init(show: nil)
+            return
+        }
+        let window = TailnetPickerWindow(make: makeWindow)
+        self.init(show: { window.show($0) }, hide: { window.hide() })
+    }
+
+    /// Nil when the picker was closed, its task was cancelled, or no app provides a window.
     func pick(from peers: [TailnetPeer], fileCount: Int) async -> TailnetPeer? {
         close()
-        guard let makeWindow else { return nil }
-        let window = window ?? makeWindow(
-            String(localized: "Send to Device", table: "Tinykast"), Self.size, "TinykastTailnetPicker")
-        self.window = window
-        return await withCheckedContinuation { continuation in
-            let session = TailnetPickerSession(peers: peers, fileCount: fileCount) { [weak self] peer in
-                continuation.resume(returning: peer)
-                self?.session = nil
-                self?.window?.close()
+        guard let show, !Task.isCancelled else { return nil }
+        let session = TailnetPickerSession(peers: peers, fileCount: fileCount)
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                session.done = { [weak self] peer in
+                    continuation.resume(returning: peer)
+                    self?.session = nil
+                    self?.hide()
+                }
+                self.session = session
+                show(session)
             }
-            self.session = session
-            window.show { TailnetPickerView(session: session) }
+        } onCancel: {
+            // Ends its own session only, so a cancel that lands late never closes a newer picker.
+            Task { @MainActor in session.finish(nil) }
         }
     }
 
     func close() { session?.finish(nil) }
+}
+
+/// The picker's window, built when a picker first opens.
+@MainActor
+private final class TailnetPickerWindow {
+    private let make: TailnetPicker.MakeWindow
+    private var controller: AppWindowController?
+
+    init(make: @escaping TailnetPicker.MakeWindow) { self.make = make }
+
+    func show(_ session: TailnetPickerSession) {
+        let controller = controller ?? make(
+            String(localized: "Send to Device", table: "Tinykast"), TailnetPicker.size, "TinykastTailnetPicker")
+        self.controller = controller
+        controller.show { TailnetPickerView(session: session) }
+    }
+
+    func hide() { controller?.close() }
 }
 
 /// Takes the picker window's key-downs as first responder, and hears the window close.

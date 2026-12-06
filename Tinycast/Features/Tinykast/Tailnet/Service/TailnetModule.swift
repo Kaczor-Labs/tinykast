@@ -65,6 +65,7 @@ final class TailnetModule: TinykastModule {
         guard running, isSendActive else { return }
         guard !sender.isSending else { return report(.busy) }
         preparing?.cancel()
+        picker?.close()
         let operation = UUID()
         self.operation = operation
         preparing = Task { [weak self] in

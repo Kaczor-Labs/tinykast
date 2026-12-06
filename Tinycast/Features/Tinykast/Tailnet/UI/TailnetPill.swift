@@ -11,9 +11,8 @@ final class TailnetPill: TailnetPillPresenting {
     init(presenter: HUDPresenter) { self.presenter = presenter }
 
     func show(_ content: TailnetPillContent) {
-        var dwells = false
-        if case .result = content { dwells = true }
-        presenter.show(TailnetPillView(content: content, cancel: cancel), dwells: dwells, interactive: true)
+        let running = content.takesClicks
+        presenter.show(TailnetPillView(content: content, cancel: cancel), dwells: !running, interactive: running)
     }
 
     func dismiss() { presenter.dismiss() }

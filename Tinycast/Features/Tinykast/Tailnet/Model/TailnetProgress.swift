@@ -8,6 +8,11 @@ enum TailnetPillContent: Sendable, Equatable {
 
     case sending(TailnetProgress)
     case result(String, Tone)
+
+    /// Only a running file has a Cancel button; a result lets clicks through to what it covers.
+    var takesClicks: Bool {
+        if case .sending = self { true } else { false }
+    }
 }
 
 /// One file's place in the queue and how far the local CLI has read it.
@@ -44,7 +49,7 @@ struct TailnetProgress: Sendable, Equatable {
     }
 
     static func phase(offset: Int64, size: Int64, quiet: TailnetStallWatch.Verdict, device: String) -> Phase {
-        guard offset < size else { return .finishing }
+        guard size > 0, offset < size else { return .finishing }
         if quiet != .moving { return .waiting(device: device) }
         return .percent(min(cap, Int(max(0, offset) * 100 / size)))
     }

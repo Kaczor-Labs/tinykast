@@ -15,10 +15,17 @@ enum TailnetFileName {
             name.precomposedStringWithCanonicalMapping.unicodeScalars.filter(isGraphic)))
         var clean = String(graphic.map { forbidden.contains($0) ? "_" : $0 })
             .trimmingCharacters(in: .whitespaces)
-        if clean.hasPrefix(".") { clean = "_" + clean.dropFirst() }
-        if reserved.contains(where: { clean.lowercased().hasSuffix($0) }) { clean += "_" }
-        clean = cut(clean)
+        clean = escaped(cut(escaped(clean, within: .max)), within: maxBytes)
         return clean.isEmpty ? fallback : clean
+    }
+
+    /// Run again after the cut, which can end a name on a reserved ending it did not have before.
+    private static func escaped(_ name: String, within limit: Int) -> String {
+        var name = name
+        if name.hasPrefix(".") { name = "_" + name.dropFirst() }
+        guard reserved.contains(where: { name.lowercased().hasSuffix($0) }) else { return name }
+        if name.utf8.count >= limit { name.removeLast() }
+        return name + "_"
     }
 
     /// Letters, marks, numbers, punctuation, symbols and plain spaces: what Go calls graphic.

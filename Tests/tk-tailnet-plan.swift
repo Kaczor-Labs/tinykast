@@ -79,6 +79,19 @@ struct TailnetProgressTests {
         #expect(Self.phase(0, of: 0) == .finishing)
     }
 
+    @Test func anOffsetThatCouldNotBeReadShowsNoProgressAndDividesNothing() {
+        #expect(Self.phase(-1, of: 0) == .finishing)
+        #expect(Self.phase(-1, of: 0, .waiting) == .finishing)
+        #expect(Self.phase(-1, of: 1_000) == .percent(0))
+    }
+
+    @Test func onlyARunningFileTakesClicksForItsCancelButton() {
+        let running = TailnetProgress(name: "photo.jpg", position: 1, count: 1, phase: .percent(42))
+
+        #expect(TailnetPillContent.sending(running).takesClicks)
+        #expect(!TailnetPillContent.result("Sent", .success).takesClicks)
+    }
+
     @Test func aQuietTransferSaysItWaitsAndAReadFileStillFinishes() {
         #expect(Self.phase(420, of: 1_000, .waiting) == .waiting(device: "mac-1"))
         #expect(Self.phase(1_000, of: 1_000, .waiting) == .finishing)
