@@ -6,9 +6,11 @@ struct AudioPriorityRows: View {
     let direction: AudioPriorityDevice.Direction
     /// Nil until the first read, so no device shows as disconnected before anything is known.
     @State private var inventory: AudioPrioritySnapshot?
+    /// Set on every stored change, the app's own included; until the first, the store is read directly.
+    @State private var stored: [String]?
 
     var body: some View {
-        let list = store.list(for: direction)
+        let list = stored ?? store.list(for: direction)
         let connected = Dictionary(
             (inventory?.devices(direction) ?? []).map { ($0.uid, $0.name) }, uniquingKeysWith: { first, _ in first })
         let names = store.names
@@ -32,11 +34,13 @@ struct AudioPriorityRows: View {
         }
     }
 
-    private var store: AudioPriorityStore { AudioPriorityStore(preferences: context.preferences) }
+    private var store: AudioPriorityStore { AudioPriorityStore(values: context.values) }
 
     /// Listens only while the pane shows the list; leaving it ends the task and the listener with it.
     private func watch() async {
         let transport = AudioPriorityTransport.live
+        let token = context.values.observe { stored = store.list(for: direction) }
+        defer { context.values.removeObserver(token) }
         do {
             for try await _ in transport.changes() {
                 guard let snapshot = try? await transport.snapshot() else { continue }

@@ -1,6 +1,9 @@
 /// Every compiled-in add-on, in Settings order; an add-on joins by adding its type here.
 enum TinykastRegistry {
-    static let addons: [any TinykastAddon.Type] = [AudioAddon.self]
+    static let addons: [any TinykastAddon.Type] = [
+        HideCommandMAddon.self, ShowDesktopAddon.self, QuitProtectionAddon.self, MicrophoneAddon.self,
+        MusicBlockAddon.self, AudioAddon.self, MiddleClickAddon.self, GreenMaximizeAddon.self,
+    ]
 
     @MainActor static var commandActions: [HotKeyAction] {
         addons.flatMap { $0.commands }.map { .tinykastCommand(entryID: $0.id) }
@@ -10,6 +13,14 @@ enum TinykastRegistry {
     static var settingsTabs: [SettingsTab] { addons.isEmpty ? [] : [.tinykast] }
 
     static var searchEntries: [SettingsSearchEntry] {
-        settingsTabs.map { SettingsSearchEntry(pane: $0, keywords: ["add-ons", "addons", "plugins"]) }
+        settingsTabs.map {
+            SettingsSearchEntry(
+                pane: $0,
+                keywords: [
+                    "add-ons", "addons", "plugins", "hide", "show desktop", "f3", "quit protection", "microphone",
+                    "mute", "apple music", "media keys", "middle click", "trackpad", "green button", "maximize",
+                    "audio", "output", "device priority", "airpods", "beats", "noise control", "transparency",
+                ])
+        }
     }
 }

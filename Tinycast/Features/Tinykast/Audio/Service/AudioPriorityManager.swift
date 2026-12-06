@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
+// Adapted from Vorssaint 5cf72043's audio device priority: enforcement that stays off the main actor.
 import Foundation
 
 /// Runs the engine against the live audio system, and only while a lane is on.

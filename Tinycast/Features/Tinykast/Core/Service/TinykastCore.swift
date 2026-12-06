@@ -12,7 +12,7 @@ final class TinykastCore {
         domain = TinykastSwitchStore.suiteName(bundleID: Bundle.main.bundleIdentifier ?? "Tinykast")
         host = TinykastHost(
             addons: addons, defaults: UserDefaults(suiteName: domain) ?? .standard,
-            feedback: TinykastFeedback(core: core))
+            feedback: TinykastFeedback(core: core), tapHub: .live())
     }
 
     /// The main app's half: Settings' own process lists the add-ons and runs none.
@@ -40,10 +40,11 @@ final class TinykastCore {
     /// A pane's toggle lands in Settings' process; this is how the main app's host hears of it.
     var sharedDomain: SharedStateMirror.Domain {
         .init(
-            observe: { [host] in _ = (host.switchStore.stored, host.preferences.revision) },
-            reload: { [host] in
-                host.preferences.reload()
+            observe: { [host] in _ = (host.switchStore.stored, host.values.revision) },
+            reload: { [host, domain] in
+                _ = CFPreferencesAppSynchronize(domain as CFString)
                 host.switchStore.reload()
+                host.values.reload()
             },
             settle: { [domain] in _ = CFPreferencesAppSynchronize(domain as CFString) })
     }

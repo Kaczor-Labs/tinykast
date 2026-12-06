@@ -14,7 +14,8 @@ final class TinykastHost {
     }
 
     let switchStore: TinykastSwitchStore
-    let preferences: TinykastPreferences
+    let values: TinykastValueStore
+    let tapHub: TinykastTapHub
     private(set) var slots: [Slot] = []
     /// The enabled commands the launcher lists; an unavailable one keeps only its shortcut.
     private(set) var launcherCommands: [TinykastCommand] = []
@@ -25,18 +26,22 @@ final class TinykastHost {
 
     init(
         addons: [any TinykastAddon.Type], defaults: UserDefaults,
-        feedback: TinykastFeedback = TinykastFeedback(), now: @escaping @MainActor () -> Date = { Date() }
+        feedback: TinykastFeedback = TinykastFeedback(), tapHub: TinykastTapHub? = nil,
+        now: @escaping @MainActor () -> Date = { Date() }
     ) {
         let store = TinykastSwitchStore(defaults: defaults, switches: addons.flatMap { $0.switches })
+        let values = TinykastValueStore(defaults: defaults)
+        let hub = tapHub ?? .unavailable
         switchStore = store
-        let preferences = TinykastPreferences(defaults: defaults)
-        self.preferences = preferences
+        self.values = values
+        self.tapHub = hub
         self.feedback = feedback
         slots = addons.map { addon in
             Slot(
                 addon: addon,
                 context: TinykastContext(
-                    switchStore: store, preferences: preferences, feedback: feedback, now: now,
+                    switchStore: store, values: values, feedback: feedback, hub: hub, now: now,
+                    onTapsChanged: { [weak self] in self?.applyTaps() },
                     onCommandsChanged: { [weak self] in self?.publishCommands() }))
         }
         store.onChange = { [weak self] in self?.reconcile() }
@@ -103,7 +108,13 @@ final class TinykastHost {
                 module.start()
             }
         }
+        applyTaps()
         publishCommands()
+    }
+
+    private func applyTaps() {
+        let wanted = slots.flatMap { $0.context.wantedTaps }.filter { enabled.contains($0.tap.switchID) }
+        tapHub.setSubscribers(wanted.map { (id: $0.token, tap: $0.tap) })
     }
 
     private func publishCommands() {

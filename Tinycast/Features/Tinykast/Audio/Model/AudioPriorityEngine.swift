@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
+// Adapted from Vorssaint 5cf72043's audio device priority: the settle delay and a new device's grace.
 import Foundation
 
 /// Decides when the default device changes: fed every inventory and the time, it answers with switches.

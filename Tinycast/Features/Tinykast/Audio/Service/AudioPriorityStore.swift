@@ -1,31 +1,39 @@
 import Foundation
 
-/// The two ranked lists and the last known device names, in the add-ons' preferences.
+/// The two ranked lists and the last known device names, kept as JSON in the add-ons' value store.
 @MainActor
 struct AudioPriorityStore {
-    let preferences: TinykastPreferences
+    let values: TinykastValueStore
 
     var names: [String: String] {
-        AudioPriorityPolicy.sanitizedNames(preferences.value(Self.namesKey) as? [String: Any] ?? [:])
+        AudioPriorityPolicy.sanitizedNames(Self.decoded(values.string(Self.namesKey)) as? [String: Any] ?? [:])
     }
 
     func list(for direction: AudioPriorityDevice.Direction) -> [String] {
-        AudioPriorityPolicy.sanitizedList(preferences.value(Self.key(direction)) as? [Any] ?? [])
+        AudioPriorityPolicy.sanitizedList(Self.decoded(values.string(Self.key(direction))) as? [Any] ?? [])
     }
 
     func save(_ list: [String], for direction: AudioPriorityDevice.Direction) {
         guard list != self.list(for: direction) else { return }
-        preferences.set(list.isEmpty ? nil : list, for: Self.key(direction))
+        values.set(list.isEmpty ? nil : Self.encoded(list), for: Self.key(direction))
     }
 
     func save(names: [String: String]) {
         guard names != self.names else { return }
-        preferences.set(names.isEmpty ? nil : names, for: Self.namesKey)
+        values.set(names.isEmpty ? nil : Self.encoded(names), for: Self.namesKey)
     }
 
     private static let namesKey = "audio.priority.names"
 
     private static func key(_ direction: AudioPriorityDevice.Direction) -> String {
         "audio.priority.\(direction.rawValue).list"
+    }
+
+    private static func decoded(_ text: String?) -> Any? {
+        text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) }
+    }
+
+    private static func encoded(_ value: Any) -> String? {
+        (try? JSONSerialization.data(withJSONObject: value, options: .sortedKeys)).map { String(decoding: $0, as: UTF8.self) }
     }
 }

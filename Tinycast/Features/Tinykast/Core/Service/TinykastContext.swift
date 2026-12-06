@@ -6,10 +6,13 @@ import Observation
 @Observable
 final class TinykastContext {
     let switchStore: TinykastSwitchStore
-    let preferences: TinykastPreferences
+    let values: TinykastValueStore
     let feedback: TinykastFeedback
     let now: @MainActor () -> Date
+    @ObservationIgnored private let hub: TinykastTapHub
+    @ObservationIgnored private let onTapsChanged: @MainActor () -> Void
     @ObservationIgnored private let onCommandsChanged: @MainActor () -> Void
+    @ObservationIgnored private(set) var wantedTaps: [(token: UUID, tap: TinykastTap)] = []
     private(set) var module: (any TinykastModule)?
     /// Entry ids the module cannot run right now: the launcher drops them, shortcuts still run.
     private(set) var unavailableCommands: Set<String> = []
@@ -17,17 +20,40 @@ final class TinykastContext {
     @ObservationIgnored private(set) var openLink: (@MainActor (URL) -> Bool)?
 
     init(
-        switchStore: TinykastSwitchStore, preferences: TinykastPreferences, feedback: TinykastFeedback,
-        now: @escaping @MainActor () -> Date = { Date() }, onCommandsChanged: @escaping @MainActor () -> Void = {}
+        switchStore: TinykastSwitchStore, values: TinykastValueStore, feedback: TinykastFeedback,
+        hub: TinykastTapHub, now: @escaping @MainActor () -> Date,
+        onTapsChanged: @escaping @MainActor () -> Void, onCommandsChanged: @escaping @MainActor () -> Void
     ) {
         self.switchStore = switchStore
-        self.preferences = preferences
+        self.values = values
+        self.hub = hub
+        self.onTapsChanged = onTapsChanged
         self.feedback = feedback
         self.now = now
         self.onCommandsChanged = onCommandsChanged
     }
 
     func isEnabled(_ switchID: String) -> Bool { switchStore.isEnabled(switchID) }
+
+    var isAccessibilityTrusted: Bool { hub.isTrusted }
+
+    /// The shared tap is installed and enabled; observable, so a module can follow it.
+    var isTapLive: Bool { hub.isLive }
+
+    /// Installed while the tap's switch is enabled and the module runs; the token removes it.
+    @discardableResult
+    func subscribe(_ tap: TinykastTap) -> UUID {
+        let token = UUID()
+        wantedTaps.append((token, tap))
+        onTapsChanged()
+        return token
+    }
+
+    func unsubscribe(_ token: UUID) {
+        guard let index = wantedTaps.firstIndex(where: { $0.token == token }) else { return }
+        wantedTaps.remove(at: index)
+        onTapsChanged()
+    }
 
     func module<M: TinykastModule>(_: M.Type) -> M? { module as? M }
 
@@ -44,6 +70,7 @@ final class TinykastContext {
     /// Called after the module stopped: everything it claimed goes with it.
     func detach() {
         module = nil
+        wantedTaps.removeAll()
         unavailableCommands = []
         openLink = nil
     }

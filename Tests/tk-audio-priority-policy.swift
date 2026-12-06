@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
+// Adapted from Vorssaint 5cf72043's audio device priority: the cases its list rules are held to.
 import Foundation
 import Testing
 

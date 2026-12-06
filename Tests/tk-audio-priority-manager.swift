@@ -87,7 +87,7 @@ struct AudioPriorityManagerTests {
 
     init() throws {
         scratch = try ScratchDefaults("tinykast-audio")
-        store = AudioPriorityStore(preferences: TinykastPreferences(defaults: scratch.defaults))
+        store = AudioPriorityStore(values: TinykastValueStore(defaults: scratch.defaults))
         manager = AudioPriorityManager(
             transport: AudioPriorityTransport(hal: hal), store: store, now: { [clock] in clock.now },
             sleep: { [waits] in try await waits.suspend(for: $0) }, report: { [clock] in clock.failures += 1 })
@@ -251,15 +251,21 @@ struct AudioModuleTests {
     private let scratch: ScratchDefaults
     private let hal = FakeAudioHAL()
     private let switches: TinykastSwitchStore
+    private let values: TinykastValueStore
+    private let clock = TinykastTestClock()
+    private let waits = ControlledWaits()
     private let module: AudioModule
 
     init() throws {
         scratch = try ScratchDefaults("tinykast-audio-module")
         switches = TinykastSwitchStore(defaults: scratch.defaults, switches: AudioAddon.switches)
+        values = TinykastValueStore(defaults: scratch.defaults)
         let context = TinykastContext(
-            switchStore: switches, preferences: TinykastPreferences(defaults: scratch.defaults),
-            feedback: TinykastFeedback())
-        module = AudioModule(context, hal: hal, backend: .unreachable)
+            switchStore: switches, values: values, feedback: TinykastFeedback(), hub: .unavailable,
+            now: { [clock] in Date(timeIntervalSinceReferenceDate: clock.now) }, onTapsChanged: {},
+            onCommandsChanged: {})
+        module = AudioModule(
+            context, hal: hal, backend: .unreachable, sleep: { [waits] in try await waits.suspend(for: $0) })
     }
 
     @Test func everySwitchStartsOff() {
@@ -282,6 +288,33 @@ struct AudioModuleTests {
         await pump?.value
         #expect(module.priority.pump == nil)
         #expect(!hal.isListening)
+        module.stop()
+    }
+
+    @Test func anOrderEditedInSettingsIsEnforcedByTheRunningModule() async throws {
+        var events = hal.events
+        var sleeps = waits.waits.makeAsyncIterator()
+        let store = AudioPriorityStore(values: values)
+        store.save(["speakers", "dac"], for: .output)
+        hal.set(
+            [
+                AudioPriorityDevice(uid: "speakers", name: "Speakers", direction: .output, tier: .builtIn),
+                AudioPriorityDevice(uid: "dac", name: "DAC", direction: .output)
+            ], output: "speakers")
+        hal.holdReads()
+        switches.set(AudioAddon.outputPriority, on: true)
+        module.start()
+        #expect(await events.next() == "listen")
+        #expect(await events.next() == "snapshot")
+
+        store.save(["dac", "speakers"], for: .output)
+        _ = try #require(await sleeps.next())
+        hal.releaseRead()
+        let settle = try #require(await sleeps.next())
+        clock.now += 0.25
+        settle.release()
+
+        #expect(await events.next() == "set dac output")
         module.stop()
     }
 
