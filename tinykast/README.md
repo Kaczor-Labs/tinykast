@@ -46,6 +46,46 @@ Copy Path, AirDrop Selected Files and the image paste ask Finder for its selecti
 Apple events, so macOS asks once for Automation access to Finder. A Paste Plain Text shortcut may be
 ⌘V itself: the command lets go of its shortcut while it posts its own ⌘V.
 
+### Downloads
+
+Downloads needs no permission. It runs the tools you installed yourself (`brew install yt-dlp ffmpeg
+aria2`) and ships none; a missing tool is named with its install command.
+
+| Switch                                     | What it does                                                                                             |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| Downloads                                  | Download Video, Audio and Transcript, and Save Webpage as Markdown, each from the links on the clipboard. |
+| Fast Downloads with aria2c                 | Media downloads go through aria2c, 16 connections at a time.                                              |
+| Distill                                    | Add Links to Distill, then Run Distill: each link becomes a Markdown note or a transcript.                |
+| Distill Timestamps                         | Transcripts made by speech-to-text carry one approximate time per chunk.                                  |
+| Torrents                                   | Magnet links and `.torrent` files, from the clipboard, a file picker or opened with the app.              |
+| Keep sharing until ratio 1.0               | A finished torrent keeps uploading until it gave back what it took.                                       |
+| Use Wi-Fi and a plugged-in iPhone together | aria2c splits its connections across Wi-Fi and an iPhone sharing Personal Hotspot over USB.               |
+
+- **Idle is idle.** A module exists only while a switch is on, and it starts no process until a job
+  does. Each tool runs in its own process group; Cancel, a switch turned off and Quit end the whole
+  group. aria2c runs only while a torrent is active and exits with the app.
+- **One pill, one list.** Progress is one pill above the message HUD, with Cancel and Reveal in
+  Finder. Show Downloads lists every job, with Try Again, Copy Link and Remove; Cancel Downloads ends
+  everything that runs.
+- **Webpages are fetched from public addresses only.** A link is refused when it names, or resolves
+  to, a loopback, private or link-local address, and WebKit loads through a proxy pinned to the
+  addresses that passed. A PDF link is read with PDFKit. A link to a `.torrent` file is fetched the
+  same way.
+- **Distill** saves transcripts in `Distill` inside the download folder, and everything as a note in
+  the Markdown folder when one is chosen. YouTube captions are tried before speech-to-text, which
+  uses the Dictation model and always yields to your own dictation. “Turn files in the Markdown
+  folder into notes” converts a PDF, web page, audio or video file added there and moves the
+  original to the Trash, never a file that was already there.
+- **Torrents** takes the default-app role for magnet links and `.torrent` files while its switch is
+  on and gives it back when it goes off. A torrent opened from outside asks before it starts. Web
+  seeds and web sources a torrent or magnet link names are dropped: aria2c would fetch them itself,
+  outside the address guard.
+- **The iPhone option changes no route and no system setting.** It only adds
+  `--multiple-interface` to an aria2c the app starts anyway. Whether BitTorrent peers are split
+  across both interfaces is not measured; HTTP connections are.
+- **Third parties.** A single X post is read through `api.fxtwitter.com`. aria2c joins the
+  BitTorrent DHT through `dht.transmissionbt.com`.
+
 ## Install and run
 
 Needs macOS 26 or later, Xcode 27, and `brew install xcodegen swiftlint node`.
@@ -97,9 +137,10 @@ What the host does with each part:
 | `TinykastCommand`     | A launcher row, a recordable shortcut and the link `tinykast://command/tk-<slug>`, all live only while its switch is enabled.                                  |
 | `TinykastSettingsRow` | A view shown under its switch while that switch is enabled.                                                                                                   |
 | `makeModule`          | Built and started when the add-on's first switch turns on; stopped when the last turns off, and when the app quits.                                           |
-| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, failure report), `services` (clipboard history, shortcut release), `setUnavailable`, `handleLinks`, `isEnabled`, `now`. |
+| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, failure report), `services` (clipboard history, shortcut release, transcription, a HUD pill and a window of the add-on's own), `setUnavailable`, `handleLinks`, `isEnabled`, `now`. |
+| `switchID(opening:)`  | Names the switch that owns a link or file opened with the app; the module takes it with `context.handleOpenURL`, and an off switch is said in the HUD.        |
 | `TinykastTap`         | A subscription to the shared event tap, made with `context.subscribe` and owned by a switch. `context.isTapLive` says whether macOS let the tap run.          |
-| `context.values`      | Strings the add-on keeps beside its switches, in the same preferences domain, so Settings and the app read one copy.                                          |
+| `context.values`      | Strings and flags the add-on keeps beside its switches, in the same preferences domain, so Settings and the app read one copy.                                |
 
 A command marked with `setUnavailable` leaves the launcher and keeps its shortcut. A link under
 `tinykast://addons/…` is offered to each running module's `handleLinks` handler. The Settings tab

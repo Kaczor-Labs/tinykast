@@ -85,10 +85,24 @@ final class TinykastHost {
 
     /// False for a link outside the add-on corner, which the app's own handling then takes.
     func open(_ url: URL, scheme: String) -> Bool {
+        if let claim = slots.lazy.compactMap({ slot in slot.addon.switchID(opening: url).map { (slot, $0) } }).first {
+            return openClaimed(url, by: claim.0, switchID: claim.1)
+        }
         guard TinykastLink.claims(url, scheme: scheme) else { return false }
         if !slots.contains(where: { $0.context.openLink?(url) == true }) {
             feedback.message(String(localized: "No add-on opens this link", table: "Tinykast"), .danger)
         }
+        return true
+    }
+
+    /// An opened magnet link or file an add-on declared: its switch being off is said, never silent.
+    private func openClaimed(_ url: URL, by slot: Slot, switchID: String) -> Bool {
+        guard !enabled.contains(switchID) else {
+            _ = slot.context.openURL?(url)
+            return true
+        }
+        let title = switches.first { $0.id == switchID }?.title ?? slot.addon.title
+        feedback.message(String(localized: "\(title) is off", table: "Tinykast"), .neutral)
         return true
     }
 

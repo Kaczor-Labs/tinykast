@@ -23,6 +23,8 @@ final class DictationCoordinator {
     private let showMessage: (String, DialogTone) -> Void
     private let confirmEnable: () async -> Bool
     @ObservationIgnored private var phase: Phase = .idle
+    @ObservationIgnored var tinykastWillStart: @MainActor () async -> Void = {}
+    var isActive: Bool { phase != .idle }
     @ObservationIgnored private var token = UUID()
     @ObservationIgnored private var enableTask: Task<Void, Never>?
     @ObservationIgnored private(set) var startTask: Task<Void, Never>?
@@ -180,6 +182,7 @@ final class DictationCoordinator {
         if pendingStartCue == nil { audioDucker.begin() }
         startTask = Task { [weak self] in
             guard let self else { return }
+            await tinykastWillStart()
             do {
                 try await capture.start(microphoneID: settings.dictationMicrophone)
                 guard token == current, settings.dictationEnabled else {
