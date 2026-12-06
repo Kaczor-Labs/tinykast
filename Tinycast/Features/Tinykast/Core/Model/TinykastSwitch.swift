@@ -8,4 +8,6 @@ struct TinykastSwitch: Sendable, Identifiable, Equatable {
     var defaultEnabled = false
     /// Switch ids, possibly another add-on's; an id no add-on declares counts as off.
     var dependencies: [String] = []
+    /// Runs on the shared event tap, which macOS installs only for an app trusted for Accessibility.
+    var needsAccessibility = false
 }
