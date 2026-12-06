@@ -36,6 +36,9 @@ final class SpotifyModule: TinykastModule {
     private var lastFailure: SoloistSupervisor.Failure?
     /// The one search, save or setup in flight; a newer one replaces it.
     private var flow: Task<Void, Never>?
+    /// Names that flow, so a dialog or HUD button an earlier one left behind cannot touch this one.
+    private var flowID: UUID?
+    private var pairing: Task<Void, Never>?
 
     init(_ context: TinykastContext, environment: SpotifyEnvironment) {
         self.context = context
@@ -66,8 +69,7 @@ final class SpotifyModule: TinykastModule {
 
     func stop() {
         lifetime = nil
-        flow?.cancel()
-        flow = nil
+        abandonFlow()
         if let valuesToken { context.values.removeObserver(valuesToken) }
         valuesToken = nil
         context.handleLinks(nil)
@@ -82,9 +84,9 @@ final class SpotifyModule: TinykastModule {
     func run(_ action: SpotifyAction) {
         supervisor.noteActivity()
         switch action {
-        case .search: begin { await $0.search(nil) }
-        case .setUp: begin { await $0.setUp() }
-        case .save: begin { await $0.saveCurrentTrack() }
+        case .search: begin { await $0.search(nil, flow: $1) }
+        case .setUp: begin { await $0.setUp(flow: $1) }
+        case .save: begin { module, _ in await module.saveCurrentTrack() }
         case .status: showStatus()
         case .playPause, .next, .previous, .volumeUp, .volumeDown: control(action)
         }
@@ -103,7 +105,7 @@ final class SpotifyModule: TinykastModule {
         }
         guard let action = SpotifyAction(rawValue: path[1]) else { return false }
         if action == .search, let query = value("q") {
-            begin { await $0.search(query) }
+            begin { await $0.search(query, flow: $1) }
         } else {
             run(action)
         }
@@ -111,13 +113,13 @@ final class SpotifyModule: TinykastModule {
     }
 
     /// Asks for the words when `query` is nil, lists what Spotify found, and plays the one picked.
-    func search(_ query: String?) async {
+    func search(_ query: String?, flow token: UUID? = nil) async {
         var words = query
         if words == nil { words = await feedback.ask(Text.searchTitle, Text.searchConfirm) }
-        guard let words = words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty,
+        guard !Task.isCancelled, let words = words?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty,
             words.count <= Self.maximumQueryLength
         else { return }
-        feedback.progress(Text.searching) { [weak self] in self?.flow?.cancel() }
+        feedback.progress(Text.searching) { [weak self] in self?.cancelFlow(token) }
         let found: [SpotifySearchItem]
         do {
             found = try await catalog.search(words, limit: Self.searchLimit)
@@ -136,6 +138,8 @@ final class SpotifyModule: TinykastModule {
         let device = SoloistEndpoint.deviceID(in: environment.soloistDirectory, read: Self.read)
         do {
             try await catalog.play(SpotifyPlayTarget(item), deviceID: device)
+        } catch is CancellationError {
+            return
         } catch {
             // Soloist starts a whole track, album or playlist itself; only the place inside one needs the helper.
             guard player.play(uri: item.uri) else { return report(error) }
@@ -157,7 +161,7 @@ final class SpotifyModule: TinykastModule {
     }
 
     /// Walks what is still missing: the key, the Connect pairing of Soloist, then the login for search.
-    private func setUp() async {
+    private func setUp(flow token: UUID) async {
         if supervisor.phase == .failed(.needsKey) {
             if let settings = URL(string: "\(AppURLScheme.current)://settings/tinykast") { environment.open(settings) }
             return feedback.message(Text.needsKey, .neutral)
@@ -168,25 +172,26 @@ final class SpotifyModule: TinykastModule {
                 if blocker == nil { feedback.message(Text.ready, .success) }
                 return
             }
-            feedback.progress(Text.waiting) { [weak self] in self?.flow?.cancel() }
-            try await catalog.logIn { [weak self] url, code in self?.pair(url, code) }
+            feedback.progress(Text.waiting) { [weak self] in self?.cancelFlow(token) }
+            try await catalog.logIn { [weak self] url, code in self?.pair(url, code, flow: token) }
             feedback.message(Text.searchConnected, .success)
         } catch {
             report(error)
         }
     }
 
-    private func pair(_ url: URL, _ code: String) {
-        Task { [weak self, lifetime] in
-            guard let self, self.lifetime == lifetime else { return }
+    /// The dialog belongs to the setup that asked for it: answered after that one ended, it does nothing.
+    private func pair(_ url: URL, _ code: String, flow token: UUID) {
+        guard flowID == token else { return }
+        pairing?.cancel()
+        pairing = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
             self.feedback.endProgress()
-            guard await self.feedback.confirm(Text.pairTitle, Text.pairMessage(code), Text.pairConfirm) else {
-                self.flow?.cancel()
-                return
-            }
-            guard self.lifetime == lifetime, self.flow != nil else { return }
+            let confirmed = await self.feedback.confirm(Text.pairTitle, Text.pairMessage(code), Text.pairConfirm)
+            guard !Task.isCancelled, self.flowID == token else { return }
+            guard confirmed else { return self.cancelFlow(token) }
             self.environment.open(url)
-            self.feedback.progress(Text.waiting) { [weak self] in self?.flow?.cancel() }
+            self.feedback.progress(Text.waiting) { [weak self] in self?.cancelFlow(token) }
         }
     }
 
@@ -229,18 +234,39 @@ final class SpotifyModule: TinykastModule {
         }
     }
 
-    private func begin(_ work: @escaping @MainActor (SpotifyModule) async -> Void) {
-        flow?.cancel()
+    private func begin(_ work: @escaping @MainActor (SpotifyModule, UUID) async -> Void) {
+        abandonFlow()
+        let token = UUID()
+        flowID = token
         flow = Task { [weak self] in
-            guard let self else { return }
-            await work(self)
+            guard let self, !Task.isCancelled else { return }
+            await work(self, token)
+            if self.flowID == token { self.endFlow() }
         }
     }
 
+    private func endFlow() {
+        flow?.cancel()
+        pairing?.cancel()
+        (flow, flowID, pairing) = (nil, nil, nil)
+    }
+
+    /// A flow that is replaced, cancelled or stopped never gets to take its own spinner down.
+    private func abandonFlow() {
+        if flowID != nil { feedback.endProgress() }
+        endFlow()
+    }
+
+    /// The HUD's cancel button and a dismissed pairing dialog end only the flow they belong to.
+    private func cancelFlow(_ token: UUID?) {
+        if let token, flowID == token { abandonFlow() }
+    }
+
     private func report(_ error: any Error) {
+        // Whatever cancelled the flow took its spinner down, and the HUD may be a newer flow's by now.
+        if error is CancellationError { return }
         feedback.endProgress()
         switch error {
-        case is CancellationError: break
         case SpotifyCatalogError.helperMissing: feedback.message(Text.helperMissing, .danger)
         case SpotifyCatalogError.notLoggedIn: feedback.message(Text.needsLogin, .neutral)
         case SpotifyCatalogError.notPremium: feedback.message(Text.needsPremium, .danger)
@@ -255,6 +281,7 @@ final class SpotifyModule: TinykastModule {
     }
 
     private func supervisorChanged() {
+        if supervisor.wantsRestart, !player.playback.isPlaying { return supervisor.restart() }
         if case .running = supervisor.phase {
             player.start()
         } else {

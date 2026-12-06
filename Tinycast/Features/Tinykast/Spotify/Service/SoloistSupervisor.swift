@@ -36,12 +36,17 @@ final class SoloistSupervisor {
         var dataDirectory: URL
         var cacheDirectory: URL
         var deviceName: String
+        /// The executable a process runs, which says whether a leftover process is a Soloist build.
+        var processPath: @MainActor (pid_t) -> String? = SoloistSupervisor.executablePath
     }
 
     static let maximumRestarts = 5
     /// A run shorter than this did not prove the build works, so the backoff keeps growing.
     static let provenRun: TimeInterval = 60
     static let cacheMegabytes = 1024
+    /// How long a Soloist left by a crashed app gets to leave before it is killed: 25 looks, 20 ms apart.
+    static let leftoverPolls = 25
+    static let leftoverPollInterval = Duration.milliseconds(20)
 
     private(set) var phase = Phase.stopped {
         didSet { if phase != oldValue { onChange?() } }
@@ -88,6 +93,7 @@ final class SoloistSupervisor {
 
     func stop() {
         generation += 1
+        wantsRestart = false
         work?.cancel()
         check?.cancel()
         (work, check) = (nil, nil)
@@ -132,7 +138,8 @@ final class SoloistSupervisor {
             guard generation == self.generation else { return }
             try makePrivate(environment.dataDirectory)
             try makePrivate(environment.cacheDirectory)
-            endStalePlayer()
+            try await endStalePlayer()
+            guard generation == self.generation else { return }
             guard let key = environment.apiKey() else { return fail(.needsKey) }
             // Standard input only: an argument or an environment variable shows in the process list.
             let setup = try await SpotifyChild.run(
@@ -173,6 +180,10 @@ final class SoloistSupervisor {
             environment.cacheDirectory.path, "--cache-size", String(Self.cacheMegabytes), "--ws",
             "\(SoloistEndpoint.host):0"
         ]
+        // An earlier run's port would send the socket to whatever listens there now.
+        for file in SoloistEndpoint.runtimeFiles {
+            try? FileManager.default.removeItem(at: environment.dataDirectory.appending(path: file))
+        }
         do {
             let child = try SpotifyChild.spawn(
                 binary, arguments: arguments,
@@ -223,17 +234,37 @@ final class SoloistSupervisor {
     }
 
     /// A Soloist that outlived a crashed app holds the data directory and may still be playing.
-    private func endStalePlayer() {
+    private func endStalePlayer() async throws {
         let record = environment.dataDirectory.appending(path: "soloist.pid")
         guard let text = try? String(contentsOf: record, encoding: .utf8),
-            let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1
+            let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1, isStoredPlayer(pid)
         else { return }
+        kill(pid, SIGTERM)
+        guard try await !hasLeft(pid), isStoredPlayer(pid) else { return }
+        kill(pid, SIGKILL)
+        _ = try await hasLeft(pid)
+    }
+
+    /// True only for a process running one of the helper's Soloist builds, so nothing else is ever signalled.
+    private func isStoredPlayer(_ pid: pid_t) -> Bool {
+        guard let path = environment.processPath(pid), let store = realpath(environment.storeDirectory.path, nil)
+        else { return false }
+        defer { free(store) }
+        return path.hasPrefix(String(cString: store) + "/")
+    }
+
+    private func hasLeft(_ pid: pid_t) async throws -> Bool {
+        for _ in 0..<Self.leftoverPolls {
+            if kill(pid, 0) != 0 { return true }
+            try await environment.sleep(Self.leftoverPollInterval)
+        }
+        return kill(pid, 0) != 0
+    }
+
+    static func executablePath(of pid: pid_t) -> String? {
         var buffer = [UInt8](repeating: 0, count: 4096)
         let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
-        guard length > 0 else { return }
-        let path = String(decoding: buffer.prefix(Int(length)), as: UTF8.self)
-        let store = environment.storeDirectory.resolvingSymlinksInPath().path
-        if path.hasPrefix(store + "/") { kill(pid, SIGTERM) }
+        return length > 0 ? String(decoding: buffer.prefix(Int(length)), as: UTF8.self) : nil
     }
 
     /// The exit code, or the signal's name as the helper reads it.

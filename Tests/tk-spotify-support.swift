@@ -38,7 +38,7 @@ final class SpotifyScratch: Sendable {
     }
 
     /// Stands in for the session bridge: logs each request line, then answers by what the line holds.
-    func engineStub() throws -> URL {
+    func engineStub(loggedIn: Bool = true) throws -> URL {
         try script(
             "engine",
             #"""
@@ -52,10 +52,10 @@ final class SpotifyScratch: Sendable {
                 printf '%s\n' "$line" >> "$DIR/engine-requests"
                 id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
                 case "$line" in
-                    *'"command":"status"'*) reply 200 '{"logged_in":true}' '' ;;
+                    *'"command":"status"'*) reply 200 '{"logged_in":\#(loggedIn)}' '' ;;
                     *'"command":"login"'*)
                         printf '{"type":"pairing","id":%s,"url":"https://spotify.com/pair","code":"ABCD"}\n' "$id"
-                        reply 200 '{"logged_in":true}' '' ;;
+                        if \#(loggedIn); then reply 200 '{"logged_in":true}' ''; fi ;;
                     *'"command":"cancel_request"'*) reply 200 null '' ;;
                     *'"q":"hang"'*) ;;
                     *'"q":"garbage"'*) printf 'this is not json\n' ;;
@@ -91,6 +91,7 @@ final class SpotifyScratch: Sendable {
                 if [ "$1" = --data-dir ]; then data="$2"; fi
                 shift
             done
+            if [ -e "$data/ws.port" ] || [ -e "$data/ws.addr" ]; then echo found >> "$DIR/stale-runtime"; fi
             printf '127.0.0.1' > "$data/ws.addr"
             printf '\#(webSocketPort)' > "$data/ws.port"
             printf 'stub-device-1' > "$data/.device_id"
@@ -101,9 +102,11 @@ final class SpotifyScratch: Sendable {
             """#)
     }
 
-    func writeInstall(binary: URL, status: String = "ok", usable: Bool = true, builtAt: TimeInterval) throws {
+    func writeInstall(
+        binary: URL, status: String = "ok", usable: Bool = true, action: String = "none", builtAt: TimeInterval
+    ) throws {
         let report = """
-            {"status":"\(status)","usable":\(usable),"action":"none","data_dir":"\(root.path)",\
+            {"status":"\(status)","usable":\(usable),"action":"\(action)","data_dir":"\(root.path)",\
             "binary":"\(binary.path)","build":{"sha256":"abc","version":"2.0.0.5","artifact":"a",\
             "built_at":\(Int(builtAt)),"expires_at":0,"days_left":0,"bad":false},"previous":null,\
             "verified_by":"codesign","detail":null}
@@ -263,6 +266,22 @@ final class SpotifyBox<Value> {
     var value: Value
 
     init(_ value: Value) { self.value = value }
+}
+
+/// A dialog the test answers when it chooses to, as a user who leaves one open would.
+@MainActor
+final class SpotifyDialog<Answer: Sendable> {
+    let shown = SpotifySignal<Bool>()
+    private var waiting: [CheckedContinuation<Answer, Never>] = []
+
+    func ask() async -> Answer {
+        await withCheckedContinuation {
+            waiting.append($0)
+            shown.send(true)
+        }
+    }
+
+    func answer(_ value: Answer) { waiting.removeFirst().resume(returning: value) }
 }
 
 /// A sleep the suite owns: it records what was asked for and returns at once.

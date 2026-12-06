@@ -10,8 +10,14 @@ BINARY="omarchy-spotify-backend"
 
 [ $# -ge 1 ] || { sed -n '2,5p' "$0" >&2; exit 64; }
 checkout=$(cd "$1" && pwd)
+# Both paths are the caller's, so they are made absolute before the script moves to the repository.
+app="${2:-}"
+if [ -n "$app" ]; then
+    [ -d "$app" ] || { echo "✗ $app is not a built app; build it first" >&2; exit 66; }
+    app=$(cd "$app" && pwd)
+fi
 cd "$(dirname "$0")/.."
-app="${2:-build/DerivedData/Build/Products/Debug/Tinykast Dev.app}"
+app="${app:-build/DerivedData/Build/Products/Debug/Tinykast Dev.app}"
 
 [ -d "$app/Contents/MacOS" ] || { echo "✗ $app is not a built app; build it first" >&2; exit 66; }
 head=$(git -C "$checkout" rev-parse HEAD)

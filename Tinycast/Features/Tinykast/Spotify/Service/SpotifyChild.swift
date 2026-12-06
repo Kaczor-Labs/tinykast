@@ -27,16 +27,20 @@ final class SpotifyChild: Sendable {
 
     let processID: pid_t
     private let state: Mutex<State>
+    /// Held for a whole `terminate`, so a second caller waits for the first one's reap.
+    private let termination = Mutex(())
     private let queue: DispatchQueue
     private let output: Int32
     private let gate = Gate()
     private let onOutput: @Sendable (Data) -> Void
     private let onExit: @Sendable (Exit) -> Void
+    private let signal: @Sendable (pid_t, Int32) -> Void
 
     /// `onOutput` gets standard output in order, then `onExit` runs once; both on a queue of the child's own.
     static func spawn(
         _ executable: URL, arguments: [String], onOutput: @escaping @Sendable (Data) -> Void = { _ in },
-        onExit: @escaping @Sendable (Exit) -> Void
+        onExit: @escaping @Sendable (Exit) -> Void,
+        signal: @escaping @Sendable (pid_t, Int32) -> Void = { _ = killpg($0, $1) }
     ) throws -> SpotifyChild {
         var inputPipe: [Int32] = [-1, -1]
         var outputPipe: [Int32] = [-1, -1]
@@ -87,14 +91,16 @@ final class SpotifyChild: Sendable {
             close(output)
             throw SpawnError.spawn(status)
         }
-        return SpotifyChild(processID: pid, input: input, output: output, onOutput: onOutput, onExit: onExit)
+        return SpotifyChild(
+            processID: pid, input: input, output: output, onOutput: onOutput, onExit: onExit, signal: signal)
     }
 
     private init(
         processID: pid_t, input: Int32, output: Int32, onOutput: @escaping @Sendable (Data) -> Void,
-        onExit: @escaping @Sendable (Exit) -> Void
+        onExit: @escaping @Sendable (Exit) -> Void, signal: @escaping @Sendable (pid_t, Int32) -> Void
     ) {
         self.processID = processID
+        self.signal = signal
         self.output = output
         self.onOutput = onOutput
         self.onExit = onExit
@@ -152,17 +158,20 @@ final class SpotifyChild: Sendable {
     /// after `grace`, so the caller's thread waits that long at most.
     func terminate(grace: TimeInterval = 0.25) {
         closeInput()
-        let alreadyGone = state.withLock { state in
-            state.isTerminating = true
-            return state.exit != nil
+        termination.withLock { _ in
+            // Only the first caller signals: a reaped child's id may already be someone else's.
+            let isFirst = state.withLock { state in
+                guard !state.isTerminating, state.exit == nil else { return false }
+                state.isTerminating = true
+                return true
+            }
+            guard isFirst else { return }
+            signal(processID, SIGTERM)
+            let deadline = Date().addingTimeInterval(grace)
+            while !hasExited(), Date() < deadline { usleep(2000) }
+            signal(processID, SIGKILL)
+            reap(wait: true)
         }
-        guard !alreadyGone else { return }
-        killpg(processID, SIGTERM)
-        let deadline = Date().addingTimeInterval(grace)
-        while !hasExited(), Date() < deadline { usleep(2000) }
-        // The unreaped child keeps its group id reserved, so this reaches only its own descendants.
-        killpg(processID, SIGKILL)
-        reap(wait: true)
     }
 
     /// Runs to exit with `input` on standard input; returns at most `limit` bytes of what it printed.

@@ -93,18 +93,22 @@ final class SystemNowPlayingSurface: SpotifyNowPlayingSurface {
         targets.append((command, command.addTarget(handler: Self.target(handler, request))))
     }
 
-    /// The system does not promise a thread for these, and it wants the answer before the call returns.
     nonisolated private static func target(
         _ handler: @escaping @MainActor (SpotifyRemoteCommand) -> Bool,
         _ request: @escaping @Sendable (MPRemoteCommandEvent) -> SpotifyRemoteCommand?
     ) -> @Sendable (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
-        { event in
-            guard let request = request(event) else { return .commandFailed }
-            let handled =
-                Thread.isMainThread
-                ? MainActor.assumeIsolated { handler(request) }
-                : DispatchQueue.main.sync { MainActor.assumeIsolated { handler(request) } }
-            return handled ? .success : .commandFailed
+        { answer(request($0), handler) }
+    }
+
+    /// Queued when off the main thread: waiting for it here could deadlock against a teardown.
+    nonisolated static func answer(
+        _ request: SpotifyRemoteCommand?, _ handler: @escaping @MainActor (SpotifyRemoteCommand) -> Bool
+    ) -> MPRemoteCommandHandlerStatus {
+        guard let request else { return .commandFailed }
+        guard Thread.isMainThread else {
+            Task { @MainActor in _ = handler(request) }
+            return .success
         }
+        return MainActor.assumeIsolated { handler(request) } ? .success : .commandFailed
     }
 }

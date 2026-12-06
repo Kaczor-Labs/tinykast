@@ -65,9 +65,12 @@ enum SoloistEndpoint {
         url.scheme == "ws" && url.host(percentEncoded: false) == host && url.port != nil && url.user == nil
     }
 
+    /// Written by each run of Soloist, so one found before a run starts belongs to an earlier run.
+    static let runtimeFiles = ["ws.addr", "ws.port"]
+
     static func discover(in dataDirectory: URL, read: (URL) -> String?) -> URL? {
-        guard let address = read(dataDirectory.appending(path: "ws.addr")),
-            let port = read(dataDirectory.appending(path: "ws.port"))
+        guard let address = read(dataDirectory.appending(path: runtimeFiles[0])),
+            let port = read(dataDirectory.appending(path: runtimeFiles[1]))
         else { return nil }
         return url(address: address, port: port)
     }

@@ -21,18 +21,20 @@ struct SoloistSupervisorTests {
     private func supervisor(
         key: String? = SoloistSupervisorTests.key, engine: Bool = true, crashes: Int = 0, age: TimeInterval = 86_400,
         usable: Bool = true, status: String = "ok", clock: SpotifyBox<Date>? = nil,
+        processPath: (@MainActor (pid_t) -> String?)? = nil,
         verify: @escaping @Sendable (URL) async throws -> Void = { _ in }
     ) throws -> SoloistSupervisor {
         let soloist = try scratch.soloistStub(crashes: crashes)
         let stub = try scratch.engineStub()
         try scratch.writeInstall(binary: soloist, status: status, usable: usable, builtAt: Self.built)
         let now = Date(timeIntervalSince1970: Self.built + age)
-        let supervisor = SoloistSupervisor(
-            .init(
-                engine: { engine ? stub : nil }, apiKey: { key }, verify: verify,
-                sleep: { [sleeps] in try await sleeps.sleep($0) }, now: { clock?.value ?? now },
-                storeDirectory: scratch.url("store"), dataDirectory: scratch.url("data"),
-                cacheDirectory: scratch.url("cache"), deviceName: "Tinykast"))
+        var environment = SoloistSupervisor.Environment(
+            engine: { engine ? stub : nil }, apiKey: { key }, verify: verify,
+            sleep: { [sleeps] in try await sleeps.sleep($0) }, now: { clock?.value ?? now },
+            storeDirectory: scratch.url("store"), dataDirectory: scratch.url("data"),
+            cacheDirectory: scratch.url("cache"), deviceName: "Tinykast")
+        if let processPath { environment.processPath = processPath }
+        let supervisor = SoloistSupervisor(environment)
         supervisor.onChange = { [phases, weak supervisor] in
             guard let supervisor else { return }
             phases.send(supervisor.phase)
@@ -184,6 +186,44 @@ struct SoloistSupervisorTests {
             scratch.text("engine-args")
                 == "soloist ensure --json --launch --data-dir \(store)\nsoloist ensure --json --data-dir \(store)\n")
         #expect(!supervisor.wantsRestart)
+    }
+
+    @Test func runtimeFilesOfAnEarlierRunAreGoneBeforeSoloistStarts() async throws {
+        try FileManager.default.createDirectory(at: scratch.url("data"), withIntermediateDirectories: true)
+        try Data("127.0.0.1".utf8).write(to: scratch.url("data/ws.addr"))
+        try Data("9".utf8).write(to: scratch.url("data/ws.port"))
+        let supervisor = try supervisor()
+        supervisor.start()
+        defer { supervisor.stop() }
+        _ = try await running(supervisor)
+        _ = await scratch.written("soloist-pid")
+        #expect(scratch.text("stale-runtime") == nil)
+    }
+
+    @Test func aPlayerLeftByACrashedAppIsEndedEvenWhenItIgnoresTheRequest() async throws {
+        for folder in ["store", "data"] {
+            try FileManager.default.createDirectory(at: scratch.url(folder), withIntermediateDirectories: true)
+        }
+        let stubborn = try scratch.script("left", "trap '' TERM\necho ready\nread line")
+        let events = SpotifySignal<Bool>()
+        let report: @Sendable (Bool) -> Void = { isUp in
+            DispatchQueue.main.async { MainActor.assumeIsolated { events.send(isUp) } }
+        }
+        let left = try SpotifyChild.spawn(
+            stubborn, arguments: [], onOutput: { _ in report(true) }, onExit: { _ in report(false) })
+        defer { left.terminate() }
+        await events.next { $0 }
+        try Data("\(left.processID)\n".utf8).write(to: scratch.url("data/soloist.pid"))
+        let store = try #require(realpath(scratch.url("store").path, nil))
+        defer { free(store) }
+        let build = String(cString: store) + "/2.0.0.5/soloist"
+
+        let supervisor = try supervisor(processPath: { [pid = left.processID] in $0 == pid ? build : nil })
+        supervisor.start()
+        defer { supervisor.stop() }
+        _ = try await running(supervisor)
+        await events.next { !$0 }
+        #expect(!left.isRunning)
     }
 
     @Test func aRestartAfterStopStartsCleanly() async throws {
