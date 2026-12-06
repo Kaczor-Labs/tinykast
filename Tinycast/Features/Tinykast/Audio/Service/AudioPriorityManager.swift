@@ -73,7 +73,8 @@ final class AudioPriorityManager {
                     self.settle(identity)
                 }
             } catch {
-                self?.report()
+                guard let self, self.lifetime == identity else { return }
+                self.report()
             }
         }
     }
@@ -103,7 +104,8 @@ final class AudioPriorityManager {
                 do {
                     try await transport.setDefault(uid: change.uid, for: change.direction)
                 } catch {
-                    self?.report()
+                    guard let self, self.lifetime == identity else { return }
+                    self.report()
                 }
             }
         }

@@ -8,6 +8,7 @@ struct AudioPriorityRows: View {
     @State private var inventory: AudioPrioritySnapshot?
     /// Set on every stored change, the app's own included; until the first, the store is read directly.
     @State private var stored: [String]?
+    @State private var observer: UUID?
 
     var body: some View {
         let list = stored ?? store.list(for: direction)
@@ -21,26 +22,27 @@ struct AudioPriorityRows: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         .task { await watch() }
+        .onAppear {
+            guard observer == nil else { return }
+            observer = context.values.observe { stored = store.list(for: direction) }
+        }
+        .onDisappear {
+            if let observer { context.values.removeObserver(observer) }
+            observer = nil
+        }
         ForEach(list, id: \.self) { uid in
             AudioPriorityRow(
                 name: connected[uid] ?? names[uid] ?? uid, isConnected: inventory == nil || connected[uid] != nil,
                 isCurrent: inventory?.current[direction] == uid, canMoveUp: uid != list.first,
                 canMoveDown: uid != list.last, move: { move(uid, by: $0) }, remove: { remove(uid) })
         }
-        .onMove { offsets, destination in
-            var moved = list
-            moved.move(fromOffsets: offsets, toOffset: destination)
-            store.save(moved, for: direction)
-        }
     }
 
     private var store: AudioPriorityStore { AudioPriorityStore(values: context.values) }
 
-    /// Listens only while the pane shows the list; leaving it ends the task and the listener with it.
+    /// Listens to the audio system only while the pane shows the list; leaving it ends the listener.
     private func watch() async {
         let transport = AudioPriorityTransport.live
-        let token = context.values.observe { stored = store.list(for: direction) }
-        defer { context.values.removeObserver(token) }
         do {
             for try await _ in transport.changes() {
                 guard let snapshot = try? await transport.snapshot() else { continue }
@@ -85,6 +87,9 @@ private struct AudioPriorityRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: Text("Move up", tableName: "Tinykast")) { if canMoveUp { move(-1) } }
         .accessibilityAction(named: Text("Move down", tableName: "Tinykast")) { if canMoveDown { move(1) } }
+        .accessibilityActions {
+            if !isConnected { Button(String(localized: "Remove", table: "Tinykast"), action: remove) }
+        }
     }
 
     private var status: String? {

@@ -4,7 +4,7 @@ import Testing
 @testable import Tinycast
 
 /// Answers the selectors the system's classic peer answers, with the same C types.
-private class MessagePeer: NSObject {
+private class ReadOnlyPeer: NSObject {
     var mode: UInt8 = 2
     var features: UInt32 = 0x30000
     var capabilities: Set<UInt32> = [0xB0]
@@ -12,7 +12,6 @@ private class MessagePeer: NSObject {
     var oneBud: UInt8 = 0
     var vendor: UInt16 = 0x004C
     var product: UInt16 = 0x2014
-    var messages: [String] = []
 
     @objc func state() -> Int { 2 }
     @objc func listeningMode() -> UInt8 { mode }
@@ -24,6 +23,10 @@ private class MessagePeer: NSObject {
     @objc func secondaryInEarStatus() -> UInt8 { ears.secondary }
     @objc func vendorID() -> UInt16 { vendor }
     @objc func productID() -> UInt16 { product }
+}
+
+private class MessagePeer: ReadOnlyPeer {
+    var messages: [String] = []
 
     @objc(sendMsg:args:) func sendMsg(_ message: Int32, args: NSDictionary) {
         let value = (args["kCBMsgArgListeningMode"] as? NSNumber)?.uint8Value
@@ -74,7 +77,7 @@ struct NoiseControlPeerTests {
         peer.mode = mode == .off ? 2 : 1
         let bridge = try #require(ClassicPeerBridge(peer: peer))
 
-        bridge.send(mode)
+        try bridge.send(mode)
 
         #expect(peer.mode == mode.rawValue)
         #expect(bridge.listeningMode == mode)
@@ -89,6 +92,16 @@ struct NoiseControlPeerTests {
         try #require(ClassicPeerBridge(peer: peer)).send(mode)
 
         #expect(peer.messages == ["48 1 \(mode.rawValue)"])
+    }
+
+    @Test func aPeerThatTakesNoModeIsStillReadAndLeavesTheSwitchToTheDirectRoute() throws {
+        let peer = ReadOnlyPeer()
+        peer.mode = 3
+        let bridge = try #require(ClassicPeerBridge(peer: peer))
+
+        #expect(bridge.listeningMode == .transparency)
+        #expect(throws: NoiseControlError.channelUnavailable) { try bridge.send(.off) }
+        #expect(peer.mode == 3)
     }
 
     @Test func aModeThePeerReportsOutsideTheKnownFourIsUnknown() throws {
@@ -146,6 +159,7 @@ struct NoiseControlPeerTests {
         #expect(NoiseControlBluetooth.isLoaded)
         let peer: AnyClass = try #require(NSClassFromString("CBClassicPeer"))
         #expect(ClassicPeerBridge.isUsable(peer))
+        #expect(ClassicPeerBridge.writes.contains { ObjCDispatch.signature(of: $0.selector, in: peer) == $0.signature })
         for read in ClassicPeerBridge.reads {
             #expect(ObjCDispatch.signature(of: read.selector, in: peer) == read.signature, "\(read.selector)")
         }

@@ -18,6 +18,8 @@ private final class FakeAudioHAL: AudioPriorityHAL {
     private let stream = AsyncStream<String>.makeStream()
     private let gate = DispatchSemaphore(value: 0)
     private let held = Mutex(false)
+    private let writeGate = DispatchSemaphore(value: 0)
+    private let writesHeld = Mutex(false)
 
     var events: AsyncStream<String>.Iterator { stream.stream.makeAsyncIterator() }
     var ranOnMain: Bool { state.withLock { $0.ranOnMain } }
@@ -35,6 +37,8 @@ private final class FakeAudioHAL: AudioPriorityHAL {
     func fire() { state.withLock { Array($0.handlers.values) }.forEach { $0() } }
     func holdReads() { held.withLock { $0 = true } }
     func releaseRead() { gate.signal() }
+    func holdWrites() { writesHeld.withLock { $0 = true } }
+    func releaseWrite() { writeGate.signal() }
 
     func snapshot() throws -> AudioPrioritySnapshot {
         record("snapshot")
@@ -44,6 +48,7 @@ private final class FakeAudioHAL: AudioPriorityHAL {
 
     func setDefault(uid: String, for direction: AudioPriorityDevice.Direction) throws {
         record("set \(uid) \(direction.rawValue)")
+        if writesHeld.withLock({ $0 }) { writeGate.wait() }
         if state.withLock({ $0.failsToSwitch }) { throw CocoaError(.featureUnsupported) }
     }
 
@@ -163,6 +168,29 @@ struct AudioPriorityManagerTests {
         #expect(clock.failures == 1)
     }
 
+    @Test func aSwitchThatFailsAfterEveryLaneIsOffIsNotReported() async throws {
+        var events = hal.events
+        var sleeps = waits.waits.makeAsyncIterator()
+        store.save(["dac", "speakers"], for: .output)
+        hal.set([Self.speakers, Self.dac], output: "speakers")
+        hal.failToSwitch()
+        hal.holdWrites()
+        manager.update(enabled: [.output])
+        #expect(await events.next() == "listen")
+        #expect(await events.next() == "snapshot")
+        let settle = try #require(await sleeps.next())
+        clock.now += 0.25
+        settle.release()
+        #expect(await events.next() == "set dac output")
+        let write = manager.writing
+
+        manager.update(enabled: [])
+        hal.releaseWrite()
+        await write?.value
+
+        #expect(clock.failures == 0)
+    }
+
     @Test func turningEveryLaneOffStopsListeningAndDropsAReadInFlight() async {
         var events = hal.events
         hal.set([Self.dac, Self.speakers], output: "dac")
@@ -215,6 +243,57 @@ struct AudioPriorityManagerTests {
 
         #expect(first.count.value.withLock { $0 } == 0)
         #expect(!CoreAudioPriorityHAL.isAttached)
+    }
+
+    @Test func aSelectorThatWillNotAttachLeavesNothingBehind() {
+        let log = Mutex<[String]>([])
+        let relay = AudioListenerRelay(
+            selectors: [1, 2, 3],
+            add: { selector in
+                log.withLock { $0.append("add \(selector)") }
+                return selector == 2 ? kAudioHardwareUnspecifiedError : noErr
+            },
+            remove: { selector in
+                log.withLock { $0.append("remove \(selector)") }
+                return noErr
+            })
+        let heard = Counter()
+
+        #expect(throws: AudioHardwareError.self) {
+            try relay.listen(UUID()) { heard.value.withLock { $0 += 1 } }
+        }
+        relay.notify()
+
+        #expect(log.withLock { $0 } == ["add 1", "add 2", "remove 1"])
+        #expect(!relay.isAttached)
+        #expect(heard.value.withLock { $0 } == 0)
+    }
+
+    /// Removing a listener waits for a call in flight, as the audio system's own removal may.
+    @Test func removingAListenerNeverWaitsOnACallItBlocks() throws {
+        let box = Mutex<AudioListenerRelay?>(nil)
+        let relay = AudioListenerRelay(
+            selectors: [1, 2], add: { _ in noErr },
+            remove: { _ in
+                let relay = box.withLock { $0 }
+                let returned = DispatchSemaphore(value: 0)
+                DispatchQueue.global().async {
+                    relay?.notify()
+                    returned.signal()
+                }
+                let waited = returned.wait(timeout: .now() + .seconds(1))
+                return waited == .success ? noErr : kAudioHardwareUnspecifiedError
+            })
+        box.withLock { $0 = relay }
+        let (kept, left) = (UUID(), UUID())
+        try relay.listen(kept) {}
+        try relay.listen(left) {}
+
+        try relay.unlisten(left)
+        #expect(relay.isAttached)
+        try relay.unlisten(kept)
+
+        #expect(!relay.isAttached)
     }
 
     @Test(arguments: [
@@ -316,6 +395,21 @@ struct AudioModuleTests {
 
         #expect(await events.next() == "set dac output")
         module.stop()
+    }
+
+    @Test(arguments: ["{", "42", "\"speakers\"", "{\"dac\": 1}", "[1, null, [\"dac\"]]"])
+    func aStoredValueThatIsNoListReadsAsEmptyAndIsReplaced(_ text: String) {
+        values.set(text, for: "audio.priority.output.list")
+        values.set(text, for: "audio.priority.names")
+        let store = AudioPriorityStore(values: values)
+
+        #expect(store.list(for: .output).isEmpty)
+        #expect(store.names.isEmpty)
+
+        store.save(["dac"], for: .output)
+        store.save(names: ["dac": "DAC"])
+        #expect(store.list(for: .output) == ["dac"])
+        #expect(store.names == ["dac": "DAC"])
     }
 
     @Test func stoppingTheModuleStopsListening() async {

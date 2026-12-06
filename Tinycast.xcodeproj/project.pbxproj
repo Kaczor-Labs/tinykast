@@ -490,6 +490,7 @@
 		602B40CCE4FF46393F0015E4 /* CameraButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EA2B3D30D3BAD3A802F1F40 /* CameraButton.swift */; };
 		606809BC14D6613B847036D0 /* ExtensionStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46CECB81C669337C8E6CF7FF /* ExtensionStorage.swift */; };
 		6074ED074DA5813CE0304576 /* SyntaxHighlightTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1D0C6C37757CA8AA5E4F358 /* SyntaxHighlightTests.swift */; };
+		608E66B9E49A4AC6B2C242EB /* AudioListenerRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2A2ADDEFB79856BE81682B1 /* AudioListenerRelay.swift */; };
 		60A1949A691168B535B562C8 /* MeetingCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = E475F373557FD3524086CE19 /* MeetingCalendar.swift */; };
 		60E4AA375F0424AAD55799FD /* SteadySegmentedPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBE8149D018E44AD3E13F642 /* SteadySegmentedPicker.swift */; };
 		6113732E52934F636791EBB2 /* FileIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE974CFE096B03BC33121B1 /* FileIndex.swift */; };
@@ -2285,6 +2286,7 @@
 		C06BD8A507191F2621FCFFC7 /* FormFieldChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormFieldChrome.swift; sourceTree = "<group>"; };
 		C214E40D42F4812F141C16A8 /* ColorPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorPreview.swift; sourceTree = "<group>"; };
 		C2536401CF894F912ACEE366 /* MicrophoneKeyPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophoneKeyPolicy.swift; sourceTree = "<group>"; };
+		C2A2ADDEFB79856BE81682B1 /* AudioListenerRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioListenerRelay.swift; sourceTree = "<group>"; };
 		C2A3BA26F91F4624D4B5456D /* MicrophoneRetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrophoneRetry.swift; sourceTree = "<group>"; };
 		C2BFCD43B8AD6B1F412EB188 /* AIProviderTests+Tools.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIProviderTests+Tools.swift"; sourceTree = "<group>"; };
 		C2DF0957E0217BF7F29C0293 /* PhysicalHyperKeyPress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhysicalHyperKeyPress.swift; sourceTree = "<group>"; };
@@ -4280,6 +4282,7 @@
 		9042576F80C8CA4BEFFA5220 /* Service */ = {
 			isa = PBXGroup;
 			children = (
+				C2A2ADDEFB79856BE81682B1 /* AudioListenerRelay.swift */,
 				A55FFA70A15E6F42BC917D53 /* AudioModule.swift */,
 				08513F91F2FFB1708E70226C /* AudioPriorityHAL.swift */,
 				62428A260F88DA677417E3CF /* AudioPriorityManager.swift */,
@@ -5916,6 +5919,7 @@
 				BD45A99F26C015BF00AC77D5 /* ApplicationsSettingsView.swift in Sources */,
 				490729CFD28033431962367B /* ArmedHover.swift in Sources */,
 				B034F796CF9F254A802F0118 /* AudioAddon.swift in Sources */,
+				608E66B9E49A4AC6B2C242EB /* AudioListenerRelay.swift in Sources */,
 				ED0ECC60A098F4B619E65F24 /* AudioModule.swift in Sources */,
 				7661D140EFC0337B4EBD1C73 /* AudioPriorityDevice.swift in Sources */,
 				C5960960AB095DDB40D73ADF /* AudioPriorityEngine.swift in Sources */,

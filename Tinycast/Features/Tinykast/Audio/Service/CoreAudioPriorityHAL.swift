@@ -3,28 +3,30 @@
 // Adapted from Vorssaint 5cf72043's audio device priority: the device inventory and its tiers.
 import CoreAudio
 import Foundation
-import Synchronization
 
 struct CoreAudioPriorityHAL: AudioPriorityHAL {
-    private struct Relay {
-        var handlers: [UUID: @Sendable () -> Void] = [:]
-        var attached: [AudioObjectPropertySelector] = []
-    }
-
-    private static let selectors = [
-        kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice,
-        kAudioHardwarePropertyDefaultInputDevice
-    ]
     private static let system = AudioObjectID(kAudioObjectSystemObject)
     /// Process-wide and never freed: a C listener may still be mid-call when its last handler leaves.
-    private static let relay = Mutex(Relay())
+    private static let relay = AudioListenerRelay(
+        selectors: [
+            kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice,
+            kAudioHardwarePropertyDefaultInputDevice
+        ],
+        add: {
+            var address = PropertyAddress($0)
+            return AudioObjectAddPropertyListener(system, &address, notify, nil)
+        },
+        remove: {
+            var address = PropertyAddress($0)
+            return AudioObjectRemovePropertyListener(system, &address, notify, nil)
+        })
     /// A function pointer, because a block listener is copied per call and can never be removed again.
     private static let notify: AudioObjectPropertyListenerProc = { _, _, _, _ in
-        for handler in CoreAudioPriorityHAL.relay.withLock({ Array($0.handlers.values) }) { handler() }
+        CoreAudioPriorityHAL.relay.notify()
         return noErr
     }
 
-    static var isAttached: Bool { relay.withLock { !$0.attached.isEmpty } }
+    static var isAttached: Bool { relay.isAttached }
 
     func snapshot() throws -> AudioPrioritySnapshot {
         let system = AudioHardwareSystem.shared
@@ -49,31 +51,10 @@ struct CoreAudioPriorityHAL: AudioPriorityHAL {
     }
 
     func listen(_ id: UUID, onChange: @escaping @Sendable () -> Void) throws {
-        try Self.relay.withLock { relay in
-            relay.handlers[id] = onChange
-            for selector in Self.selectors where !relay.attached.contains(selector) {
-                var address = PropertyAddress(selector)
-                let status = AudioObjectAddPropertyListener(Self.system, &address, Self.notify, nil)
-                guard status == noErr else { throw AudioHardwareError(status) }
-                relay.attached.append(selector)
-            }
-        }
+        try Self.relay.listen(id, onChange: onChange)
     }
 
-    func unlisten(_ id: UUID) throws {
-        try Self.relay.withLock { relay in
-            relay.handlers[id] = nil
-            guard relay.handlers.isEmpty else { return }
-            var failure: OSStatus?
-            relay.attached.removeAll { selector in
-                var address = PropertyAddress(selector)
-                let status = AudioObjectRemovePropertyListener(Self.system, &address, Self.notify, nil)
-                if status != noErr { failure = status }
-                return status == noErr
-            }
-            if let failure { throw AudioHardwareError(failure) }
-        }
-    }
+    func unlisten(_ id: UUID) throws { try Self.relay.unlisten(id) }
 
     /// A device one read fails on is skipped, so a single broken device never empties the inventory.
     private static func entries(for device: AudioHardwareDevice) -> [AudioPriorityDevice] {

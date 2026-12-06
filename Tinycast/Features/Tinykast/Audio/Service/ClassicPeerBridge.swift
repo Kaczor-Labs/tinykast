@@ -9,6 +9,7 @@ struct ClassicPeerBridge {
     ]
     private static let setter = (selector: "setListeningMode:", signature: "v@:C")
     private static let message = (selector: "sendMsg:args:", signature: "v@:i@")
+    static let writes = [setter, message]
     private static let listeningModeMessage: Int32 = 0x30
     private static let listeningModeArgument = "kCBMsgArgListeningMode"
 
@@ -19,10 +20,9 @@ struct ClassicPeerBridge {
         self.peer = peer
     }
 
-    /// A peer that reports its mode and takes a new one; every other read is optional.
+    /// A peer that reports its mode: the read-back needs it, and the direct route can do the writing.
     static func isUsable(_ peer: AnyClass) -> Bool {
         ObjCDispatch.signature(of: reads[0].selector, in: peer) == reads[0].signature
-            && [setter, message].contains { ObjCDispatch.signature(of: $0.selector, in: peer) == $0.signature }
     }
 
     var listeningMode: NoiseControlMode? {
@@ -43,7 +43,7 @@ struct ClassicPeerBridge {
     }
 
     /// The setter skips a mode the peer already caches, so the caller sends only a change.
-    func send(_ mode: NoiseControlMode) {
+    func send(_ mode: NoiseControlMode) throws {
         if let (selector, method) = ObjCDispatch.method(Self.setter.selector, Self.setter.signature, on: peer) {
             typealias Setter = @convention(c) (AnyObject, Selector, UInt8) -> Void
             unsafeBitCast(method, to: Setter.self)(peer, selector, mode.rawValue)
@@ -53,6 +53,8 @@ struct ClassicPeerBridge {
             typealias Message = @convention(c) (AnyObject, Selector, Int32, NSDictionary) -> Void
             let arguments: NSDictionary = [Self.listeningModeArgument: NSNumber(value: mode.rawValue)]
             unsafeBitCast(method, to: Message.self)(peer, selector, Self.listeningModeMessage, arguments)
+        } else {
+            throw NoiseControlError.channelUnavailable
         }
     }
 

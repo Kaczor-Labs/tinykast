@@ -53,7 +53,7 @@ enum NoiseControlBluetooth {
     ) async throws {
         guard let headset = headset(at: address) else { throw NoiseControlError.noCapableHeadset }
         switch route {
-        case .classicPeer: headset.bridge.send(mode)
+        case .classicPeer: try headset.bridge.send(mode)
         case .aacp:
             try await AACPFallback.send(mode, over: L2CAPLink(device: headset.device)) {
                 try await Task.sleep(for: $0)
