@@ -21,4 +21,5 @@ Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
 Tinycast/Features/Settings/SettingsDetailView.swift
 Tinycast/Features/Settings/SettingsSearchCatalog.swift
 Tinycast/Features/Settings/SettingsTab.swift
+Tinycast/Windows/Dialog/DialogController.swift
 project.yml

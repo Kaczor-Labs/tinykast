@@ -107,6 +107,8 @@ final class DialogController: NSObject, NSWindowDelegate {
         return state.text
     }
 
+    func tinykastPresent(_ request: DialogRequest) async -> Int { await present(request) }
+
     private func present(_ request: DialogRequest) async -> Int {
         guard continuation == nil else { return request.cancelIndex }
         return await withCheckedContinuation { continuation in

@@ -11,7 +11,7 @@ struct TinykastRegistryTests {
             switches.map(\.id) == [
                 "hideCommandM", "showDesktop", "quitProtection", "microphoneMute", "musicBlockAppleMusic",
                 "musicBlockResumeLastPlayer", "audio.priority.outputs", "audio.priority.microphones",
-                "audio.noise-control", "middleClick", "greenMaximize",
+                "audio.noise-control", "spotify.enabled", "middleClick", "greenMaximize",
             ])
         #expect(switches.allSatisfy { !$0.defaultEnabled })
         #expect(switches.flatMap(\.dependencies).allSatisfy { switches.map(\.id).contains($0) })
@@ -38,7 +38,7 @@ struct TinykastRegistryTests {
         let host = TinykastHost(
             addons: TinykastRegistry.addons, defaults: scratch.defaults, feedback: TinykastFeedback())
         let sections = TinykastSettingsView.sections(host.slots)
-        #expect(sections.map { $0.slots.count } == [3, 3, 1, 1])
+        #expect(sections.map { $0.slots.count } == [3, 3, 1, 1, 1])
         #expect(Set(sections.map { $0.title }).count == sections.count)
         #expect(sections.first?.title == HideCommandMAddon.title)
     }

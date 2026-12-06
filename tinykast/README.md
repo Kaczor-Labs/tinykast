@@ -26,6 +26,7 @@ every switch off runs no timer, no tap and no audio listener.
 | Output device priority                 | Keeps a ranked list of outputs and switches to the highest connected one when a device comes or goes. |
 | Microphone priority                    | The same for microphones, on a list of its own.                                                       |
 | AirPods noise control                  | Five commands for connected AirPods and Beats: cycle, Noise Cancellation, Transparency, Adaptive, Off. |
+| Spotify player                         | Plays Spotify with Spotify's own Soloist player and searches it from the launcher. See [Spotify](#spotify). |
 
 An app that shows another computer (a virtual machine or a remote desktop) keeps ⌘M, and gets a
 confirmed ⌘Q as the key itself rather than as a quit request.
@@ -35,6 +36,41 @@ A device the list has never seen is left alone for two seconds, then ranked firs
 to it and below the other hardware if it did not. Noise control watches nothing: it talks to
 Bluetooth only while a command runs, asks for Bluetooth access the first time one does, and reports
 each switch in the HUD.
+
+### Spotify
+
+Needs Spotify Premium, your own Soloist API key from
+[Spotify for Developers](https://developer.spotify.com/dashboard/soloist), and a build that carries
+the helper (see [Bundle the Spotify helper](#bundle-the-spotify-helper)). Two programs do the work,
+and neither runs while the switch is off:
+
+| Program          | Runs                                                 | Does                                                                |
+| ---------------- | ---------------------------------------------------- | ------------------------------------------------------------------- |
+| Soloist          | while the switch is on                               | Plays. Tinykast talks to its WebSocket on `127.0.0.1` only.          |
+| `spotify-engine` | from a search, a save or a login until 300 s of quiet | Installs and renews Soloist, searches, and starts a result playing. |
+
+With the switch on, Tinykast asks the helper for a Soloist build, checks that Spotify signed it,
+hands it the key on standard input, and starts it as the Spotify Connect device “Tinykast”. A crash
+is restarted with a growing delay, five times at most. Turning the switch off, or quitting, ends
+both programs and every process they started, closes the socket and leaves Now Playing.
+
+| Command                                 | Does                                                                         |
+| --------------------------------------- | ---------------------------------------------------------------------------- |
+| Search Spotify                          | Asks for text, lists tracks, albums and playlists, plays the pick.           |
+| Play or Pause, Next, Previous           | Control the player. The media keys and Control Center do the same.           |
+| Save Current Spotify Track              | Adds the playing track to Your Library.                                      |
+| Turn Spotify Volume Up, Down            | Change the player's own volume by 10.                                        |
+| Show Spotify Status                     | Shows the device, the volume and the track in the HUD.                       |
+| Set Up Spotify                          | Says what is missing, then logs search in with a code you confirm in a browser. |
+
+Two links take text, so a quicklink can pass what you typed in the launcher:
+`tinykast://addons/spotify/search?q=<text>` and `tinykast://addons/spotify/play?uri=<spotify URI>`.
+
+The key is kept in the Keychain and reaches Soloist on standard input, never as an argument. Search
+uses a login of its own, which the helper keeps. Tinykast changes no Spotify preference: the audio
+quality is the one your account sets for the device. A Soloist build stops working 90 days after
+Spotify made it; the helper installs a newer one in its last 30 days, and Tinykast warns once a day
+while none is available.
 
 ## Install and run
 
@@ -60,6 +96,31 @@ Tinykast installs beside Tinycast and shares nothing with it:
 Preferences, Application Support, caches and Keychain items are keyed by the bundle identifier. A
 build with this identifier belongs to no upstream release channel, so it never updates itself from
 upstream's releases.
+
+### Bundle the Spotify helper
+
+The Spotify add-on's helper is the `spotify-engine` program, built from its own repository at
+commit `ff52401f8801e684a31fb16d10485be1484afb74`. Its binary is never committed here. Needs Rust
+1.87 or later.
+
+```sh
+git -C <spotify-engine checkout> checkout ff52401f8801e684a31fb16d10485be1484afb74
+tinykast/bundle-spotify-engine.sh <spotify-engine checkout>              # into the Debug app
+tinykast/bundle-spotify-engine.sh <spotify-engine checkout> <app bundle>  # into another build
+```
+
+The script refuses another commit or a changed checkout, runs `cargo build --release --locked`,
+copies the result to `Contents/Helpers/spotify-engine`, and signs the helper and the app again. Run
+it again after a clean build. A build without the helper says so in Settings and starts nothing.
+`Contents/Helpers/spotify-engine --licenses` prints the notices for the code the helper carries.
+
+A Debug build also takes the helper from a path, so the app needs no signing again:
+
+```sh
+defaults write app.tinykast.dev.tinykast spotify.enginePath <spotify-engine checkout>/backend/target/release/omarchy-spotify-backend
+```
+
+A Release build ignores that path, because a helper runs with the app's privacy grants.
 
 ## Write an add-on
 
@@ -87,7 +148,7 @@ What the host does with each part:
 | `TinykastCommand`     | A launcher row, a recordable shortcut and the link `tinykast://command/tk-<slug>`, all live only while its switch is enabled.                                  |
 | `TinykastSettingsRow` | A view shown under its switch while that switch is enabled.                                                                                                   |
 | `makeModule`          | Built and started when the add-on's first switch turns on; stopped when the last turns off, and when the app quits.                                           |
-| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, failure report), `setUnavailable`, `handleLinks`, `isEnabled`, `now`.      |
+| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, ask for text, choose from a list, failure report), `setUnavailable`, `handleLinks`, `isEnabled`, `now`.      |
 | `TinykastTap`         | A subscription to the shared event tap, made with `context.subscribe` and owned by a switch. `context.isTapLive` says whether macOS let the tap run.          |
 | `context.values`      | Strings the add-on keeps beside its switches, in the same preferences domain, so Settings and the app read one copy.                                          |
 
@@ -119,6 +180,7 @@ User-facing text an add-on owns goes in `Tinycast/Features/Tinykast/Tinykast.xcs
 | `tinykast/sync-upstream.sh`               | the daily upstream merge                                                 |
 | `tinykast/sync-upstream-test.sh`          | that script's test, against throwaway repositories and a recording `gh`  |
 | `tinykast/run-tests.sh`                   | the build and the whole suite                                            |
+| `tinykast/bundle-spotify-engine.sh`       | builds the Spotify helper at its pinned commit and puts it in a built app |
 | `.github/workflows/tinykast-ci.yml`       | CI for `custom`                                                          |
 | `.github/workflows/sync-upstream.yml`     | the schedule for the sync                                                |
 
