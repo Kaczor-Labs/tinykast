@@ -1,0 +1,183 @@
+import Foundation
+import Observation
+
+/// Owns the send queue while its switch is on; idle, it holds no process and no timer.
+@MainActor
+final class TailnetModule: TinykastModule {
+    enum Source: Sendable {
+        case selection, clipboard, file
+    }
+
+    /// Asks which device gets the files; nil when the user closed the picker.
+    typealias Pick = @MainActor (_ peers: [TailnetPeer], _ fileCount: Int) async -> TailnetPeer?
+
+    nonisolated static let sendSwitchID = "tailnetSend"
+    nonisolated static let cancelSlug = "tailnet-cancel-transfer"
+
+    let context: TinykastContext
+    private let system: TailnetSystem
+    private let sender: TailnetSender
+    private let pill: TailnetPill?
+    private let picker: TailnetPicker?
+    private let pick: Pick
+    private var preparing: Task<Void, Never>?
+    private var operation = UUID()
+    private(set) var running = false
+    private(set) var isSendActive = false
+
+    /// `pill` and `pick` stand in for the app's own in a suite; nil asks the host for them.
+    init(
+        context: TinykastContext, system: TailnetSystem, pill: (any TailnetPillPresenting)? = nil, pick: Pick? = nil
+    ) {
+        self.context = context
+        self.system = system
+        let own = pill == nil ? context.services.makeHUD.map {
+            TailnetPill(presenter: $0(TailnetPill.resultDwell, .tailnet))
+        } : nil
+        self.pill = own
+        let picker = pick == nil ? TailnetPicker(makeWindow: context.services.makeWindow) : nil
+        self.picker = picker
+        self.pick = pick ?? { peers, count in await picker?.pick(from: peers, fileCount: count) }
+        sender = TailnetSender(system: system, pill: pill ?? own)
+    }
+
+    var isSending: Bool { sender.isSending }
+
+    func start() {
+        guard !running else { return }
+        running = true
+        pill?.cancel = { [weak self] in self?.cancel() }
+        sender.onChange = { [weak self] in self?.publishAvailability() }
+        context.onTermination { [system] in system.terminateAll() }
+        follow()
+    }
+
+    /// Ends every child's process group before it returns, so a quit or a switch leaves no orphan.
+    func stop() {
+        guard running else { return }
+        running = false
+        stopSend()
+        isSendActive = false
+        system.terminateAll()
+    }
+
+    func send(_ source: Source) {
+        guard running, isSendActive else { return }
+        guard !sender.isSending else { return report(.busy) }
+        preparing?.cancel()
+        let operation = UUID()
+        self.operation = operation
+        preparing = Task { [weak self] in
+            await self?.prepare(source, operation: operation)
+            guard let self, self.operation == operation else { return }
+            preparing = nil
+        }
+    }
+
+    func cancel() {
+        guard running else { return }
+        guard sender.isSending else {
+            return context.feedback.message(String(localized: "No Tailnet Transfer Running", table: "Tinykast"), .neutral)
+        }
+        sender.cancel()
+    }
+
+    private func isCurrent(_ operation: UUID) -> Bool {
+        !Task.isCancelled && running && isSendActive && self.operation == operation
+    }
+
+    private func prepare(_ source: Source, operation: UUID) async {
+        let urls: [URL]
+        do {
+            urls = try await collect(source)
+        } catch {
+            if isCurrent(operation) { selectionFailed(error) }
+            return
+        }
+        guard isCurrent(operation) else { return }
+        let paths = urls.filter(\.isFileURL).map { $0.path(percentEncoded: false) }
+        guard !paths.isEmpty else {
+            // A closed Open panel is an answer, not a failure.
+            if source != .file { context.feedback.message(Self.emptyText(source), .danger) }
+            return
+        }
+        let plan = await Self.plan(paths, lstat: system.lstat)
+        guard isCurrent(operation) else { return }
+        guard !plan.items.isEmpty else { return report(.emptyPlan(plan)) }
+        let answer = await system.peers()
+        guard isCurrent(operation) else { return }
+        switch answer {
+        case .failure(let failure): report(failure)
+        case .success(let found):
+            guard let peer = await pick(found.list.peers, plan.items.count), isCurrent(operation) else { return }
+            guard !sender.isSending else { return report(.busy) }
+            sender.send(plan, to: peer, cli: found.cli)
+        }
+    }
+
+    private func collect(_ source: Source) async throws -> [URL] {
+        switch source {
+        case .selection: try await system.selection()
+        case .clipboard: system.clipboardFiles()
+        case .file: await system.chooseFiles()
+        }
+    }
+
+    @concurrent
+    private static func plan(_ paths: [String], lstat: @Sendable (String) -> TailnetFileFacts?) async -> TailnetSendPlan {
+        TailnetSendPlan(paths: paths, lstat: lstat)
+    }
+
+    private static func emptyText(_ source: Source) -> String {
+        source == .clipboard
+            ? String(localized: "No Files in Clipboard", table: "Tinykast")
+            : String(localized: "Select files in Finder first.", table: "Tinykast")
+    }
+
+    private func report(_ failure: TailnetFailure) {
+        context.feedback.message(failure.text, .danger)
+    }
+
+    private func selectionFailed(_ error: any Error) {
+        switch error {
+        case is CancellationError:
+            return
+        case let failure as TinykastFinderStatus.Failure where failure == .refused:
+            let open = String(localized: "Open System Settings", table: "Tinykast")
+            let title = String(localized: "Allow Automation access for Finder.", table: "Tinykast")
+            Task { [context, system] in
+                if await context.feedback.confirm(title, nil, open) { system.openAutomationSettings() }
+            }
+        case let failure as TinykastFinderStatus.Failure where failure == .timedOut:
+            context.feedback.message(String(localized: "Finder did not answer.", table: "Tinykast"), .danger)
+        default:
+            context.feedback.message(String(localized: "Unavailable", table: "Tinykast"), .danger)
+        }
+    }
+
+    /// Each half follows its own switch, so one going off never stops the other.
+    private func follow() {
+        guard running else { return }
+        let send = withObservationTracking {
+            context.isEnabled(Self.sendSwitchID)
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.follow() }
+        }
+        guard send != isSendActive else { return }
+        isSendActive = send
+        if send { publishAvailability() } else { stopSend() }
+    }
+
+    private func stopSend() {
+        preparing?.cancel()
+        preparing = nil
+        operation = UUID()
+        picker?.close()
+        sender.stop()
+    }
+
+    /// Cancel is listed only while there is a transfer to cancel; its shortcut still answers.
+    private func publishAvailability() {
+        context.setUnavailable(sender.isSending ? [] : [TinykastCommand.idPrefix + Self.cancelSlug])
+    }
+}

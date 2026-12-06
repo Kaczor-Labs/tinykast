@@ -40,13 +40,14 @@ final class ChildProcess: Sendable {
     private let workingDirectory: URL?
     private let grace: Duration
     private let limits: Limits
+    private let standardInput: Int32?
     private let reaper: ChildProcessReaper?
     private let state = Mutex(State())
 
     init(
         executable: URL, arguments: [String], environment: [String: String],
         workingDirectory: URL? = nil, grace: Duration = .milliseconds(250), limits: Limits = .none,
-        reaper: ChildProcessReaper? = nil
+        standardInput: Int32? = nil, reaper: ChildProcessReaper? = nil
     ) {
         self.executable = executable
         self.arguments = arguments
@@ -54,6 +55,7 @@ final class ChildProcess: Sendable {
         self.workingDirectory = workingDirectory
         self.grace = grace
         self.limits = limits
+        self.standardInput = standardInput
         self.reaper = reaper
     }
 
@@ -150,7 +152,12 @@ final class ChildProcess: Sendable {
         var actions = posix_spawn_file_actions_t(bitPattern: 0)
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
-        posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+        // A passed descriptor shares its file offset with the child, so the caller can read how far it got.
+        if let standardInput {
+            posix_spawn_file_actions_adddup2(&actions, standardInput, 0)
+        } else {
+            posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+        }
         posix_spawn_file_actions_adddup2(&actions, output, 1)
         posix_spawn_file_actions_adddup2(&actions, errors, 2)
         if let workingDirectory { posix_spawn_file_actions_addchdir(&actions, workingDirectory.path) }
@@ -285,6 +292,12 @@ final class ChildProcess: Sendable {
         for fd in fds { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
         return (fds[0], fds[1])
     }
+}
+
+struct DownloadProcessResult: Sendable, Equatable {
+    let status: Int32
+    let output: String
+    let errors: String
 }
 
 /// The children one tool lookup started, so a shutdown can end every group before it returns.
