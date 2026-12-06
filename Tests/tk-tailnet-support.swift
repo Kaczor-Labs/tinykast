@@ -84,6 +84,12 @@ final class TailnetRecordingPill: TailnetPillPresenting {
         return nil
     }
 
+    /// The next content not yet handed to a test that `matches`.
+    func next(where matches: (TailnetPillContent) -> Bool) async -> TailnetPillContent? {
+        for await content in stream.stream where matches(content) { return content }
+        return nil
+    }
+
     /// The next result not yet handed to a test.
     func nextResult() async -> (text: String, tone: TailnetPillContent.Tone)? {
         for await content in stream.stream {
@@ -190,6 +196,8 @@ final class TailnetWorld {
     var clipboard: [URL] = []
     /// Runs after planning and before the first file is opened; nil picks the first device.
     var pick: TailnetModule.Pick?
+    /// The receive side a suite built; nil uses `idleReceive`.
+    var receive: TailnetReceiveSystem?
     private(set) var offered: [[TailnetPeer]] = []
 
     init(_ label: String, services: TinykastServices = TinykastServices(), enabled: Bool = true) throws {
@@ -260,8 +268,18 @@ final class TailnetWorld {
         return system
     }
 
+    /// A receive side that finds no Tailscale, for suites that only send.
+    var idleReceive: TailnetReceiveSystem {
+        TailnetReceiveSystem.live(
+            tools: tools.withOwnChildren(), socket: bin.appending(path: "none").path, curl: bin.appending(path: "curl"),
+            pgrep: bin.appending(path: "pgrep"), root: scratch.url.appending(path: "state", directoryHint: .isDirectory),
+            downloads: scratch.url.appending(path: "received", directoryHint: .isDirectory))
+    }
+
     func module(system: TailnetSystem? = nil) -> TailnetModule {
-        TailnetModule(context: context, system: system ?? self.system, pill: pill) { [weak self] peers, count in
+        TailnetModule(
+            context: context, system: system ?? self.system, receive: receive ?? idleReceive, pill: pill
+        ) { [weak self] peers, count in
             guard let self else { return nil }
             offered.append(peers)
             if let pick { return await pick(peers, count) }

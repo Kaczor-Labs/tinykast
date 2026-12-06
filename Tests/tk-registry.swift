@@ -17,7 +17,7 @@ struct TinykastRegistryTests {
                 "downloads.torrents", "downloads.keepSharing", "downloads.useIPhone",
                 "capture.screenshots", "capture.scrolling", "capture.text", "capture.codes", "capture.pins",
                 "capture.recording", "capture.colorPicker", "editor", "editor.notes", "editor.quicklook",
-                "tailnetSend",
+                "tailnetSend", "tailnetReceive",
             ])
         #expect(switches.allSatisfy { !$0.defaultEnabled })
         #expect(switches.flatMap(\.dependencies).allSatisfy { switches.map(\.id).contains($0) })

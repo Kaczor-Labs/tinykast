@@ -28,7 +28,7 @@ enum TinykastRegistry {
                     "spotify", "soloist", "music player",
                     "screenshot", "screen recording", "gif", "color picker", "capture text", "qr code", "pin",
                     "editor", "text file", "notes folder", "quick look", "finder preview",
-                    "tailnet", "tailscale", "taildrop", "send files",
+                    "tailnet", "tailscale", "taildrop", "send files", "receive files",
                 ])
         }
     }

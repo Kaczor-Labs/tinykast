@@ -1,10 +1,16 @@
 import SwiftUI
 
-/// Sends files to the user's other Tailscale devices with Taildrop, through their own `tailscale` CLI.
+/// Taildrop both ways with the user's other Tailscale devices, through their own `tailscale` CLI.
 enum TailnetAddon: TinykastAddon {
     static let title = String(localized: "Tailnet", table: "Tinykast")
     /// A device's stable id, written by the Settings process and read by the app at each send.
     static let defaultDeviceKey = "tailnet.defaultDevice"
+    /// Written by the main app for the Settings pane: a `TailnetReceiveStatus`, never a file name.
+    static let receiveStatusKey = "tailnet.receiveStatus"
+    /// Changed by the Settings pane on Try Again, so the main app probes again.
+    static let retryTokenKey = "tailnet.retryToken"
+    /// A folder's path, or nothing for the user's Downloads folder.
+    static let receiveFolderKey = "tailnet.receiveFolder"
 
     static let switches = [
         TinykastSwitch(
@@ -13,6 +19,12 @@ enum TailnetAddon: TinykastAddon {
             subtitle: String(
                 // swiftlint:disable:next line_length
                 localized: "Send Finder's selection, copied files or picked files to another of your Tailscale devices with Taildrop.",
+                table: "Tinykast")),
+        TinykastSwitch(
+            id: TailnetModule.receiveSwitchID,
+            title: String(localized: "Receive files automatically", table: "Tinykast"),
+            subtitle: String(
+                localized: "Files your devices send with Taildrop are saved to the folder below without asking each time.",
                 table: "Tinykast"))
     ]
 
@@ -26,16 +38,24 @@ enum TailnetAddon: TinykastAddon {
             slug: TailnetModule.cancelSlug, name: String(localized: "Cancel Tailnet Transfer", table: "Tinykast"),
             symbol: "xmark.circle", switchID: TailnetModule.sendSwitchID, keywords: keywords
         ) { $0.module(TailnetModule.self)?.cancel() },
+        TinykastCommand(
+            slug: TailnetModule.revealSlug, name: String(localized: "Reveal Last Received File", table: "Tinykast"),
+            symbol: "tray.and.arrow.down", switchID: TailnetModule.receiveSwitchID,
+            keywords: ["tailscale", "taildrop", "tailnet", "receive", "received", "inbox"]
+        ) { $0.module(TailnetModule.self)?.revealLastReceived() },
     ]
 
     static let settings = [
         TinykastSettingsRow(switchID: TailnetModule.sendSwitchID) { context in
             AnyView(TailnetSettingsView(system: .live(), values: context.values))
+        },
+        TinykastSettingsRow(switchID: TailnetModule.receiveSwitchID) {
+            AnyView(TailnetReceiveSettingsView(context: $0, system: .live()))
         }
     ]
 
     static func makeModule(_ context: TinykastContext) -> (any TinykastModule)? {
-        TailnetModule(context: context, system: .live())
+        TailnetModule(context: context, system: .live(), receive: .live())
     }
 
     private static let keywords = ["tailscale", "taildrop", "tailnet", "send", "share", "device"]

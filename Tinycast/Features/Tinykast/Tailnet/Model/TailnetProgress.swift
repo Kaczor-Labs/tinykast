@@ -8,10 +8,43 @@ enum TailnetPillContent: Sendable, Equatable {
 
     case sending(TailnetProgress)
     case result(String, Tone)
+    /// A batch on its way out of the inbox; the percentage is known only when the daemon listed sizes.
+    case receiving(count: Int, percent: Int?)
+    case received([URL])
 
-    /// Only a running file has a Cancel button; a result lets clicks through to what it covers.
+    /// A pill with a button; any other lets clicks through to what it covers.
     var takesClicks: Bool {
-        if case .sending = self { true } else { false }
+        switch self {
+        case .sending, .received: true
+        case .result, .receiving: false
+        }
+    }
+
+    /// Stays up until its work ends, where a result leaves by itself.
+    var isRunning: Bool {
+        switch self {
+        case .sending, .receiving: true
+        case .result, .received: false
+        }
+    }
+
+    var text: String {
+        switch self {
+        case .sending(let progress): progress.text
+        case .result(let text, _): text
+        case .receiving(let count, _): String(localized: "Receiving files: \(count)", table: "Tinykast")
+        case .received(let files) where files.count == 1:
+            String(localized: "Received \(files[0].lastPathComponent)", table: "Tinykast")
+        case .received(let files): String(localized: "Files received: \(files.count)", table: "Tinykast")
+        }
+    }
+
+    var percent: Int? {
+        switch self {
+        case .sending(let progress): progress.percent
+        case .receiving(_, let percent): percent
+        case .result, .received: nil
+        }
     }
 }
 
