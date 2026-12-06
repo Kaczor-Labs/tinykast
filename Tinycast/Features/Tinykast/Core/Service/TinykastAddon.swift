@@ -12,6 +12,8 @@ protocol TinykastAddon: Sendable {
     static func switchID(opening url: URL) -> String?
     /// Built when any of the add-on's switches turns on, stopped when the last goes off.
     static func makeModule(_ context: TinykastContext) -> (any TinykastModule)?
+    /// Runs once when the host starts, switches on or off: for state macOS keeps for the add-on.
+    static func hostStarted(_ context: TinykastContext)
 }
 
 extension TinykastAddon {
@@ -19,4 +21,5 @@ extension TinykastAddon {
     static var settings: [TinykastSettingsRow] { [] }
     static func switchID(opening url: URL) -> String? { nil }
     static func makeModule(_ context: TinykastContext) -> (any TinykastModule)? { nil }
+    static func hostStarted(_ context: TinykastContext) {}
 }

@@ -492,4 +492,37 @@ struct EditorSessionTests {
         #expect(rig.module.controllers.count == 2)
         #expect(EditorMarkdownTypography.bodySize == EditorMarkdownTypography.defaultBodySize)
     }
+
+    // MARK: - The Notes switch
+
+    @Test func withNotesOffAFileInTheNotesFolderIsAnOrdinaryFile() async throws {
+        rig.context.switchStore.set(EditorAddon.notesSwitchID, on: false)
+        let path = try files.write("Notes/a.md", "one")
+        let controller = try await rig.open(path)
+
+        rig.type("x", in: controller)
+        await controller.session.quiesce()
+
+        #expect(controller.session.kind == .external)
+        #expect(controller.session.isDirty)
+        #expect(try files.bytes(path) == Data("one".utf8))
+        #expect(rig.module.switcherItems(recentOnly: false).map { $0.source } == [.window])
+        #expect(controller.route(.newNote) && controller.route(.revealNotesFolder))
+        #expect(rig.answers.messages == ["Notes are off", "Notes are off"])
+        #expect(rig.module.controllers.count == 1 && rig.answers.opened.isEmpty)
+    }
+
+    @Test func turningNotesOffUnderAnOpenNoteStopsItsAutosave() async throws {
+        let path = try files.write("Notes/a.md", "one")
+        let controller = try await rig.open(path)
+        #expect(controller.session.kind == .note)
+
+        rig.context.switchStore.set(EditorAddon.notesSwitchID, on: false)
+        rig.type("x", in: controller)
+        await controller.session.quiesce()
+
+        #expect(controller.session.kind == .external)
+        #expect(controller.session.isDirty)
+        #expect(try files.bytes(path) == Data("one".utf8))
+    }
 }

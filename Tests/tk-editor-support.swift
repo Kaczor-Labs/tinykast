@@ -166,6 +166,8 @@ final class EditorModuleRig {
             values: TinykastValueStore(defaults: defaults.defaults), feedback: feedback, hub: .unavailable,
             now: { Date(timeIntervalSince1970: 1_796_523_600) }, onTapsChanged: {}, onCommandsChanged: {})
         context.values.set(files.notesPath, for: EditorNotesFolder.valueKey)
+        context.switchStore.set(EditorAddon.switchID, on: true)
+        context.switchStore.set(EditorAddon.notesSwitchID, on: true)
         module = Self.makeModule(context, files, answers)
         module.start()
     }

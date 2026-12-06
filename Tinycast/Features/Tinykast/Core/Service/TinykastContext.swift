@@ -10,6 +10,7 @@ final class TinykastContext {
     let feedback: TinykastFeedback
     let services: TinykastServices
     let windows: TinykastWindowHooks
+    let runTool: TinykastToolRunner
     let now: @MainActor () -> Date
     @ObservationIgnored private let hub: TinykastTapHub
     @ObservationIgnored private let onTapsChanged: @MainActor () -> Void
@@ -32,7 +33,8 @@ final class TinykastContext {
     init(
         switchStore: TinykastSwitchStore, values: TinykastValueStore, feedback: TinykastFeedback,
         services: TinykastServices = TinykastServices(), hub: TinykastTapHub,
-        windows: TinykastWindowHooks = TinykastWindowHooks(), now: @escaping @MainActor () -> Date,
+        windows: TinykastWindowHooks = TinykastWindowHooks(),
+        runTool: @escaping TinykastToolRunner = TinykastTool.none, now: @escaping @MainActor () -> Date,
         onTapsChanged: @escaping @MainActor () -> Void, onCommandsChanged: @escaping @MainActor () -> Void
     ) {
         self.switchStore = switchStore
@@ -42,6 +44,7 @@ final class TinykastContext {
         self.feedback = feedback
         self.services = services
         self.windows = windows
+        self.runTool = runTool
         self.now = now
         self.onCommandsChanged = onCommandsChanged
     }

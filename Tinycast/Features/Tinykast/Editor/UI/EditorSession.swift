@@ -20,6 +20,8 @@ final class EditorSession {
         var recovery: EditorRecoveryStore
         var recents: EditorRecentStore
         var notesFolder: @MainActor () -> EditorNotesFolder
+        /// The Notes switch; while it is off a file in the notes folder is an ordinary file.
+        var notesAreOn: @MainActor () -> Bool = { true }
         var watcher: EditorFileWatcher
         /// Asked once, on the first save of a file whose line endings are mixed.
         var confirmNormalize: @MainActor (EditorLineEnding) async -> Bool = { _ in false }
@@ -78,7 +80,7 @@ final class EditorSession {
         self.environment = environment
         let fileExtension = (loaded.path as NSString).pathExtension
         tier = EditorSizePolicy.tier(bytes: loaded.size)
-        kind = EditorDocumentKind.kind(ofPath: loaded.path, notesFolder: environment.notesFolder().resolvedPath)
+        kind = Self.kind(ofPath: loaded.path, environment)
         displayPath = openedPath
         path = loaded.path
         mode = EditorViewMode.initial(pathExtension: fileExtension, tier: tier)
@@ -302,8 +304,15 @@ final class EditorSession {
         return .blocked
     }
 
+    private static func kind(ofPath path: String, _ environment: Environment) -> EditorDocumentKind {
+        guard environment.notesAreOn() else { return .external }
+        return EditorDocumentKind.kind(ofPath: path, notesFolder: environment.notesFolder().resolvedPath)
+    }
+
     private func scheduleAutosave() {
         autosaveTask?.cancel()
+        // Notes switched off under an open note: from here it is saved when asked, like any file.
+        if kind == .note, path != nil, !environment.notesAreOn() { kind = .external }
         guard kind.autosaves else { return }
         autosaveTask = delayed(.milliseconds(EditorDocumentKind.autosaveDelayMs)) { await $0.autosave() }
     }
@@ -468,7 +477,7 @@ final class EditorSession {
         if let path, path != target { environment.recovery.delete(path: path) }
         path = target
         displayPath = displayed
-        kind = EditorDocumentKind.kind(ofPath: target, notesFolder: environment.notesFolder().resolvedPath)
+        kind = Self.kind(ofPath: target, environment)
         if let watch {
             environment.watcher.move(watch, to: target)
         } else {

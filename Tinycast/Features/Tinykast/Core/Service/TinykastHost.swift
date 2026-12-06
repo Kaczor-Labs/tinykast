@@ -28,6 +28,7 @@ final class TinykastHost {
         addons: [any TinykastAddon.Type], defaults: UserDefaults,
         feedback: TinykastFeedback = TinykastFeedback(), services: TinykastServices = TinykastServices(),
         tapHub: TinykastTapHub? = nil, windows: TinykastWindowHooks = TinykastWindowHooks(),
+        runTool: @escaping TinykastToolRunner = TinykastTool.none,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         let store = TinykastSwitchStore(defaults: defaults, switches: addons.flatMap { $0.switches })
@@ -42,7 +43,7 @@ final class TinykastHost {
                 addon: addon,
                 context: TinykastContext(
                     switchStore: store, values: values, feedback: feedback, services: services, hub: hub,
-                    windows: windows, now: now,
+                    windows: windows, runTool: runTool, now: now,
                     onTapsChanged: { [weak self] in self?.applyTaps() },
                     onCommandsChanged: { [weak self] in self?.publishCommands() }))
         }
@@ -57,6 +58,7 @@ final class TinykastHost {
     func start() {
         guard !isRunning else { return }
         isRunning = true
+        for slot in slots { slot.addon.hostStarted(slot.context) }
         reconcile()
     }
 

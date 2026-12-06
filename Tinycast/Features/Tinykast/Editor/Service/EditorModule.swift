@@ -46,6 +46,8 @@ final class EditorModule: TinykastModule {
     /// Live kqueue sources, for the check that a closed editor watches nothing.
     var watchedSourceCount: Int { watcher.sourceCount }
 
+    var notesAreOn: Bool { context.isEnabled(EditorAddon.notesSwitchID) }
+
     var notesFolder: EditorNotesFolder {
         EditorNotesFolder(configured: context.values.string(EditorNotesFolder.valueKey), home: environment.home)
     }
@@ -142,7 +144,8 @@ final class EditorModule: TinykastModule {
         let recent = recents.load().items.map(\.path)
         guard !recentOnly else { return EditorSwitcherList.items(open: [], notes: [], recent: recent) }
         return EditorSwitcherList.items(
-            open: controllers.compactMap(\.session.path), notes: notesFolder.notes(), recent: recent)
+            open: controllers.compactMap(\.session.path), notes: notesAreOn ? notesFolder.notes() : [],
+            recent: recent)
     }
 
     func focusExisting() -> Bool {
@@ -199,9 +202,13 @@ final class EditorModule: TinykastModule {
 
     private func perform(_ action: EditorShortcutAction) -> Bool {
         switch action {
-        case .newNote: newNote()
+        case .newNote, .revealNotesFolder:
+            guard notesAreOn else {
+                context.feedback.message(String(localized: "Notes are off", table: "Tinykast"), .neutral)
+                return true
+            }
+            if action == .newNote { newNote() } else { revealNotesFolder() }
         case .openFile: openFile()
-        case .revealNotesFolder: revealNotesFolder()
         case .quickSwitcher: showSwitcher()
         default: return false
         }
@@ -244,6 +251,7 @@ final class EditorModule: TinykastModule {
             notesFolder: { [weak self, home = environment.home] in
                 self?.notesFolder ?? EditorNotesFolder(configured: nil, home: home)
             },
+            notesAreOn: { [weak self] in self?.notesAreOn ?? false },
             watcher: watcher,
             confirmNormalize: { ending in
                 await feedback.choose(

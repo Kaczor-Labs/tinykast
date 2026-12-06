@@ -16,7 +16,8 @@ final class TinykastCore {
             windows: TinykastWindowHooks(
                 willOpen: { [weak core] in core?.activationPolicy.windowWillOpen() },
                 didOpen: { [weak core] in core?.activationPolicy.windowDidOpen($0) },
-                didClose: { [weak core] in core?.activationPolicy.windowDidClose($0) }))
+                didClose: { [weak core] in core?.activationPolicy.windowDidClose($0) }),
+            runTool: TinykastTool.live)
     }
 
     /// The main app's half: Settings' own process lists the add-ons and runs none.
