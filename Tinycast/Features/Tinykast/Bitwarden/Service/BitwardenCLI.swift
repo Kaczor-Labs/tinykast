@@ -76,7 +76,7 @@ struct BitwardenCLI: BitwardenBackend {
         switch command {
         case .lock: .seconds(5)
         case .version, .status: .seconds(30)
-        case .unlock, .getItem: .seconds(60)
+        case .unlock, .getItem, .getTotp: .seconds(60)
         case .sync, .listItems: .seconds(120)
         }
     }
@@ -85,7 +85,7 @@ struct BitwardenCLI: BitwardenBackend {
         switch command {
         case .listItems: 64 << 20
         case .getItem: 4 << 20
-        case .version, .status, .unlock, .lock, .sync: 64 << 10
+        case .version, .status, .unlock, .lock, .sync, .getTotp: 64 << 10
         }
     }
 

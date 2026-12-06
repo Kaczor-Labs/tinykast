@@ -60,7 +60,8 @@ final class SmallCommandsModule: TinykastModule {
     private func copyPassword() throws -> String {
         let password = try RandomPasswordEngine.make(randomBytes: system.randomBytes)
         context.services.prepareClipboardWrite()
-        guard system.copySecret(password) else { throw SmallCommandsFailure.copyFailed }
+        guard let changeCount = system.copySecret(password) else { throw SmallCommandsFailure.copyFailed }
+        context.services.didWriteClipboard(changeCount)
         return String(localized: "Password Copied", table: "Tinykast")
     }
 

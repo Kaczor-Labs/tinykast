@@ -307,6 +307,42 @@ Receiving, with **Receive files automatically** on:
 - **Nothing is opened for you.** The pill offers Reveal in Finder, and Open for a single file,
   which goes through macOS so Gatekeeper sees the mark. An archive is never unpacked.
 
+### Bitwarden
+
+Bitwarden unlocks your vault in its own window, searches it as you type, and copies a login's
+username, password or one-time code. It runs the official Bitwarden CLI you installed
+(`brew install bitwarden-cli`) as one short-lived child at a time and ships none. There is no
+`bw serve`, no port and no vault file of its own. The switch ships off.
+
+| Command           | What it does                                                                                       |
+| ----------------- | -------------------------------------------------------------------------------------------------- |
+| Search Bitwarden  | Unlock with the master password, search, then Copy Username, Copy Password, Copy Code or Show Code. |
+| Lock Bitwarden    | Locks at once.                                                                                     |
+| Set Up Bitwarden  | Shows the `bw login` line to run once in Terminal, pointed at the add-on's own data folder.         |
+
+- **Its own login.** `bw` keeps its data in `Bitwarden/bw` under the app's Application Support
+  folder, so the release and Dev builds never share a session and neither touches your Terminal
+  `bw`. The folder is private to you, kept out of Time Machine and held by one copy of the app.
+- **Only metadata in memory.** The search index holds names, usernames, hosts and flags. A copy
+  fetches the one item with `bw get item`, keeps only the field it asked for, and zeroes the rest.
+  The idle and age limits are checked again right before each fetch spawns.
+  A password is never drawn, and a code is made from the seed in memory, which goes when you pick
+  another item, close the window or lock.
+- **Copies stay on this Mac.** A copy is concealed, transient and current-host-only, so Universal
+  Clipboard, Clipboard History and Paste Plain Text leave it alone. It is cleared after 20 seconds
+  by default, 10 to 120 or never in Settings, and on every lock, but only while it is still the
+  newest copy.
+- **It locks on its own.** After five idle minutes, eight hours after unlocking, and at once on
+  sleep, screen sleep, screen lock, the screen saver, a user switch, Quit and the switch going
+  off. The session and the index go inside the system's callback, then `bw lock` runs. If that
+  lock did not finish before sleep, it runs again on wake before anything else.
+- **Protected items ask again.** An item set to ask for the master password again does so before
+  its password or code is copied. The flag is read again from the fetched item, so one set after
+  the list still holds.
+- **Settings sees status only.** The Settings rows show locked, unlocked or not set up, the `bw`
+  version and an error code. They never run `bw`, and nothing Bitwarden goes into a settings
+  backup or sync.
+
 ## Install and run
 
 Needs macOS 26 or later, Xcode 27, and `brew install xcodegen swiftlint node`.
@@ -410,7 +446,7 @@ User-facing text an add-on owns goes in `Tinycast/Features/Tinykast/Tinykast.xcs
 | `Tinycast/Features/Tinykast/Core/Service/TinykastTap*.swift` | the shared event tap: hub, router, thread and policy   |
 | `Tinycast/Features/Tinykast/Core/Service/ChildProcess.swift` | one user-installed tool in its own process group, found by `DownloadToolLookup` |
 | `Tinycast/Features/Tinykast/<Name>/`      | one add-on                                                               |
-| `Tinycast/Features/Tinykast/Bitwarden/`   | vault unlock and search through `bw`; not registered until its system lock hooks land |
+| `Tinycast/Features/Tinykast/Bitwarden/`   | vault unlock, search, copy and TOTP through `bw`; locks on idle, sleep and screen lock |
 | `Tinycast/Features/Tinykast/TinykastRegistry.swift` | the list of compiled-in add-ons                                |
 | `Tests/tk-*.swift`                        | the fork's Swift Testing suites, part of the `TinycastTests` target      |
 | `tinykast/upstream-hooks.txt`             | the upstream files the fork is allowed to edit                           |

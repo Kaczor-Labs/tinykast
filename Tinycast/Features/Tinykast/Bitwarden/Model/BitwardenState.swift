@@ -33,6 +33,8 @@ struct BitwardenState: Sendable, Equatable {
         case tick
         case lock(BitwardenLockReason)
         case lockFinished(generation: Int, ok: Bool)
+        /// The Mac woke: limits are checked again and an unconfirmed `bw lock` runs before anything else.
+        case woke
     }
 
     enum Effect: Sendable, Equatable {
@@ -59,6 +61,9 @@ struct BitwardenState: Sendable, Equatable {
     private(set) var unlockedAt: Instant?
     private(set) var lastActivity: Instant?
     let policy: BitwardenLockPolicy
+
+    /// Failures that prove `bw unlock` never opened the vault on disk.
+    static let unlockLeftLocked: Set<BitwardenErrorCode> = [.wrongPassword, .notLoggedIn, .invalidPassword]
 
     init(policy: BitwardenLockPolicy = BitwardenLockPolicy()) {
         self.policy = policy
@@ -107,7 +112,10 @@ struct BitwardenState: Sendable, Equatable {
             guard stamp == generation, phase == .unlocking else { return [] }
             phase = code == .notLoggedIn ? .unconfigured(.notLoggedIn) : .locked
             lastError = code
-            return [.publish]
+            guard !Self.unlockLeftLocked.contains(code) else { return [.publish] }
+            // A timeout or an unreadable key may follow a `bw` that already unlocked its data file.
+            lockPending = true
+            return [.publish, .lockCLI(generation: generation)]
         case .syncRequested:
             guard phase == .unlocked else { return [] }
             if let reason = expired(now) { return handle(.lock(reason), now: now) }
@@ -144,6 +152,10 @@ struct BitwardenState: Sendable, Equatable {
             guard stamp == generation else { return [] }
             lockPending = !ok
             return []
+        case .woke:
+            if let reason = expired(now) { return lock(reason) }
+            guard lockPending, phase == .locked else { return [] }
+            return [.lockCLI(generation: generation)]
         }
     }
 

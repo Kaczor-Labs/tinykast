@@ -19,6 +19,8 @@ struct BitwardenMatcher: Sendable {
         }
     }
 
+    func item(_ id: String) -> BitwardenItemSummary? { entries.first { $0.item.id == id }?.item }
+
     /// Best first: name prefix, host prefix, any other hit; favorites, then name, break ties.
     func search(_ query: String, limit: Int = 200) -> [BitwardenItemSummary] {
         let words = Self.fold(query).split(whereSeparator: \.isWhitespace).map(String.init)

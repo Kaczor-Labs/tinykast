@@ -48,3 +48,14 @@ struct BitwardenStatus: Sendable, Equatable {
         return line
     }
 }
+
+extension BitwardenStatus {
+    /// What the Settings process reads back: the four published keys and nothing else.
+    init?(reading value: (String) -> String?) {
+        guard let raw = value(Self.stateKey), let state = State(rawValue: raw) else { return nil }
+        self.init(
+            state: state, bwVersion: value(Self.versionKey).flatMap(Self.version(from:)),
+            lastError: value(Self.lastErrorKey).flatMap(BitwardenErrorCode.init(rawValue:)),
+            updatedAt: Date(timeIntervalSince1970: value(Self.updatedAtKey).flatMap(TimeInterval.init) ?? 0))
+    }
+}

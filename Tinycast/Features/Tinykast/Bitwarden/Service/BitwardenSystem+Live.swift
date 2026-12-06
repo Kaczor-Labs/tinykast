@@ -1,5 +1,5 @@
+import AppKit
 import Darwin
-import Foundation
 
 extension BitwardenSystem {
     static func live(applicationSupport: URL = AppPaths.applicationSupport()) -> BitwardenSystem {
@@ -18,6 +18,11 @@ extension BitwardenSystem {
                 }
             },
             now: { ContinuousClock.now },
-            sleep: { try await Task.sleep(until: $0, clock: .continuous) })
+            sleep: { try await Task.sleep(until: $0, clock: .continuous) },
+            pasteboard: { NSPasteboard.general },
+            notificationCenters: {
+                BitwardenLockMonitor.Centers(
+                    workspace: NSWorkspace.shared.notificationCenter, distributed: DistributedNotificationCenter.default())
+            })
     }
 }

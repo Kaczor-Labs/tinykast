@@ -5,7 +5,7 @@ enum TinykastRegistry {
         MicrophoneAddon.self, MusicBlockAddon.self, AudioAddon.self, SpotifyAddon.self, MiddleClickAddon.self,
         GreenMaximizeAddon.self, FinderToolsAddon.self, CopyPathAddon.self, PastePlainTextAddon.self,
         SmallCommandsAddon.self, DownloadsAddon.self, CaptureAddon.self, EditorAddon.self, QuickLookAddon.self,
-        TailnetAddon.self,
+        TailnetAddon.self, BitwardenAddon.self,
     ]
 
     @MainActor static var commandActions: [HotKeyAction] {
@@ -31,6 +31,7 @@ enum TinykastRegistry {
                     "editor", "text file", "notes folder", "quick look", "finder preview",
                     "tailnet", "tailscale", "taildrop", "send files", "receive files",
                     "keyboard backlight", "key brightness",
+                    "bitwarden", "vault", "totp", "one-time code",
                 ])
         }
     }

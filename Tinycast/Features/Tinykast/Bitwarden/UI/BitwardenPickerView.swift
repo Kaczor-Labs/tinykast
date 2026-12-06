@@ -6,13 +6,20 @@ struct BitwardenPickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if module.showsSetup || module.state.phase == .unconfigured(.notLoggedIn) {
+                BitwardenLoginHint(appData: module.appData)
+            }
             switch module.state.phase {
             case .starting, .loading:
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .unconfigured(let code):
-                BitwardenSetupHint(code: code, appData: module.appData)
-                if code == .notLoggedIn { BitwardenUnlockForm(module: module) }
+                if code == .notLoggedIn {
+                    BitwardenUnlockForm(module: module)
+                } else {
+                    BitwardenErrorText(code: code)
+                        .padding(Theme.Spacing.lg)
+                }
             case .locked, .unlocking:
                 BitwardenUnlockForm(module: module)
             case .unlocked:
@@ -20,7 +27,7 @@ struct BitwardenPickerView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(BitwardenWindowGuard())
+        .background(BitwardenWindowGuard { [weak module] in module?.pickerClosed() })
     }
 }
 
@@ -91,7 +98,7 @@ private struct BitwardenSearch: View {
             }
             .frame(maxHeight: .infinity)
         } else {
-            List(module.results) { item in
+            List(module.results, selection: $module.selection) { item in
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: item.name)
                         .font(Theme.Typography.rowTitle)
@@ -102,54 +109,141 @@ private struct BitwardenSearch: View {
                         .lineLimit(1)
                 }
             }
+            if let item = module.results.first(where: { $0.id == module.selection }) {
+                Divider()
+                BitwardenItemActions(module: module, item: item)
+            }
         }
     }
 }
 
-private struct BitwardenSetupHint: View {
-    let code: BitwardenErrorCode
-    let appData: URL?
+/// The selected item's copies and its live code; a `reprompt` item asks for the password first.
+private struct BitwardenItemActions: View {
+    let module: BitwardenModule
+    let item: BitwardenItemSummary
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            BitwardenErrorText(code: code)
-            if code == .notLoggedIn, let appData {
-                Text(verbatim: "BITWARDENCLI_APPDATA_DIR=\(Self.quoted(appData.path(percentEncoded: false))) bw login")
-                    .font(.system(.body, design: .monospaced))
-                    .textSelection(.enabled)
+            if let request = module.reprompt, request.itemID == item.id {
+                BitwardenRepromptForm(module: module)
+            } else {
+                HStack(spacing: Theme.Spacing.md) {
+                    Button { module.copy(.username, itemID: item.id) } label: {
+                        Text("Copy Username", tableName: "Tinykast")
+                    }
+                    .disabled(item.username == nil)
+                    Button { module.copy(.password, itemID: item.id) } label: {
+                        Text("Copy Password", tableName: "Tinykast")
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    if item.hasTotp {
+                        Button { module.copy(.totp, itemID: item.id) } label: {
+                            Text("Copy Code", tableName: "Tinykast")
+                        }
+                        if module.codeItemID != item.id {
+                            Button { module.showCode(itemID: item.id) } label: {
+                                Text("Show Code", tableName: "Tinykast")
+                            }
+                        }
+                    }
+                }
+                if module.codeItemID == item.id {
+                    TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                        if let reading = module.codeReading(at: timeline.date) {
+                            HStack(spacing: Theme.Spacing.md) {
+                                Text(verbatim: reading.code)
+                                    .font(.system(.title2, design: .monospaced))
+                                    .textSelection(.disabled)
+                                Text("Changes in \(reading.remaining) s", tableName: "Tinykast")
+                                    .foregroundStyle(Theme.Colors.textSecondary)
+                            }
+                        }
+                    }
+                }
             }
         }
         .padding(Theme.Spacing.lg)
     }
+}
 
-    private static func quoted(_ path: String) -> String {
-        "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
+private struct BitwardenRepromptForm: View {
+    let module: BitwardenModule
+    @State private var password = ""
+
+    var body: some View {
+        Text("This item asks for the master password again.", tableName: "Tinykast")
+            .foregroundStyle(Theme.Colors.textSecondary)
+        SecureField(text: $password) {
+            Text("Master password", tableName: "Tinykast")
+        }
+        .textFieldStyle(.roundedBorder)
+        .onSubmit(submit)
+        .disabled(module.verifying)
+        HStack {
+            if let error = module.repromptError { BitwardenErrorText(code: error) }
+            Spacer()
+            Button { module.cancelReprompt() } label: {
+                Text("Cancel", tableName: "Tinykast")
+            }
+            .keyboardShortcut(.cancelAction)
+            Button(action: submit) {
+                Text("Confirm", tableName: "Tinykast")
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(module.verifying || password.isEmpty)
+        }
+    }
+
+    private func submit() {
+        let entered = password
+        password = ""
+        module.confirmReprompt(password: entered)
     }
 }
 
-private struct BitwardenErrorText: View {
+private struct BitwardenLoginHint: View {
+    let appData: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+            Text("Log in once in Terminal with this command, then unlock here:", tableName: "Tinykast")
+                .foregroundStyle(Theme.Colors.textSecondary)
+            Text(verbatim: appData.map { BitwardenCommand.loginLine(appData: $0.path(percentEncoded: false)) }
+                ?? BitwardenSettingsRows.loginLine())
+                .font(.system(.body, design: .monospaced))
+                .textSelection(.enabled)
+        }
+        .padding(Theme.Spacing.lg)
+    }
+}
+
+struct BitwardenErrorText: View {
     let code: BitwardenErrorCode
 
     var body: some View {
-        message
+        Text(verbatim: code.message)
             .foregroundStyle(Theme.Colors.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
     }
+}
 
-    private var message: Text {
-        switch code {
-        case .binaryMissing: Text("Install the Bitwarden CLI first: brew install bitwarden-cli", tableName: "Tinykast")
+extension BitwardenErrorCode {
+    var message: String {
+        switch self {
+        case .binaryMissing: String(localized: "Install the Bitwarden CLI first: brew install bitwarden-cli", table: "Tinykast")
         case .binaryUnsafe:
-            Text("The bw program or a folder above it can be changed by other users, so it is not run.", tableName: "Tinykast")
+            String(
+                localized: "The bw program or a folder above it can be changed by other users, so it is not run.",
+                table: "Tinykast")
         case .dataDirectoryUnsafe:
-            Text("The add-on's Bitwarden folder is not private to you, so it is not used.", tableName: "Tinykast")
-        case .alreadyRunning: Text("Another copy of the app is using this Bitwarden folder.", tableName: "Tinykast")
-        case .notLoggedIn: Text("Log in once in Terminal with this command, then unlock here:", tableName: "Tinykast")
-        case .invalidPassword: Text("Enter the master password on one line.", tableName: "Tinykast")
-        case .wrongPassword: Text("Wrong master password.", tableName: "Tinykast")
-        case .timedOut: Text("Bitwarden stopped responding.", tableName: "Tinykast")
-        case .cliFailed: Text("Bitwarden failed. Try again.", tableName: "Tinykast")
-        case .decodeFailed: Text("Bitwarden's answer could not be read.", tableName: "Tinykast")
+            String(localized: "The add-on's Bitwarden folder is not private to you, so it is not used.", table: "Tinykast")
+        case .alreadyRunning: String(localized: "Another copy of the app is using this Bitwarden folder.", table: "Tinykast")
+        case .notLoggedIn: String(localized: "Log in once in Terminal with this command, then unlock here:", table: "Tinykast")
+        case .invalidPassword: String(localized: "Enter the master password on one line.", table: "Tinykast")
+        case .wrongPassword: String(localized: "Wrong master password.", table: "Tinykast")
+        case .timedOut: String(localized: "Bitwarden stopped responding.", table: "Tinykast")
+        case .cliFailed: String(localized: "Bitwarden failed. Try again.", table: "Tinykast")
+        case .decodeFailed: String(localized: "Bitwarden's answer could not be read.", table: "Tinykast")
         }
     }
 }

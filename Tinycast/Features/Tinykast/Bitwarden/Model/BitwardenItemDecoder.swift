@@ -12,6 +12,14 @@ enum BitwardenItemDecoder {
         }
     }
 
+    /// Fail closed: absent or null is off, a number is on unless zero, a Bool is itself, anything else is on.
+    static func decodeReprompt<Key: CodingKey>(_ container: KeyedDecodingContainer<Key>, forKey key: Key) -> Bool {
+        guard container.contains(key), (try? container.decodeNil(forKey: key)) != true else { return false }
+        if let value = try? container.decode(Bool.self, forKey: key) { return value }
+        if let value = try? container.decode(Int.self, forKey: key) { return value != 0 }
+        return true
+    }
+
     /// The URI's host, lowercased and without `www.`; a bare `example.com` counts as a host too.
     static func host(of uri: String) -> String? {
         let trimmed = uri.trimmingCharacters(in: .whitespaces)
@@ -53,7 +61,7 @@ enum BitwardenItemDecoder {
                 name: try item.decodeIfPresent(String.self, forKey: .name) ?? "",
                 username: username?.isEmpty == false ? username : nil, uriHosts: hosts,
                 favorite: try item.decodeIfPresent(Bool.self, forKey: .favorite) ?? false,
-                hasTotp: hasTotp, reprompt: (try item.decodeIfPresent(Int.self, forKey: .reprompt) ?? 0) != 0)
+                hasTotp: hasTotp, reprompt: BitwardenItemDecoder.decodeReprompt(item, forKey: .reprompt))
         }
     }
 }
@@ -77,6 +85,79 @@ enum BitwardenReply {
         case "locked", "unlocked": return nil
         case "unauthenticated": return .notLoggedIn
         default: return .decodeFailed
+        }
+    }
+}
+
+/// The one field a copy asked for; never more than one leaves a fetched item.
+enum BitwardenField: String, Sendable, Equatable, CaseIterable {
+    case username, password, totp
+}
+
+/// `bw get item` JSON down to one field; the rest of the item is never decoded into a string.
+enum BitwardenSecretReader {
+    enum Reading: Sendable, Equatable {
+        case value(String)
+        /// The live item asks for the master password again, so its field was never decoded.
+        case repromptRequired
+        case missing
+    }
+
+    private static let fieldKey = CodingUserInfoKey(rawValue: "bitwarden.field")!
+    private static let confirmedKey = CodingUserInfoKey(rawValue: "bitwarden.repromptConfirmed")!
+
+    /// `reprompt` is read from this answer, not the index, so a flag set since the list still holds.
+    static func read(_ field: BitwardenField, from data: Data, repromptConfirmed: Bool) -> Reading {
+        let decoder = JSONDecoder()
+        decoder.userInfo[fieldKey] = field
+        decoder.userInfo[confirmedKey] = repromptConfirmed
+        guard let item = try? decoder.decode(Item.self, from: data) else { return .missing }
+        if item.repromptRequired { return .repromptRequired }
+        guard let value = item.value, !value.isEmpty else { return .missing }
+        return .value(value)
+    }
+
+    /// Zeroes `bw`'s whole answer once the field is out of it.
+    static func wipe(_ data: inout Data) {
+        data.withUnsafeMutableBytes { buffer in
+            guard let base = buffer.baseAddress else { return }
+            _ = memset_s(base, buffer.count, 0, buffer.count)
+        }
+        data.removeAll()
+    }
+
+    /// A code from `bw get totp`: digits or Steam letters, short, nothing else.
+    static func code(from data: Data) -> String? {
+        guard data.count <= 64 else { return nil }
+        let code = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (5...10).contains(code.count), code.allSatisfy({ $0.isASCII && ($0.isNumber || $0.isUppercase) })
+        else { return nil }
+        return code
+    }
+
+    private struct Item: Decodable {
+        let value: String?
+        let repromptRequired: Bool
+
+        private enum Keys: String, CodingKey { case login, reprompt }
+        private struct FieldKey: CodingKey {
+            let stringValue: String
+            var intValue: Int? { nil }
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
+
+        init(from decoder: any Decoder) throws {
+            let item = try decoder.container(keyedBy: Keys.self)
+            let confirmed = decoder.userInfo[BitwardenSecretReader.confirmedKey] as? Bool ?? false
+            repromptRequired = !confirmed && BitwardenItemDecoder.decodeReprompt(item, forKey: .reprompt)
+            guard !repromptRequired, let field = decoder.userInfo[BitwardenSecretReader.fieldKey] as? BitwardenField,
+                  item.contains(.login), try !item.decodeNil(forKey: .login) else {
+                value = nil
+                return
+            }
+            let login = try item.nestedContainer(keyedBy: FieldKey.self, forKey: .login)
+            value = try login.decodeIfPresent(String.self, forKey: FieldKey(stringValue: field.rawValue))
         }
     }
 }

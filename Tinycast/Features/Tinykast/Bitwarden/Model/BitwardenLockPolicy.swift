@@ -3,6 +3,12 @@ import Foundation
 /// Why the vault locks; every reason is hard: the session key and the index go at once.
 enum BitwardenLockReason: Sendable, Equatable, CaseIterable {
     case explicit, idle, maxAge, quit, switchOff, moduleStart
+    /// The Mac or its screens go to sleep.
+    case sleep
+    /// The screen locks or the screen saver starts.
+    case screenLock
+    /// Fast user switching moved to another session.
+    case sessionResigned
 }
 
 /// When an open vault locks on its own, measured on the monotonic clock.
