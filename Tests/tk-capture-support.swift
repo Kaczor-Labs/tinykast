@@ -271,6 +271,7 @@ final class CaptureFakeRecorder {
     private(set) var click: (@MainActor (CGPoint) -> Void)?
     private(set) var awake = 0
     var gifTruncated = false
+    private(set) var trimmerAnswer: (@MainActor (RecordingTrimmerAnswer) -> Void)?
     let folder: URL
     let work: URL
 
@@ -308,7 +309,10 @@ final class CaptureFakeRecorder {
                 return await self.gifTruncated
             },
             poster: { _ in nil },
-            trim: { _, _, _ in {} },
+            trim: { _, _, answer in
+                self.trimmerAnswer = answer
+                return {}
+            },
             writeClipboard: { _ in true },
             reveal: { _ in },
             trash: { try? FileManager.default.removeItem(at: $0) },

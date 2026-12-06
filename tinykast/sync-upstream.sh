@@ -39,17 +39,21 @@ report() {
     rm -f "$body"
 }
 
-if git merge-base --is-ancestor origin/main upstream/main; then
-    if [ "$(git rev-parse origin/main)" != "$(git rev-parse upstream/main)" ]; then
-        git push origin refs/remotes/upstream/main:refs/heads/main \
-            || echo "::warning::Could not fast-forward main to upstream $upstream_sha."
+# Runs only once upstream is known clean: custom already holds it, or its merge passed hygiene.
+fast_forward_main() {
+    if git merge-base --is-ancestor origin/main upstream/main; then
+        if [ "$(git rev-parse origin/main)" != "$(git rev-parse upstream/main)" ]; then
+            git push origin refs/remotes/upstream/main:refs/heads/main \
+                || echo "::warning::Could not fast-forward main to upstream $upstream_sha."
+        fi
+    else
+        echo "::warning::origin/main has diverged from upstream/main, so it was left alone."
     fi
-else
-    echo "::warning::origin/main has diverged from upstream/main, so it was left alone."
-fi
+}
 
 if git merge-base --is-ancestor upstream/main origin/custom; then
     echo "custom already contains upstream $upstream_sha."
+    fast_forward_main
     exit 0
 fi
 
@@ -86,8 +90,8 @@ fi
 if ! hygiene_log=$(TINYKAST_UPSTREAM_REF=upstream/main tinykast/check-hygiene.sh 2>&1); then
     report <<EOF
 The merge of \`upstream/main\` (\`$upstream_sha\`) into \`custom\` (\`$custom_sha\`) is clean, but
-\`tinykast/check-hygiene.sh\` fails on the merged tree, so \`$BRANCH\` was not pushed and no pull request
-was opened:
+\`tinykast/check-hygiene.sh\` fails on the merged tree, so neither \`main\` nor \`$BRANCH\` was pushed and no
+pull request was opened:
 
 \`\`\`
 $(printf '%s\n' "$hygiene_log" | tail -n 20)
@@ -97,6 +101,7 @@ Gate or fix what it names, then push the merge and open the pull request by hand
 EOF
     exit 0
 fi
+fast_forward_main
 
 if $push; then
     if ! push_log=$(git push --force-with-lease origin "$BRANCH" 2>&1); then

@@ -112,6 +112,8 @@ an_upstream_merge_that_fails_hygiene_is_never_pushed() {
     check "hygiene: an issue is filed" grep -q "^issue create --title Upstream sync needs a hand" "$dir/gh.log"
     check "hygiene: the issue names the workflow" grep -q "leak.yml" "$dir/gh.log"
     check "hygiene: no sync branch is pushed" sh -c "! git -C '$dir/origin.git' rev-parse --verify --quiet sync/upstream-main"
+    check "hygiene: main is not fast-forwarded" test \
+        "$(git -C "$dir/origin.git" rev-parse main)" != "$(git -C "$dir/upstream.git" rev-parse main)"
     check "hygiene: no pull request is opened" sh -c "! grep -q '^pr ' '$dir/gh.log'"
 }
 

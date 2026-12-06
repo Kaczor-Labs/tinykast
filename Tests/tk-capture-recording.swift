@@ -186,6 +186,29 @@ struct CaptureRecordingTests {
         await rig.cleanUp()
     }
 
+    @Test func aCopiedGIFCutShortPreviewsTheRescuedRecordingNotTheClipboardCopy() async throws {
+        let rig = try Self.rig("record-gif-cut-copy")
+        rig.set("gif", RecordingOptions.Keys.format)
+        rig.set("1", RecordingOptions.Keys.opensEditor)
+        rig.recorder.gifTruncated = true
+
+        rig.recording.begin(.display(1))
+        await rig.recording.settled()
+        rig.recording.stopRecording()
+        await rig.recording.settled()
+        let answer = try #require(rig.recorder.trimmerAnswer)
+        answer(.copy(RecordingTrim(duration: 5)))
+        await rig.recording.settled()
+
+        let model = try #require(rig.counter.preview)
+        let rescued = try #require(model.preview.savedFile)
+        #expect(rescued.pathExtension == "mov")
+        #expect(rig.files().map(\.lastPathComponent) == [rescued.lastPathComponent])
+        let kept = "The GIF stopped at its length limit, so the whole recording is kept as a video."
+        #expect(model.preview.caption == String(localized: String.LocalizationValue(kept), table: "Tinykast"))
+        await rig.cleanUp()
+    }
+
     @Test func aGIFIsSizedByItsLongEdgeAndTimedInHundredths() {
         let plan = RecordingGIFPlan(longEdge: 600, frameRate: 12)
         let size = plan.size(for: CGSize(width: 1920, height: 1080))

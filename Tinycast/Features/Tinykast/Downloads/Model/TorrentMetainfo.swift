@@ -104,7 +104,7 @@ nonisolated struct TorrentMagnet: Equatable, Sendable {
 
     /// Accepts the 40-digit hex form and the 32-character base32 form, which carry the same 20 bytes.
     private static func hex(_ value: String) -> String? {
-        if value.count == 40, value.allSatisfy(\.isHexDigit) { return value.lowercased() }
+        if value.count == 40, value.allSatisfy({ $0.isASCII && $0.isHexDigit }) { return value.lowercased() }
         let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
         guard value.count == 32 else { return nil }
         var bits = 0

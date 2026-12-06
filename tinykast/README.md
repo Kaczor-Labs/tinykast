@@ -456,13 +456,14 @@ own workflows are gated to upstream's repository and never run here.
 
 `sync-upstream.yml` runs `tinykast/sync-upstream.sh` every day and on demand:
 
-1. `main` is fast-forwarded to upstream's `main`.
-2. Upstream's `main` is merged into `sync/upstream-main`, cut from `custom`, and a pull request
-   against `custom` is opened or updated, with auto-merge requested.
-3. The hygiene check runs on the merged tree before anything is pushed, so an ungated upstream
+1. Upstream's `main` is merged into `sync/upstream-main`, cut from `custom`.
+2. The hygiene check runs on the merged tree before anything is pushed, so a new ungated upstream
    workflow never reaches a branch here.
+3. `main` is fast-forwarded to upstream's `main`, and a pull request against `custom` is opened or
+   updated, with auto-merge requested.
 4. On a merge conflict, a failed hygiene check or a refused push, the open issue “Upstream sync needs
-   a hand” gets the details instead, once per upstream commit.
+   a hand” gets the details instead, once per upstream commit. After a conflict or a failed check,
+   `main` stays where it was.
 
 `GITHUB_TOKEN` cannot push a change to `.github/workflows/`. For syncs that carry upstream's
 workflow edits, set the `TINYKAST_SYNC_TOKEN` secret to a token with the `workflow` scope.

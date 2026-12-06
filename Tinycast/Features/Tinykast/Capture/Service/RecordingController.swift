@@ -279,13 +279,17 @@ final class RecordingController {
                 caption: String(localized: "Export failed, so the whole recording is on the Desktop.", table: "Tinykast"))
         }
         var notice: String?
+        var rescued: URL?
         if truncated {
             let desktop = [(try? system.desktop())].compactMap { $0 }
-            _ = await RecordingRescue.keep(
+            rescued = await RecordingRescue.keep(
                 clip, in: saving ? [folder] + desktop : desktop, date: date, timeZone: timeZone)
-            notice = String(
-                localized: "The GIF stopped at its length limit, so the whole recording is kept as a video.",
-                table: "Tinykast")
+            notice =
+                rescued == nil
+                ? String(localized: "The GIF stopped at its length limit.", table: "Tinykast")
+                : String(
+                    localized: "The GIF stopped at its length limit, so the whole recording is kept as a video.",
+                    table: "Tinykast")
         } else {
             try? FileManager.default.removeItem(at: clip)
         }
@@ -298,9 +302,10 @@ final class RecordingController {
                 kept, poster,
                 caption: String(localized: "Could not copy, so the recording is on the Desktop.", table: "Tinykast"))
         }
-        if let notice { return showPreview(destination, poster, caption: notice) }
+        if let rescued { return showPreview(rescued, poster, caption: notice) }
         hud.endProgress()
-        hud.message(String(localized: "Recording Copied", table: "Tinykast"))
+        hud.message(
+            notice ?? String(localized: "Recording Copied", table: "Tinykast"), notice == nil ? .success : .danger)
     }
 
     /// Where the island's "tap to reveal" went: the file's preview, with Reveal, Copy and Discard.

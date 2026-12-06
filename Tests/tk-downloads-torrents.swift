@@ -172,6 +172,13 @@ struct DownloadsTorrentTests {
         #expect(Aria2Arguments.options(keepSharing: true) == ["seed-ratio": "1.0"])
     }
 
+    @Test func aMagnetHashAndATorrentFolderTakeASCIIHexOnly() {
+        #expect(TorrentMagnet("magnet:?xt=urn:btih:\(String(repeating: "ａ", count: 40))") == nil)
+        let downloads = URL(filePath: "/tmp/dl", directoryHint: .isDirectory)
+        let folder = Aria2Arguments.folder(in: downloads, infoHash: "../ａb/cd0123456789")
+        #expect(folder.path == "/tmp/dl/Torrent bcd01234")
+    }
+
     @Test func theSecretFileIsReadableOnlyByItsOwner() throws {
         let state = world.scratch.url.appending(path: "Torrents", directoryHint: .isDirectory)
         let arguments = Aria2Arguments(
