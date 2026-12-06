@@ -101,7 +101,9 @@ final class DownloadsModule: TinykastModule {
         defaultApp = environment.defaultApp.map {
             TorrentDefaultHandler(defaults: context.values.defaults, system: $0, report: report)
         }
-        let own = pill == nil ? context.services.makeHUD.map { DownloadsPill(presenter: $0(DownloadsPill.resultDwell)) } : nil
+        let own = pill == nil ? context.services.makeHUD.map {
+            DownloadsPill(presenter: $0(DownloadsPill.resultDwell, .downloads))
+        } : nil
         self.pill = own
         hud = DownloadsHUD(
             downloads: downloads, distill: distill, torrents: torrents, bonding: bonding, pill: pill ?? own,

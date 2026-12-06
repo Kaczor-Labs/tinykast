@@ -16,12 +16,6 @@ extension DownloadToolHost {
     func resolve(_ tool: DownloadTool) async -> URL? { find(tool) }
 }
 
-struct DownloadProcessResult: Sendable, Equatable {
-    let status: Int32
-    let output: String
-    let errors: String
-}
-
 struct DownloadProcessFailure: LocalizedError {
     let result: DownloadProcessResult
 

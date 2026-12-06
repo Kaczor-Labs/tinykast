@@ -218,6 +218,36 @@ The Markdown parser, styler and layout fragments were copied from upstream's `Fe
 `b3205466` and renamed, so the daily merge never reaches into them. A fix upstream makes there is
 ported by hand.
 
+### Tailnet
+
+Tailnet sends files to your other Tailscale devices with Taildrop. It needs no permission of its
+own, runs the `tailscale` command you installed (`brew install tailscale`, or the one inside
+Tailscale's app) and ships none. Receiving is not built yet: Tailscale's app, or
+`tailscale file get`, still collects what other devices send to this Mac.
+
+| Switch                     | What it does                                                                                          |
+| -------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Send files to your devices | Send Selected Files, Send Copied Files and Send File…, each to a device you pick; Cancel Tailnet Transfer ends it. |
+
+- **Idle is idle.** A module exists only while the switch is on, and it starts no process and no
+  timer until a command runs. While a file is sent, one timer reads its progress four times a
+  second. Cancel, the switch going off and Quit end the child's whole process group.
+- **Your own devices only.** The picker lists a device when Tailscale says it can receive a file
+  now, it belongs to the same user, it has no tag and it was not shared in from another tailnet.
+  That is stricter than Tailscale's own rule on purpose.
+- **Files only.** A folder, a symbolic link and anything that is not a regular file is skipped and
+  counted. Each file is opened at its turn without following a link, and is sent only if it is
+  still the file that was selected, so a selection of thousands holds one descriptor at a time.
+- **The picker is keyboard-first.** ↑ and ↓ move, Return sends, Esc cancels, 1 to 9 pick a row
+  and typing filters the list.
+- **Progress is local.** The pill counts the bytes handed to Tailscale on this Mac, not the bytes
+  the other device has. It stops at 99 % and says “Finishing…” until Tailscale confirms the file.
+  A transfer is ended only when no byte has moved for five minutes.
+- **Names are cleaned before they are sent.** Path separators, control and invisible characters
+  and a leading dot are replaced, so `.zshrc` arrives as `_zshrc`.
+- **Finder's selection is read over Apple events**, so macOS asks once for Automation access to
+  Finder, as it does for Copy Path.
+
 ## Install and run
 
 Needs macOS 26 or later, Xcode 27, and `brew install xcodegen swiftlint node`.
@@ -294,7 +324,7 @@ What the host does with each part:
 | `TinykastCommand`     | A launcher row, a recordable shortcut and the link `tinykast://command/tk-<slug>`, all live only while its switch is enabled.                                  |
 | `TinykastSettingsRow` | A view shown under its switch while that switch is enabled.                                                                                                   |
 | `makeModule`          | Built and started when the add-on's first switch turns on; stopped when the last turns off, and when the app quits.                                           |
-| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, ask for text, choose from a list, failure report), `services` (clipboard history, shortcut release, transcription, a HUD pill and a window of the add-on's own), `setUnavailable`, `handleLinks`, `isEnabled`, `now`. |
+| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, ask for text, choose from a list, failure report), `services` (clipboard history, shortcut release, transcription, a HUD pill in a `TinykastHUDSlot` of the add-on's own, and a window), `setUnavailable`, `handleLinks`, `isEnabled`, `now`. |
 | `switchID(opening:)`  | Names the switch that owns a link or file opened with the app; the module takes it with `context.handleOpenURL`, and an off switch is said in the HUD.        |
 | `TinykastTap`         | A subscription to the shared event tap, made with `context.subscribe` and owned by a switch. `context.isTapLive` says whether macOS let the tap run.          |
 | `context.values`      | Strings and flags the add-on keeps beside its switches, in the same preferences domain, so Settings and the app read one copy.                                |
@@ -319,6 +349,7 @@ User-facing text an add-on owns goes in `Tinycast/Features/Tinykast/Tinykast.xcs
 | ----------------------------------------- | ------------------------------------------------------------------------ |
 | `Tinycast/Features/Tinykast/Core/`        | the add-on host: `Model/`, `Service/`, `Settings/`                       |
 | `Tinycast/Features/Tinykast/Core/Service/TinykastTap*.swift` | the shared event tap: hub, router, thread and policy   |
+| `Tinycast/Features/Tinykast/Core/Service/ChildProcess.swift` | one user-installed tool in its own process group, found by `DownloadToolLookup` |
 | `Tinycast/Features/Tinykast/<Name>/`      | one add-on                                                               |
 | `Tinycast/Features/Tinykast/TinykastRegistry.swift` | the list of compiled-in add-ons                                |
 | `Tests/tk-*.swift`                        | the fork's Swift Testing suites, part of the `TinycastTests` target      |
