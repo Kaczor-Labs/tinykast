@@ -129,11 +129,13 @@ struct KeyboardBacklightTests {
         #expect(desk.asked == 0 && desk.writes.isEmpty && remembered == nil)
     }
 
-    @Test func aLevelThatDoesNotTakeIsReportedAndNotRemembered() async {
+    @Test(arguments: [0, 60])
+    func aToggleThatDoesNotTakeIsReportedAndLeavesTheRememberedLevel(level: Int) {
+        context.values.set("40", for: KeyboardBacklightModule.levelKey)
         let module = KeyboardBacklightModule(
-            context: context, system: KeyboardBacklightSystem(read: { 0 }, write: { _ in false }))
+            context: context, system: KeyboardBacklightSystem(read: { level }, write: { _ in false }))
         module.start()
         module.toggle()
-        #expect(desk.messages == [String(localized: "Unavailable", table: "Tinykast")] && remembered == nil)
+        #expect(desk.messages == [String(localized: "Unavailable", table: "Tinykast")] && remembered == "40")
     }
 }

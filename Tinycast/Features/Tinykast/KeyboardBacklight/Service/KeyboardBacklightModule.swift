@@ -26,8 +26,8 @@ final class KeyboardBacklightModule: TinykastModule {
     func toggle() {
         guard isRunning else { return }
         guard let current = system.read() else { return fail(Text.noBacklight) }
-        if current > 0 { context.values.set(String(current), for: Self.levelKey) }
-        apply(KeyboardBacklightEngine.toggled(from: current, remembered: context.values.string(Self.levelKey)))
+        let next = KeyboardBacklightEngine.toggled(from: current, remembered: context.values.string(Self.levelKey))
+        apply(next, remembering: current > 0 ? current : next)
     }
 
     func askLevel() {
@@ -38,13 +38,13 @@ final class KeyboardBacklightModule: TinykastModule {
             let answer = await ask(Text.question, Text.confirm)
             guard let self, let answer, !Task.isCancelled, isRunning else { return }
             guard let percent = KeyboardBacklightEngine.percent(answer) else { return fail(Text.invalid) }
-            apply(percent)
+            apply(percent, remembering: percent)
         }
     }
 
-    private func apply(_ percent: Int) {
+    private func apply(_ percent: Int, remembering level: Int) {
         guard system.write(percent) else { return fail(Text.unavailable) }
-        if percent > 0 { context.values.set(String(percent), for: Self.levelKey) }
+        if level > 0 { context.values.set(String(level), for: Self.levelKey) }
         context.feedback.message(percent == 0 ? Text.off : Text.level(percent), .success)
     }
 
