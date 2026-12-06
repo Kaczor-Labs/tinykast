@@ -13,7 +13,6 @@ enum CaptureWindows {
     /// Every window of the app as the window server knows it, sorted into what a capture may show.
     static func own() -> [CaptureWindowExclusion.Window] {
         NSApp.windows.compactMap { window in
-            guard window.windowNumber > 0 else { return nil }
             let kind: CaptureWindowExclusion.Kind =
                 if window is HUDPanel {
                     .hud
@@ -24,7 +23,7 @@ enum CaptureWindows {
                 } else {
                     .other
                 }
-            return CaptureWindowExclusion.Window(id: UInt32(window.windowNumber), kind: kind)
+            return CaptureWindowExclusion.Window(windowNumber: window.windowNumber, kind: kind)
         }
     }
 

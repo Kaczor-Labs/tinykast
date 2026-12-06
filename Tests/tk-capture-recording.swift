@@ -22,6 +22,20 @@ struct CaptureRecordingTests {
         #expect(CaptureWindowExclusion.excludedIDs(own) == [1, 2])
     }
 
+    @Test(arguments: [0, -1, Int.min, 1 << 32, Int.max, Int(UInt32.max) + 1])
+    func aWindowNumberThatIsNoWindowIDIsSkipped(_ number: Int) {
+        #expect(CaptureWindowExclusion.Window(windowNumber: number, kind: .hud) == nil)
+    }
+
+    @Test func aWindowNumberThatFitsAWindowIDKeepsItsIDAndKind() {
+        let own = [1, 1 << 32, 42, 0, Int(UInt32.max), -7].compactMap {
+            CaptureWindowExclusion.Window(windowNumber: $0, kind: .captureUI)
+        }
+
+        #expect(own == [.init(id: 1, kind: .captureUI), .init(id: 42, kind: .captureUI), .init(id: .max, kind: .captureUI)])
+        #expect(CaptureWindowExclusion.excludedIDs(own) == [1, 42, .max])
+    }
+
     @Test func theFilterTakesOnlyTheListedWindowsInServerOrder() {
         let shareable: [UInt32] = [5, 2, 9, 1]
 
