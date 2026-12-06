@@ -65,6 +65,33 @@ struct EditorMarkdownTests {
         #expect(change.old.count == change.new.count)
     }
 
+    @Test(arguments: [
+        ("**a** _b_ ***c*** ~~d~~", ["strong a", "emphasis b", "strongEmphasis c", "strikethrough d"]),
+        ("``a ` **b**`` `c` \\`d`", ["code a ` **b**", "code c"]),
+        ("see [**a** b](https://x.com/(y)) [c](d e) now", ["link(destination: \"https://x.com/(y)\") **a** b", "strong a"]),
+        ("go https://a.com/x. or (http://b.org/p_(1)), ok", ["autolink https://a.com/x", "autolink http://b.org/p_(1)"])
+    ])
+    func validInlineMarkdownKeepsItsSpans(source: String, expected: [String]) throws {
+        let markdown = EditorMarkdownParser.parse(source)
+        let line = try #require(markdown.lines.first)
+        let spans = markdown.inlines(of: line).map { "\($0.kind) \((source as NSString).substring(with: $0.contentRange))" }
+        #expect(spans == expected)
+    }
+
+    @Test(arguments: [
+        String(repeating: "[", count: 80_000), "x" + String(repeating: "*", count: 80_000),
+        String(repeating: "*a ", count: 40_000) + String(repeating: "a~~ ", count: 20_000),
+        String(repeating: "\\``", count: 40_000), String(repeating: "[](", count: 8_000),
+        "http://a" + String(repeating: ")", count: 80_000)
+    ])
+    func unclosedDelimitersScanALongLineInLinearTime(source: String) throws {
+        let markdown = EditorMarkdownParser.parse(source)
+        let line = try #require(markdown.lines.first)
+        #expect(line.kind == .paragraph)
+        let elapsed = ContinuousClock().measure { _ = markdown.inlines(of: line) }
+        #expect(elapsed < .seconds(1))
+    }
+
     @Test func anEditOutsideTheSourceIsRefused() {
         var markdown = EditorMarkdownParser.parse("abc")
 

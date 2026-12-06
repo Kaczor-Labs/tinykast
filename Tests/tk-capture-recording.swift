@@ -165,6 +165,24 @@ struct CaptureRecordingTests {
         await rig.recording.settled()
 
         #expect(rig.files().map(\.pathExtension) == ["gif"])
+        #expect(rig.counter.preview?.preview.caption == nil)
+        await rig.cleanUp()
+    }
+
+    @Test func aGIFCutShortAtItsFrameLimitKeepsTheWholeRecordingAndSaysSo() async throws {
+        let rig = try Self.rig("record-gif-cut")
+        rig.set("gif", RecordingOptions.Keys.format)
+        rig.recorder.gifTruncated = true
+
+        rig.recording.begin(.display(1))
+        await rig.recording.settled()
+        rig.recording.stopRecording()
+        await rig.recording.settled()
+
+        let model = try #require(rig.counter.preview)
+        #expect(rig.files().map(\.pathExtension).sorted() == ["gif", "mov"])
+        #expect(model.preview.savedFile?.pathExtension == "gif")
+        #expect(model.preview.caption != nil)
         await rig.cleanUp()
     }
 
@@ -181,6 +199,7 @@ struct CaptureRecordingTests {
         #expect(plan.frameTimes(from: 2, to: 3).first == 2)
         #expect(plan.frameTimes(from: 0, to: 1000).count == RecordingGIFPlan.maximumFrames)
         #expect(plan.frameTimes(from: 3, to: 3).isEmpty)
+        #expect(plan.truncates(from: 0, to: 1000) && !plan.truncates(from: 0, to: 100) && !plan.truncates(from: 3, to: 3))
     }
 
     @Test func framesBecomeALoopingGIFWithEveryFrameTimed() throws {

@@ -51,6 +51,7 @@ final class WebpageExtractor: NSObject, WKNavigationDelegate {
         defer {
             webView?.stopLoading()
             webView?.navigationDelegate = nil
+            webView?.loadHTMLString("", baseURL: nil)
             webView = nil
             proxy.stop()
             operationID = nil
@@ -63,8 +64,9 @@ final class WebpageExtractor: NSObject, WKNavigationDelegate {
             let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 1280, height: 2200), configuration: configuration)
             view.navigationDelegate = self
             webView = view
+            let deadline = ContinuousClock.now + .seconds(60)
             let timeout = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                do { try await Task.sleep(until: deadline) } catch { return }
                 self?.finish(.failure(Failure.timedOut))
                 view.stopLoading()
             }
@@ -89,10 +91,9 @@ final class WebpageExtractor: NSObject, WKNavigationDelegate {
                 return .pdf(try await Self.fetchPDF(pdf, configuration: Self.session(proxy: proxyConfiguration)))
             }
             try await Task.sleep(for: .milliseconds(750))
-            let value = try await view.callAsyncJavaScript(WebpageExtraction.script, arguments: [:],
-                                                           in: nil, contentWorld: .defaultClient)
+            let value = try await Self.evaluate(WebpageExtraction.script, in: view, until: deadline)
             try Task.checkCancellation()
-            guard let json = value as? String, let data = json.data(using: .utf8),
+            guard let json = value, let data = json.data(using: .utf8),
                   let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw Failure.renderFailed }
             if fields["blocked"] as? Bool == true { throw Failure.blocked }
             if fields["tooLarge"] as? Bool == true { throw Failure.tooLarge }
@@ -168,6 +169,45 @@ final class WebpageExtractor: NSObject, WKNavigationDelegate {
         -> (URLSession.AuthChallengeDisposition, URLCredential?) {
         challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust
             ? (.performDefaultHandling, nil) : (.cancelAuthenticationChallenge, nil)
+    }
+
+    /// The script's answer unless the deadline or Cancel comes first; a late reply is dropped.
+    static func evaluate(_ script: String, in view: WKWebView, until deadline: ContinuousClock.Instant) async throws
+        -> String? {
+        let reply = ScriptReply()
+        let timeout = Task {
+            do { try await Task.sleep(until: deadline) } catch { return }
+            reply.resume(.failure(Failure.timedOut))
+        }
+        defer { timeout.cancel() }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { pending in
+                reply.install(pending)
+                view.callAsyncJavaScript(script, arguments: [:], in: nil, in: .defaultClient) { result in
+                    reply.resume(result.map { $0 as? String })
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in reply.resume(.failure(CancellationError())) }
+        }
+    }
+
+    /// Resumes its continuation once, whichever of the reply, the deadline and Cancel comes first.
+    @MainActor
+    private final class ScriptReply {
+        private var continuation: CheckedContinuation<String?, any Error>?
+        private var result: Result<String?, any Error>?
+
+        func install(_ pending: CheckedContinuation<String?, any Error>) {
+            if let result { pending.resume(with: result) } else { continuation = pending }
+        }
+
+        func resume(_ outcome: Result<String?, any Error>) {
+            guard result == nil else { return }
+            result = outcome
+            continuation?.resume(with: outcome)
+            continuation = nil
+        }
     }
 
     /// The address of the PDF a non-HTML response stands for; anything else is not a page to save.

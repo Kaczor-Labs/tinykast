@@ -2,7 +2,7 @@
 # Runs sync-upstream.sh against throwaway repositories and a recording `gh`, one case per function.
 set -euo pipefail
 
-script="$(cd "$(dirname "$0")" && pwd)/sync-upstream.sh"
+here="$(cd "$(dirname "$0")" && pwd)"
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 
@@ -35,14 +35,17 @@ setup() {
     git init --quiet --bare -b main "$dir/origin.git"
     git init --quiet -b main "$dir/work"
     echo base > "$dir/work/file.txt"
+    printf '    TINYCAST_BUNDLE_IDENTIFIER: app.tinykast\n' > "$dir/work/project.yml"
     commit "$dir/work" base
     git -C "$dir/work" remote add origin "$dir/origin.git"
     git -C "$dir/work" push --quiet origin main
     git -C "$dir/work" push --quiet "$dir/upstream.git" main
     git -C "$dir/work" checkout --quiet -b custom
-    mkdir "$dir/work/tinykast"
-    cp "$script" "$dir/work/tinykast/sync-upstream.sh"
-    echo fork > "$dir/work/fork.txt"
+    mkdir -p "$dir/work/tinykast" "$dir/work/.github/workflows"
+    cp "$here/sync-upstream.sh" "$here/check-hygiene.sh" "$dir/work/tinykast/"
+    : > "$dir/work/tinykast/upstream-hooks.txt"
+    echo "on: push" > "$dir/work/.github/workflows/tinykast-ci.yml"
+    echo fork > "$dir/work/tinykast/fork.txt"
     commit "$dir/work" fork
     git -C "$dir/work" push --quiet origin custom
     git clone --quiet "$dir/upstream.git" "$dir/up"
@@ -66,6 +69,7 @@ sync() {
 }
 
 upstream_commits() {
+    mkdir -p "$(dirname "$dir/up/$1")"
     echo "$2" > "$dir/up/$1"
     commit "$dir/up" "upstream $1"
     git -C "$dir/up" push --quiet origin main
@@ -78,7 +82,7 @@ a_clean_merge_opens_a_pull_request() {
     check "clean: main is fast-forwarded" test \
         "$(git -C "$dir/origin.git" rev-parse main)" = "$(git -C "$dir/upstream.git" rev-parse main)"
     check "clean: the sync branch holds upstream's change" git -C "$dir/origin.git" cat-file -e sync/upstream-main:new.txt
-    check "clean: the sync branch keeps the fork's change" git -C "$dir/origin.git" cat-file -e sync/upstream-main:fork.txt
+    check "clean: the sync branch keeps the fork's change" git -C "$dir/origin.git" cat-file -e sync/upstream-main:tinykast/fork.txt
     check "clean: a pull request targets custom" grep -q "^pr create --base custom --head sync/upstream-main" "$dir/gh.log"
     check "clean: auto-merge is requested" grep -q "^pr merge https://example.invalid/pull/1 --auto --merge" "$dir/gh.log"
     check "clean: no issue is filed" sh -c "! grep -q '^issue create' '$dir/gh.log'"
@@ -101,6 +105,16 @@ a_conflict_files_one_issue_listing_the_files() {
     check "conflict: no pull request is opened" sh -c "! grep -q '^pr ' '$dir/gh.log'"
 }
 
+an_upstream_merge_that_fails_hygiene_is_never_pushed() {
+    setup hygiene
+    upstream_commits .github/workflows/leak.yml "on: push"
+    check "hygiene: exits 0" sync
+    check "hygiene: an issue is filed" grep -q "^issue create --title Upstream sync needs a hand" "$dir/gh.log"
+    check "hygiene: the issue names the workflow" grep -q "leak.yml" "$dir/gh.log"
+    check "hygiene: no sync branch is pushed" sh -c "! git -C '$dir/origin.git' rev-parse --verify --quiet sync/upstream-main"
+    check "hygiene: no pull request is opened" sh -c "! grep -q '^pr ' '$dir/gh.log'"
+}
+
 an_up_to_date_fork_does_nothing() {
     setup current
     check "current: exits 0" sync
@@ -109,6 +123,7 @@ an_up_to_date_fork_does_nothing() {
 
 a_clean_merge_opens_a_pull_request
 a_conflict_files_one_issue_listing_the_files
+an_upstream_merge_that_fails_hygiene_is_never_pushed
 an_up_to_date_fork_does_nothing
 
 [ "$failures" -eq 0 ] || exit 1

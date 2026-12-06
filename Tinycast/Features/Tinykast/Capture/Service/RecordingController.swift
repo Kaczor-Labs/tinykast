@@ -257,9 +257,10 @@ final class RecordingController {
             in: folder, date: date, timeZone: timeZone,
             fileExtension: isGIF ? "gif" : options.container.fileExtension)
         let poster = await system.poster(clip)
+        var truncated = false
         do {
             if isGIF {
-                try await system.exportGIF(clip, trim, options.gif, destination)
+                truncated = try await system.exportGIF(clip, trim, options.gif, destination)
             } else {
                 var plan = RecordingExport.copy
                 if !trim.isWhole || options.container != .mov {
@@ -277,8 +278,18 @@ final class RecordingController {
                 kept, poster,
                 caption: String(localized: "Export failed, so the whole recording is on the Desktop.", table: "Tinykast"))
         }
-        try? FileManager.default.removeItem(at: clip)
-        guard !saving else { return showPreview(destination, poster, caption: nil) }
+        var notice: String?
+        if truncated {
+            let desktop = [(try? system.desktop())].compactMap { $0 }
+            _ = await RecordingRescue.keep(
+                clip, in: saving ? [folder] + desktop : desktop, date: date, timeZone: timeZone)
+            notice = String(
+                localized: "The GIF stopped at its length limit, so the whole recording is kept as a video.",
+                table: "Tinykast")
+        } else {
+            try? FileManager.default.removeItem(at: clip)
+        }
+        guard !saving else { return showPreview(destination, poster, caption: notice) }
         guard system.writeClipboard(destination) else {
             let desktop = [(try? system.desktop())].compactMap { $0 }
             guard let kept = await RecordingRescue.keep(destination, in: desktop, date: date, timeZone: timeZone)
@@ -287,6 +298,7 @@ final class RecordingController {
                 kept, poster,
                 caption: String(localized: "Could not copy, so the recording is on the Desktop.", table: "Tinykast"))
         }
+        if let notice { return showPreview(destination, poster, caption: notice) }
         hud.endProgress()
         hud.message(String(localized: "Recording Copied", table: "Tinykast"))
     }

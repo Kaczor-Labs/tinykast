@@ -270,6 +270,7 @@ final class CaptureFakeRecorder {
     private(set) var tick: (@MainActor () -> Void)?
     private(set) var click: (@MainActor (CGPoint) -> Void)?
     private(set) var awake = 0
+    var gifTruncated = false
     let folder: URL
     let work: URL
 
@@ -304,6 +305,7 @@ final class CaptureFakeRecorder {
             export: { source, _, _, destination in try FileManager.default.copyItem(at: source, to: destination) },
             exportGIF: { source, _, _, destination in
                 try FileManager.default.copyItem(at: source, to: destination)
+                return await self.gifTruncated
             },
             poster: { _ in nil },
             trim: { _, _, _ in {} },

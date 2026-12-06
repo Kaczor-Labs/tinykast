@@ -25612,6 +25612,58 @@
         }
       }
     },
+    "The GIF stopped at its length limit, so the whole recording is kept as a video." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das GIF hat seine Längengrenze erreicht, die ganze Aufnahme bleibt als Video erhalten."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El GIF llegó a su límite de duración; la grabación completa se conserva como vídeo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le GIF a atteint sa durée maximale : l’enregistrement complet est conservé en vidéo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF が長さの上限に達したため、収録全体をビデオとして残しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF가 길이 제한에 도달하여 전체 녹화본을 비디오로 보관했습니다."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O GIF atingiu o limite de duração; a gravação inteira fica guardada como vídeo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF достиг предела длины, поэтому вся запись сохранена как видео."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF 已达到长度上限，完整录制已保留为视频。"
+          }
+        }
+      }
+    },
     "The audio could not be read." : {
       "localizations" : {
         "de" : {

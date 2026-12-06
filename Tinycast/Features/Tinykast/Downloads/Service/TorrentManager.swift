@@ -196,7 +196,9 @@ final class TorrentManager {
             let session = try await engine()
             guard generation == self.generation, let job = jobs.first(where: { $0.id == id }), job.state.isActive
             else { return }
-            let gid = try await session.add(source, options: Aria2Arguments.options(keepSharing: keepSharing()))
+            var options = Aria2Arguments.options(keepSharing: keepSharing())
+            options["dir"] = Aria2Arguments.folder(in: downloads, infoHash: job.infoHash).path
+            let gid = try await session.add(source, options: options)
             guard generation == self.generation, let index = active(id, gid: nil) else {
                 return await session.remove(gid)
             }
