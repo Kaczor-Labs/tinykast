@@ -88,6 +88,7 @@ struct EditorNotesTests {
 
         rig.type("b", into: second)
         rig.type("c", into: third)
+        await first.session.quiesce()
         await second.session.quiesce()
         await third.session.quiesce()
 
