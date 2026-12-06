@@ -14,4 +14,8 @@ struct TinykastFeedback {
         { _, _, _ in false }
     var reportFailure: @MainActor (_ title: String, _ message: String, _ symbol: String) async -> Void =
         { _, _, _ in }
+    /// One line of text from the user; nil when the dialog was dismissed.
+    var ask: @MainActor (_ title: String, _ confirmTitle: String) async -> String? = { _, _ in nil }
+    /// The index of the option picked; nil when the dialog was dismissed.
+    var choose: @MainActor (_ title: String, _ options: [String]) async -> Int? = { _, _ in nil }
 }
