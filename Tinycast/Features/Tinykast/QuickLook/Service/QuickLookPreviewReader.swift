@@ -17,7 +17,9 @@ enum QuickLookPreviewReader {
         }
         let plan = QuickLookPreviewPolicy.plan(bytes: Int(status.st_size), pathExtension: url.pathExtension)
         guard plan != .tooLarge else { return .notice(.tooLarge) }
-        guard let data = try? handle.read(upToCount: plan.readLimit) else { return .notice(.unreadable) }
+        guard let data = try? handle.read(upToCount: plan.readLimit) ?? Data() else {
+            return .notice(.unreadable)
+        }
         return QuickLookPreviewPolicy.content(of: data, plan: plan)
     }
 }

@@ -270,6 +270,64 @@ struct EditorSessionTests {
         #expect(try files.bytes(path) == Data("xone".utf8))
     }
 
+    @Test func closingANoteThatChangedOnDiskKeepsItsWindowAndItsText() async throws {
+        let path = try files.write("Notes/a.md", "one")
+        let controller = try await rig.open(path)
+        try files.replace(path, with: "theirs")
+        rig.type("x", in: controller)
+
+        await controller.confirmClose()
+
+        #expect(controller.window != nil)
+        #expect(controller.session.banner == .changed)
+        #expect(controller.session.isDirty)
+        #expect(try files.bytes(path) == Data("theirs".utf8))
+    }
+
+    @Test func aDraftOverAFileThatCannotBeReadNeverOverwritesIt() async throws {
+        let binary = Data([0x61, 0x00, 0x62])
+        let path = try files.write("doc.md", binary)
+        let draft = EditorDraft(
+            path: path, kind: .external, baselineDigest: EditorBaseline.digest(of: Data("one".utf8)),
+            text: "draft", savedAt: Date(timeIntervalSince1970: 1))
+        let session = EditorSession(draft: draft, loaded: nil, fileIsGone: false, environment: files.environment)
+        session.host = EditorRig.Host("draft")
+
+        #expect(session.banner == .changed)
+        #expect(await session.save() == .blocked)
+        #expect(try files.bytes(path) == binary)
+    }
+
+    @Test func aDraftWhoseFileIsOpenedMeanwhileDoesNotStopTheOthersComingBack() async throws {
+        let first = try files.write("a.md", String(repeating: "a line of text\n", count: 100_000))
+        let second = try files.write("b.md", "two")
+        for (index, path) in [first, second].enumerated() {
+            files.recovery.write(
+                EditorDraft(
+                    path: path, kind: .external, baselineDigest: nil, text: "draft",
+                    savedAt: Date(timeIntervalSince1970: TimeInterval(index))))
+        }
+
+        rig.relaunch()
+        _ = try await rig.open(first)
+        await rig.module.quiesce()
+
+        #expect(rig.module.controllers.compactMap(\.session.path).sorted() == [first, second])
+    }
+
+    @Test func saveAsThroughALinkedFolderEditsTheRealFileAndBecomesMarkdown() async throws {
+        let controller = try await rig.open(try files.write("a.txt", "# one"))
+        try FileManager.default.createDirectory(atPath: files.root + "/real", withIntermediateDirectories: true)
+        try #require(symlink("real", files.root + "/alias") == 0)
+        #expect(!controller.isMarkdownDocument)
+
+        #expect(await controller.session.saveAs(files.root + "/alias/b.md"))
+
+        #expect(controller.session.path == files.root + "/real/b.md")
+        #expect(controller.isMarkdownDocument)
+        #expect(try files.bytes(files.root + "/real/b.md") == Data("# one".utf8))
+    }
+
     @Test func aQuitLeavesADraftAndTheNextStartReopensItDirtyWithoutTouchingTheFile() async throws {
         let path = try files.write("doc.md", "one")
         let controller = try await rig.open(path)

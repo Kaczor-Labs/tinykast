@@ -189,7 +189,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate, NSTextViewDelega
 
     // MARK: - Closing
 
-    /// Only a dirty external file asks; a note saves itself and a quit never comes through here.
+    /// Only a dirty external file asks; a note saves itself, and stays open when that save is refused.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         guard session.isDirty, !isCloseConfirmed else { return true }
         if closeTask == nil {
@@ -204,7 +204,8 @@ final class EditorWindowController: NSObject, NSWindowDelegate, NSTextViewDelega
     func confirmClose() async {
         guard session.kind.promptsBeforeClosingDirty else {
             await session.save()
-            return closeConfirmed()
+            if !session.isDirty { closeConfirmed() }
+            return
         }
         let name = (session.displayPath as NSString).lastPathComponent
         let answer = await dependencies.feedback.choose(
@@ -252,8 +253,10 @@ final class EditorWindowController: NSObject, NSWindowDelegate, NSTextViewDelega
 
     private func sessionChanged() {
         textView.isEditable = !session.isReadOnly
-        if let renderer, renderer.isRendered != (session.mode == .rendered) {
-            renderer.isRendered = session.mode == .rendered
+        let isRendered = session.mode == .rendered
+        if let renderer, renderer.isRendered != isRendered || renderer.isMarkdownDocument != session.isMarkdown {
+            renderer.isRendered = isRendered
+            renderer.isMarkdownDocument = session.isMarkdown
             renderer.reset()
             textView.needsDisplay = true
         }

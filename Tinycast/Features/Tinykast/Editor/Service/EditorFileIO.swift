@@ -54,6 +54,14 @@ enum EditorFileIO {
         return String(cString: resolved)
     }
 
+    /// A file that does not exist yet is named through its folder, which does.
+    nonisolated static func resolveForWriting(_ path: String) -> String {
+        if let resolved = resolve(path) { return resolved }
+        let name = (path as NSString).lastPathComponent
+        guard let folder = resolve((path as NSString).deletingLastPathComponent) else { return path }
+        return (folder as NSString).appendingPathComponent(name)
+    }
+
     nonisolated static func probe(_ path: String) -> Probe {
         var info = stat()
         if stat(path, &info) == 0 { return .present(identity(info)) }
@@ -87,7 +95,7 @@ enum EditorFileIO {
         }
     }
 
-    /// Coordinated with no presenter, so a file the system keeps in the cloud is fetched first.
+    /// Coordinated, so a file kept in the cloud is fetched first; one byte past the cap says too large.
     nonisolated static func read(_ path: String) -> (data: Data, identity: EditorDiskIdentity)? {
         var result: (Data, EditorDiskIdentity)?
         var failure: NSError?
@@ -97,9 +105,9 @@ enum EditorFileIO {
             guard let handle = try? FileHandle(forReadingFrom: url) else { return }
             defer { try? handle.close() }
             var info = stat()
-            guard fstat(handle.fileDescriptor, &info) == 0, let data = try? handle.readToEnd() ?? Data() else {
-                return
-            }
+            guard fstat(handle.fileDescriptor, &info) == 0,
+                let data = try? handle.read(upToCount: EditorSizePolicy.openLimit + 1) ?? Data()
+            else { return }
             result = (data, identity(info))
         }
         return result
@@ -188,9 +196,7 @@ enum EditorFileIO {
                 // The metadata copy carried the old modification time over with the rest.
                 guard futimens(descriptor, nil) == 0 else { throw WriteError() }
             } else {
-                let mask = umask(0)
-                umask(mask)
-                guard fchmod(descriptor, 0o666 & ~mask) == 0 else { throw WriteError() }
+                guard fchmod(descriptor, 0o644) == 0 else { throw WriteError() }
             }
             guard rename(temporary, path) == 0 else { throw WriteError() }
         } catch {

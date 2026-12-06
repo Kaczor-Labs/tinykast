@@ -203,8 +203,8 @@ file with; “Make Default” in Settings is the one place that asks macOS to.
 - **The Finder preview** is a sandboxed Quick Look extension inside the app, drawn with TextKit and
   no web view. It renders Markdown up to 2 MB, shows the first 2 MB of a file up to 20 MB as plain
   text, and only a notice above that. macOS keeps the switch's choice, so the preview works with
-  the app closed. macOS shows its own preview for a `.txt` file, so the extension takes Markdown
-  only.
+  the app closed. macOS shows its own preview for a `.txt` file, so only Markdown reaches the
+  extension.
 
 The Markdown parser, styler and layout fragments were copied from upstream's `Features/Notes/` at
 `b3205466` and renamed, so the daily merge never reaches into them. A fix upstream makes there is

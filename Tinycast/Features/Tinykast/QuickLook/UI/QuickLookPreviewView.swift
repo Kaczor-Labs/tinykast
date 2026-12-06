@@ -21,6 +21,17 @@ final class QuickLookPreviewView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    /// Quick Look reuses one panel for the next file, so the page before it goes first.
+    static func present(_ url: URL, in container: NSView) async {
+        let content = await QuickLookPreviewReader.read(url)
+        guard !Task.isCancelled else { return }
+        for page in container.subviews { page.removeFromSuperview() }
+        let preview = QuickLookPreviewView(content)
+        preview.frame = container.bounds
+        preview.autoresizingMask = [.width, .height]
+        container.addSubview(preview)
+    }
+
     static var prefixNote: String {
         String(localized: "Showing the first 2 MB of this file", table: "Tinykast")
     }

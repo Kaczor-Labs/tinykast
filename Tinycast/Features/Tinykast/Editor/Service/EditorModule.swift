@@ -167,8 +167,12 @@ final class EditorModule: TinykastModule {
     private func restoreDrafts() async {
         for draft in await Self.drafts(in: recovery) where controller(forPath: draft.path) == nil {
             let loaded = try? await EditorFileIO.load(draft.path).get()
-            guard isRunning, controller(forPath: draft.path) == nil else { return }
-            present(EditorSession(draft: draft, loaded: loaded, environment: sessionEnvironment), text: draft.text)
+            let isGone = loaded == nil ? await EditorFileIO.probing(draft.path) == .gone : false
+            guard isRunning else { return }
+            guard controller(forPath: draft.path) == nil else { continue }
+            present(
+                EditorSession(draft: draft, loaded: loaded, fileIsGone: isGone, environment: sessionEnvironment),
+                text: draft.text)
         }
     }
 

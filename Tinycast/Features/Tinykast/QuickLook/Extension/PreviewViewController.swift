@@ -8,10 +8,6 @@ final class PreviewViewController: NSViewController, QLPreviewingController {
     }
 
     func preparePreviewOfFile(at url: URL) async throws {
-        let content = await QuickLookPreviewReader.read(url)
-        let preview = QuickLookPreviewView(content)
-        preview.frame = view.bounds
-        preview.autoresizingMask = [.width, .height]
-        view.addSubview(preview)
+        await QuickLookPreviewView.present(url, in: view)
     }
 }

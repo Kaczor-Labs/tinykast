@@ -321,14 +321,14 @@ struct EditorWatchTests {
         #expect(try rig.bytes(moved) == Data("one two".utf8))
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func aFileMovedToTheTrashIsDeletedNotFollowed() async throws {
+    @Test(.timeLimit(.minutes(1)), arguments: [".Trash", ".Trashes/501"])
+    func aFileMovedToTheTrashIsDeletedNotFollowed(_ trash: String) async throws {
         let rig = try EditorRig("editor-watch")
         let path = try rig.write("doc.md", "one")
-        try FileManager.default.createDirectory(atPath: rig.root + "/.Trash", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: rig.root + "/" + trash, withIntermediateDirectories: true)
         let pair = try await rig.session(path)
 
-        #expect(rename(path, rig.root + "/.Trash/doc.md") == 0)
+        #expect(rename(path, rig.root + "/" + trash + "/doc.md") == 0)
         await rig.until { pair.session.banner == .deleted }
 
         #expect(pair.session.path == path)

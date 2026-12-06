@@ -189,6 +189,16 @@ struct EditorSaveTests {
         #expect(EditorFileIO.probe(rig.root + "/missing.md") == .gone)
     }
 
+    @Test func aReadStopsOneByteOverTheCapSoAHugeReplacementIsNeverLoadedWhole() throws {
+        let path = try rig.write("doc.md", "one")
+        let baseline = try #require(EditorFileIO.read(path)).data
+        try #require(truncate(path, off_t(EditorSizePolicy.openLimit + 4096)) == 0)
+
+        #expect(EditorFileIO.read(path)?.data.count == EditorSizePolicy.openLimit + 1)
+        let stale = EditorBaseline(identity: nil, digest: EditorBaseline.digest(of: baseline))
+        #expect(EditorFileIO.preSaveCheck(path, baseline: stale) == .changed)
+    }
+
     @Test(arguments: [(20_971_521, false), (20_971_520, true)])
     func aFileOverTwentyMegabytesIsRefusedBeforeItIsRead(_ size: Int, _ opens: Bool) async throws {
         let path = rig.root + "/big.txt"

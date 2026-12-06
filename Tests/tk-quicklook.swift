@@ -68,6 +68,32 @@ struct QuickLookTests {
         #expect(shown.utf8.count == 2_097_152)
     }
 
+    @Test func anEmptyFileIsShownEmptyNotAsUnreadable() throws {
+        let scratch = try ScratchDirectory("quicklook-empty")
+        let empty = scratch.url.appendingPathComponent("empty.md")
+        #expect(FileManager.default.createFile(atPath: empty.path, contents: nil))
+
+        #expect(QuickLookPreviewReader.content(of: empty) == .rendered(""))
+    }
+
+    @Test func aSecondFileReplacesThePageOfTheFirstAndACancelledOneChangesNothing() async throws {
+        let scratch = try ScratchDirectory("quicklook-reuse")
+        let first = scratch.url.appendingPathComponent("first.md")
+        let second = scratch.url.appendingPathComponent("second.md")
+        try Data("# First\n".utf8).write(to: first)
+        try Data("# Second\n".utf8).write(to: second)
+        let panel = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+
+        await QuickLookPreviewView.present(first, in: panel)
+        await QuickLookPreviewView.present(second, in: panel)
+        #expect(panel.subviews.map { ($0 as? QuickLookPreviewView)?.content } == [.rendered("# Second\n")])
+
+        let cancelled = Task { await QuickLookPreviewView.present(first, in: panel) }
+        cancelled.cancel()
+        await cancelled.value
+        #expect(panel.subviews.map { ($0 as? QuickLookPreviewView)?.content } == [.rendered("# Second\n")])
+    }
+
     @Test func aMarkdownPreviewIsStyledLikeTheEditorAndATextPreviewIsNot() throws {
         let source = "# Title\n\n- [x] done\n\n```\ncode\n```\n\n> quote\n"
         let rendered = QuickLookPreviewView(.rendered(source))

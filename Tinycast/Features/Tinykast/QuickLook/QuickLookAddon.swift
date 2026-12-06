@@ -10,7 +10,7 @@ enum QuickLookAddon: TinykastAddon {
             id: switchID,
             title: String(localized: "Preview in Finder", table: "Tinykast"),
             subtitle: String(
-                localized: "Pressing Space on a .md or .txt file in Finder shows it the way the editor does.",
+                localized: "Pressing Space on a Markdown (.md) file in Finder shows it the way the editor does.",
                 table: "Tinykast"))
     ]
 

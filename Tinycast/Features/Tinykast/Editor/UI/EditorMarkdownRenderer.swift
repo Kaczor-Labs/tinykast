@@ -8,7 +8,7 @@ final class EditorMarkdownRenderer: NSObject, @MainActor NSTextStorageDelegate {
     /// Rendered or Plain view; flipping it takes effect on the next `reset()`.
     var isRendered: Bool
     /// A Markdown file is parsed in Plain view too, because its editing commands still work there.
-    let isMarkdownDocument: Bool
+    var isMarkdownDocument: Bool
     weak var textView: EditorRichTextView? {
         didSet { textView?.textStorage?.delegate = self }
     }

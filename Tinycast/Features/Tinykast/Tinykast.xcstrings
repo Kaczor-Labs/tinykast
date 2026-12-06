@@ -16311,54 +16311,54 @@
         }
       }
     },
-    "Pressing Space on a .md or .txt file in Finder shows it the way the editor does." : {
+    "Pressing Space on a Markdown (.md) file in Finder shows it the way the editor does." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Leertaste zeigt eine .md- oder .txt-Datei im Finder so, wie der Editor sie darstellt."
+            "value" : "Die Leertaste zeigt eine Markdown-Datei (.md) im Finder so, wie der Editor sie darstellt."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Al pulsar la barra espaciadora sobre un archivo .md o .txt en el Finder, se muestra como en el editor."
+            "value" : "Al pulsar la barra espaciadora sobre un archivo Markdown (.md) en el Finder, se muestra como en el editor."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appuyer sur Espace sur un fichier .md ou .txt dans le Finder l’affiche comme dans l’éditeur."
+            "value" : "Appuyer sur Espace sur un fichier Markdown (.md) dans le Finder l’affiche comme dans l’éditeur."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finderで.mdまたは.txtファイルを選んでスペースバーを押すと、エディタと同じ見た目で表示されます。"
+            "value" : "FinderでMarkdown（.md）ファイルを選んでスペースバーを押すと、エディタと同じ見た目で表示されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finder에서 .md 또는 .txt 파일을 선택하고 스페이스 바를 누르면 편집기와 같은 모습으로 표시됩니다."
+            "value" : "Finder에서 Markdown(.md) 파일을 선택하고 스페이스 바를 누르면 편집기와 같은 모습으로 표시됩니다."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pressionar Espaço sobre um arquivo .md ou .txt no Finder mostra-o como o editor mostra."
+            "value" : "Pressionar Espaço sobre um arquivo Markdown (.md) no Finder mostra-o como o editor mostra."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нажатие пробела на файле .md или .txt в Finder показывает его так же, как редактор."
+            "value" : "Нажатие пробела на файле Markdown (.md) в Finder показывает его так же, как редактор."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在“访达”中选中 .md 或 .txt 文件并按下空格键，会以编辑器的样式显示。"
+            "value" : "在“访达”中选中 Markdown (.md) 文件并按下空格键，会以编辑器的样式显示。"
           }
         }
       }

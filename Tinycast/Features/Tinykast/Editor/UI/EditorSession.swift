@@ -106,8 +106,10 @@ final class EditorSession {
         byteSize = 0
     }
 
-    /// A draft from the last run, over the file as it is now, or over nothing when it is gone.
-    convenience init(draft: EditorDraft, loaded: EditorFileIO.Loaded?, environment: Environment) {
+    /// A draft from the last run; only a file that is gone may be written again without a check.
+    convenience init(
+        draft: EditorDraft, loaded: EditorFileIO.Loaded?, fileIsGone: Bool, environment: Environment
+    ) {
         if let loaded {
             self.init(loaded: loaded, openedPath: draft.path, environment: environment)
             if loaded.baseline.digest != draft.baselineDigest { disk = .changed }
@@ -116,7 +118,7 @@ final class EditorSession {
             path = draft.path
             displayPath = draft.path
             mode = EditorViewMode.initial(pathExtension: (draft.path as NSString).pathExtension, tier: .full)
-            disk = .deleted
+            disk = fileIsGone ? .deleted : .changed
         }
         kind = draft.kind
         baseline = EditorBaseline(identity: loaded?.baseline.identity, digest: draft.baselineDigest ?? "")
@@ -239,7 +241,7 @@ final class EditorSession {
     func saveAs(_ chosenPath: String) async -> Bool {
         while let saveTask { _ = await saveTask.value }
         guard let host, !isClosed else { return false }
-        let target = EditorFileIO.resolve(chosenPath) ?? chosenPath
+        let target = EditorFileIO.resolveForWriting(chosenPath)
         guard await write(to: target, baseline: nil, host: host) == .saved else { return false }
         lineEnding = lineEnding.written
         isReadOnly = false
@@ -431,7 +433,7 @@ final class EditorSession {
         guard !isClosed, self.path == path else { return }
         var event = EditorConflictPolicy.DiskEvent.gone
         if let watch, let moved = environment.watcher.path(of: watch), moved != path,
-            !moved.contains("/.Trash/"), case .present(let identity) = EditorFileIO.probe(moved)
+            !EditorConflictPolicy.isInTrash(moved), case .present(let identity) = EditorFileIO.probe(moved)
         {
             event = .moved(to: moved, sameVolume: identity.device == baseline?.identity?.device)
         }

@@ -22,6 +22,11 @@ enum EditorConflictPolicy {
         case follow(String)
     }
 
+    /// The user's Trash or an external volume's: a file moved into either was deleted, not renamed.
+    static func isInTrash(_ path: String) -> Bool {
+        path.contains("/.Trash/") || path.contains("/.Trashes/")
+    }
+
     static func action(isDirty: Bool, event: DiskEvent) -> Action {
         switch event {
         case .unchanged: .ignore
