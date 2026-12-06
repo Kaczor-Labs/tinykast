@@ -9,6 +9,9 @@ struct TinykastFeedback {
     var endProgress: @MainActor () -> Void = {}
     var confirm: @MainActor (_ title: String, _ message: String?, _ confirmTitle: String) async -> Bool =
         { _, _, _ in false }
+    /// The same question with a destructive confirm button, for an answer that loses work.
+    var confirmDestructive: @MainActor (_ title: String, _ message: String?, _ confirmTitle: String) async -> Bool =
+        { _, _, _ in false }
     var reportFailure: @MainActor (_ title: String, _ message: String, _ symbol: String) async -> Void =
         { _, _, _ in }
 }

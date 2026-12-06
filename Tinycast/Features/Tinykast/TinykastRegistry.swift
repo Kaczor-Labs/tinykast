@@ -4,7 +4,7 @@ enum TinykastRegistry {
         HideCommandMAddon.self, ShowDesktopAddon.self, QuitProtectionAddon.self, MicrophoneAddon.self,
         MusicBlockAddon.self, AudioAddon.self, MiddleClickAddon.self, GreenMaximizeAddon.self,
         FinderToolsAddon.self, CopyPathAddon.self, PastePlainTextAddon.self, SmallCommandsAddon.self,
-        DownloadsAddon.self,
+        DownloadsAddon.self, CaptureAddon.self,
     ]
 
     @MainActor static var commandActions: [HotKeyAction] {
@@ -25,6 +25,7 @@ enum TinykastRegistry {
                     "finder", "cut", "move files", "paste image", "copy path", "plain text", "password", "airdrop",
                     "downloads", "video", "transcript", "webpage", "markdown", "distill", "torrents", "magnet",
                     "aria2c", "yt-dlp", "iphone", "hotspot",
+                    "screenshot", "screen recording", "gif", "color picker", "capture text", "qr code", "pin",
                 ])
         }
     }
