@@ -34,6 +34,7 @@ final class BitwardenLockMonitor {
             // No queue: the wipe must finish before the poster, sleep included, goes on.
             let token = center.addObserver(forName: name, object: nil, queue: nil) { _ in
                 guard Thread.isMainThread else {
+                    // Async only so a poster off the main thread, as in a suite, never deadlocks on it.
                     Task { @MainActor in handler(signal) }
                     return
                 }

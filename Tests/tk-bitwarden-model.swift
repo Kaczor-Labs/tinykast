@@ -348,12 +348,15 @@ struct BitwardenModelTests {
             {"id":"x","notes":"fixture-note-secret","login":{"username":"fixture.user",
              "password":"fixture-password-one","totp":"otpauth://totp/x?secret=FIXTURESEEDAAAAA"}}
             """.utf8)
-        #expect(BitwardenSecretReader.field(.password, from: item) == "fixture-password-one")
-        #expect(BitwardenSecretReader.field(.username, from: item) == "fixture.user")
-        #expect(BitwardenSecretReader.field(.totp, from: item)?.hasPrefix("otpauth://") == true)
-        #expect(BitwardenSecretReader.field(.password, from: Data(#"{"login":{"password":""}}"#.utf8)) == nil)
-        #expect(BitwardenSecretReader.field(.password, from: Data(#"{"login":null}"#.utf8)) == nil)
-        #expect(BitwardenSecretReader.field(.password, from: Data("{".utf8)) == nil)
+        func read(_ field: BitwardenField, _ data: Data) -> BitwardenSecretReader.Reading {
+            BitwardenSecretReader.read(field, from: data, repromptConfirmed: false)
+        }
+        #expect(read(.password, item) == .value("fixture-password-one"))
+        #expect(read(.username, item) == .value("fixture.user"))
+        #expect(read(.totp, item) == .value("otpauth://totp/x?secret=FIXTURESEEDAAAAA"))
+        #expect(read(.password, Data(#"{"login":{"password":""}}"#.utf8)) == .missing)
+        #expect(read(.password, Data(#"{"login":null}"#.utf8)) == .missing)
+        #expect(read(.password, Data("{".utf8)) == .missing)
 
         var data = item
         BitwardenSecretReader.wipe(&data)
@@ -361,5 +364,44 @@ struct BitwardenModelTests {
         #expect(BitwardenSecretReader.code(from: Data("123456\n".utf8)) == "123456")
         #expect(BitwardenSecretReader.code(from: Data("YRGQJ".utf8)) == "YRGQJ")
         #expect(BitwardenSecretReader.code(from: Data("not a code".utf8)) == nil)
+    }
+
+    // MARK: Round 1 review
+
+    @Test func anUnlockThatMayHaveOpenedTheVaultLocksAgainButAWrongPasswordDoesNot() {
+        for code in BitwardenErrorCode.allCases {
+            var state = State()
+            _ = state.handle(.start, now: Self.t0)
+            _ = state.handle(.lockFinished(generation: 1, ok: true), now: Self.t0)
+            _ = state.handle(.probed(generation: 1, nil), now: Self.t0)
+            _ = state.handle(.unlockRequested, now: Self.t0)
+            let effects = state.handle(.unlockFailed(generation: 1, code), now: Self.t0)
+            let safe = code == .wrongPassword || code == .notLoggedIn || code == .invalidPassword
+            #expect(effects.contains(.lockCLI(generation: 1)) == !safe, "\(code)")
+            #expect(state.lockPending == !safe, "\(code)")
+        }
+    }
+
+    @Test func repromptIsReadFailClosedFromEveryJSONShape() throws {
+        func reprompt(_ raw: String) throws -> Bool? {
+            let json = #"[{"id":"0e9c5a3c-0d41-4f3e-9e8a-111111111111","type":1,"name":"n","login":{},"reprompt":"#
+                + raw + "}]"
+            return try BitwardenItemDecoder.summaries(from: Data(json.utf8)).first?.reprompt
+        }
+        #expect(try reprompt("0") == false && reprompt("null") == false)
+        for raw in ["1", "2", "true", #""no""#, "0.5", "{}", "[]"] { #expect(try reprompt(raw) == true, "\(raw)") }
+        #expect(try reprompt("false") == false)
+        let absent = #"[{"id":"0e9c5a3c-0d41-4f3e-9e8a-111111111111","type":1,"name":"n","login":{}}]"#
+        #expect(try BitwardenItemDecoder.summaries(from: Data(absent.utf8)).first?.reprompt == false)
+    }
+
+    @Test(arguments: ["1", "2", "true", #""yes""#])
+    func aLiveRepromptFlagHoldsTheFieldBackUntilConfirmed(_ flag: String) {
+        let item = Data(#"{"reprompt":\#(flag),"login":{"password":"fixture-password-two"}}"#.utf8)
+        #expect(BitwardenSecretReader.read(.password, from: item, repromptConfirmed: false) == .repromptRequired)
+        #expect(BitwardenSecretReader.read(.password, from: item, repromptConfirmed: true)
+            == .value("fixture-password-two"))
+        let off = Data(#"{"reprompt":0,"login":{"password":"fixture-password-two"}}"#.utf8)
+        #expect(BitwardenSecretReader.read(.password, from: off, repromptConfirmed: false) == .value("fixture-password-two"))
     }
 }

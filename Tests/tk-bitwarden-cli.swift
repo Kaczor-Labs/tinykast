@@ -325,7 +325,8 @@ struct BitwardenCLITests {
         let id = "0E9C5A3C-0D41-4F3E-9E8A-111111111111"
         let item = try #require(BitwardenCommand.getItem(id))
         let data = try await fake.cli.run(item, session: Self.session, input: nil)
-        #expect(BitwardenSecretReader.field(.password, from: data) == "fixture-password-one")
+        #expect(BitwardenSecretReader.read(.password, from: data, repromptConfirmed: false)
+            == .value("fixture-password-one"))
         _ = try await fake.cli.run(try #require(BitwardenCommand.getTotp(id)), session: Self.session, input: nil)
 
         let lower = id.lowercased()

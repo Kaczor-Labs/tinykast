@@ -208,11 +208,10 @@ private struct BitwardenLoginHint: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             Text("Log in once in Terminal with this command, then unlock here:", tableName: "Tinykast")
                 .foregroundStyle(Theme.Colors.textSecondary)
-            if let appData {
-                Text(verbatim: BitwardenCommand.loginLine(appData: appData.path(percentEncoded: false)))
-                    .font(.system(.body, design: .monospaced))
-                    .textSelection(.enabled)
-            }
+            Text(verbatim: appData.map { BitwardenCommand.loginLine(appData: $0.path(percentEncoded: false)) }
+                ?? BitwardenSettingsRows.loginLine())
+                .font(.system(.body, design: .monospaced))
+                .textSelection(.enabled)
         }
         .padding(Theme.Spacing.lg)
     }

@@ -16,7 +16,7 @@ final class BitwardenModule: TinykastModule {
     var query = "" {
         didSet {
             guard query != oldValue else { return }
-            send(.activity)
+            if state.hasSession { send(.activity) }
             refreshResults()
         }
     }
@@ -25,8 +25,7 @@ final class BitwardenModule: TinykastModule {
         didSet {
             guard selection != oldValue else { return }
             dropCode()
-            reprompt = nil
-            repromptError = nil
+            endReprompt()
         }
     }
     /// The item whose code the picker shows; its seed stays in `codeSource`, never in a view.
@@ -47,7 +46,10 @@ final class BitwardenModule: TinykastModule {
     @ObservationIgnored private var lastLock: Task<Void, Never>?
     @ObservationIgnored private var picker: BitwardenPicker?
     @ObservationIgnored private var started = false
-    @ObservationIgnored private var codeSource: BitwardenCodeSource?
+    /// Internal for a suite to check the wipe; never read by a view.
+    @ObservationIgnored private(set) var codeSource: BitwardenCodeSource?
+    /// Bumped whenever a prompt starts or ends, so a late check can never answer a newer prompt.
+    @ObservationIgnored private var repromptToken = 0
     @ObservationIgnored private var clipboard = ClipboardClearPolicy()
     @ObservationIgnored private var clearTimer: Task<Void, Never>?
     @ObservationIgnored private var monitor: BitwardenLockMonitor?
@@ -117,7 +119,8 @@ final class BitwardenModule: TinykastModule {
     func lock() { send(.lock(.explicit)) }
 
     func sync() {
-        guard !verifying else { return }
+        endReprompt()
+        dropCode()
         send(.syncRequested)
     }
 
@@ -126,7 +129,7 @@ final class BitwardenModule: TinykastModule {
         showsSetup = false
         selection = nil
         dropCode()
-        reprompt = nil
+        endReprompt()
     }
 
     func copy(_ field: BitwardenField, itemID: String) { request(BitwardenRequest(itemID: itemID, action: .copy(field))) }
@@ -147,10 +150,7 @@ final class BitwardenModule: TinykastModule {
         }
     }
 
-    func cancelReprompt() {
-        reprompt = nil
-        repromptError = nil
-    }
+    func cancelReprompt() { endReprompt() }
 
     /// `bw unlock` again, the password on stdin as for the first unlock; its new key replaces the old.
     func confirmReprompt(password: String) {
@@ -165,23 +165,29 @@ final class BitwardenModule: TinykastModule {
         repromptError = nil
         verifying = true
         let generation = state.generation
-        let task = runner.enqueue { try await backend.run(.unlock, session: nil, input: line) }
+        let token = repromptToken
+        // The key is taken inside the queue slot, so no later call can start with the replaced one.
+        let task = runner.enqueue { [weak self] () -> Bool in
+            let data = try await backend.run(.unlock, session: nil, input: line)
+            return await self?.adoptSession(data, generation: generation) ?? false
+        }
         Task { [weak self] in
             let result = await task.result
             line.wipe()
-            guard let self, self.state.generation == generation, self.state.hasSession else { return }
+            guard let self, self.isCurrent(generation) else { return }
+            if case .failure(let error) = result, error is CancellationError { return }
+            guard self.repromptToken == token, self.reprompt == request else { return }
             self.verifying = false
             switch result {
-            case .success(let data):
-                guard let key = BitwardenReply.session(from: data) else { return self.repromptError = .cliFailed }
-                self.session = key
-                guard self.reprompt == request else { return }
+            case .success(true):
                 self.reprompt = nil
-                self.fetch(request)
-            case .failure(is CancellationError):
-                return
+                self.fetch(request, repromptConfirmed: true)
+            case .success(false):
+                self.send(.lock(.explicit))
             case .failure(let error):
-                self.repromptError = (error as? BitwardenFailure)?.code ?? .cliFailed
+                let code = (error as? BitwardenFailure)?.code ?? .cliFailed
+                guard BitwardenState.unlockLeftLocked.contains(code) else { return self.send(.lock(.explicit)) }
+                self.repromptError = code
             }
         }
     }
@@ -211,6 +217,33 @@ final class BitwardenModule: TinykastModule {
         return state.phase == .unlocked && session != nil
     }
 
+    /// The session for a fetch about to spawn: the limits are checked again right before `bw` runs.
+    private func sessionForFetch(generation: Int) throws -> String {
+        guard isCurrent(generation), fresh(), isCurrent(generation), let session else { throw CancellationError() }
+        return session
+    }
+
+    /// A reprompt's `bw unlock` replaced the key; false when its answer is no key or a lock came first.
+    private func adoptSession(_ data: Data, generation: Int) -> Bool {
+        guard isCurrent(generation), let key = BitwardenReply.session(from: data) else { return false }
+        session = key
+        return true
+    }
+
+    private func startReprompt(_ request: BitwardenRequest) {
+        repromptToken += 1
+        reprompt = request
+        repromptError = nil
+        verifying = false
+    }
+
+    private func endReprompt() {
+        repromptToken += 1
+        reprompt = nil
+        repromptError = nil
+        verifying = false
+    }
+
     private func request(_ request: BitwardenRequest) {
         guard let item = matcher?.item(request.itemID), fresh() else { return }
         switch request.action {
@@ -224,32 +257,31 @@ final class BitwardenModule: TinykastModule {
             fallthrough
         case .copy, .showCode:
             guard request.action == .copy(.password) || item.hasTotp else { return }
-            guard !item.reprompt else {
-                reprompt = request
-                repromptError = nil
-                return
-            }
-            fetch(request)
+            guard !item.reprompt else { return startReprompt(request) }
+            fetch(request, repromptConfirmed: false)
         }
     }
 
     /// One `bw get item`, read down to the one field and zeroed; a result from before a lock is dropped.
-    private func fetch(_ request: BitwardenRequest) {
-        guard let backend = setup?.backend, let command = BitwardenCommand.getItem(request.itemID) else { return }
+    private func fetch(_ request: BitwardenRequest, repromptConfirmed: Bool) {
+        guard fresh(), let backend = setup?.backend, let command = BitwardenCommand.getItem(request.itemID)
+        else { return }
         let field = request.field
         let generation = state.generation
-        let task = runner.enqueue { [weak self] () -> String? in
-            guard let session = await self?.session else { throw CancellationError() }
+        let task = runner.enqueue { [weak self] () -> BitwardenSecretReader.Reading in
+            guard let self else { throw CancellationError() }
+            let session = try await self.sessionForFetch(generation: generation)
             var data = try await backend.run(command, session: session, input: nil)
             defer { BitwardenSecretReader.wipe(&data) }
-            return BitwardenSecretReader.field(field, from: data)
+            return BitwardenSecretReader.read(field, from: data, repromptConfirmed: repromptConfirmed)
         }
         Task { [weak self] in
             let result = await task.result
             guard let self, self.isCurrent(generation) else { return }
             switch result {
-            case .success(let value?): self.received(value, for: request)
-            case .success(nil): self.failed(.decodeFailed)
+            case .success(.value(let value)): self.received(value, for: request)
+            case .success(.repromptRequired): self.startReprompt(request)
+            case .success(.missing): self.failed(.decodeFailed)
             case .failure(is CancellationError): return
             case .failure(let error): self.failed((error as? BitwardenFailure)?.code ?? .cliFailed)
             }
@@ -270,10 +302,12 @@ final class BitwardenModule: TinykastModule {
 
     /// `bw get totp` for a seed `OTPAuthURI` cannot read; the code is shown only for its 30 s window.
     private func fetchCode(_ request: BitwardenRequest) {
-        guard let backend = setup?.backend, let command = BitwardenCommand.getTotp(request.itemID) else { return }
+        guard fresh(), let backend = setup?.backend, let command = BitwardenCommand.getTotp(request.itemID)
+        else { return }
         let generation = state.generation
         let task = runner.enqueue { [weak self] () -> String? in
-            guard let session = await self?.session else { throw CancellationError() }
+            guard let self else { throw CancellationError() }
+            let session = try await self.sessionForFetch(generation: generation)
             var data = try await backend.run(command, session: session, input: nil)
             defer { BitwardenSecretReader.wipe(&data) }
             return BitwardenSecretReader.code(from: data)
@@ -296,13 +330,20 @@ final class BitwardenModule: TinykastModule {
     private func deliverCode(_ source: BitwardenCodeSource, for request: BitwardenRequest) {
         switch request.action {
         case .showCode:
-            guard selection == request.itemID else { return }
+            guard selection == request.itemID else { return source.wipe() }
+            dropCode()
             codeSource = source
             codeItemID = request.itemID
         case .copy:
-            guard let reading = Self.reading(source, at: context.now()) else { return }
+            guard let reading = Self.copyReading(source, at: context.now()) else { return }
             copySecret(reading.code, message: String(localized: "Code Copied", table: "Tinykast"))
         }
+    }
+
+    /// One code for a copy; the seed it came from is zeroed before this returns.
+    static func copyReading(_ source: BitwardenCodeSource, at date: Date) -> BitwardenCodeReading? {
+        defer { source.wipe() }
+        return reading(source, at: date)
     }
 
     private func isCurrent(_ generation: Int) -> Bool { state.generation == generation && state.hasSession }
@@ -336,17 +377,22 @@ final class BitwardenModule: TinykastModule {
 
     /// Clears only while the board still holds our copy; a newer copy by any app is left alone.
     private func clearClipboard(force: Bool) {
+        defer {
+            if clipboard.armed == nil {
+                clearTimer?.cancel()
+                clearTimer = nil
+            }
+        }
         guard clipboard.armed != nil else { return }
         let board = system.pasteboard()
         guard clipboard.shouldClear(changeCount: board.changeCount, now: system.now(), force: force) else { return }
-        clearTimer?.cancel()
-        clearTimer = nil
         context.services.prepareClipboardWrite()
         board.clearContents()
         context.services.didWriteClipboard(board.changeCount)
     }
 
     private func dropCode() {
+        codeSource?.wipe()
         codeSource = nil
         codeItemID = nil
     }
@@ -375,9 +421,11 @@ final class BitwardenModule: TinykastModule {
         if !query.isEmpty { query = "" }
         selection = nil
         dropCode()
-        reprompt = nil
-        verifying = false
+        endReprompt()
+        showsSetup = false
         clearClipboard(force: true)
+        clearTimer?.cancel()
+        clearTimer = nil
         timer?.cancel()
         timer = nil
         picker?.close()
@@ -521,7 +569,11 @@ struct BitwardenCodeReading: Sendable, Equatable {
 }
 
 /// Where the shown code comes from: the seed in RAM, or one code `bw get totp` made.
-private enum BitwardenCodeSource {
+enum BitwardenCodeSource {
     case seed(OTPAuthURI)
     case fetched(code: String, until: Date)
+
+    func wipe() {
+        if case .seed(let uri) = self { uri.secret.wipe() }
+    }
 }

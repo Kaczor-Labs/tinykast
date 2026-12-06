@@ -16,14 +16,17 @@ enum TOTPGenerator {
         return period - seconds % period
     }
 
-    static func code(secret: [UInt8], algorithm: OTPAuthURI.Algorithm, digits: Int, steam: Bool, counter: UInt64) -> String {
-        let key = SymmetricKey(data: secret)
+    static func code(secret: OTPSecret, algorithm: OTPAuthURI.Algorithm, digits: Int, steam: Bool, counter: UInt64) -> String {
         let message = withUnsafeBytes(of: counter.bigEndian) { Data($0) }
-        let mac: [UInt8] = switch algorithm {
-        case .sha1: Array(HMAC<Insecure.SHA1>.authenticationCode(for: message, using: key))
-        case .sha256: Array(HMAC<SHA256>.authenticationCode(for: message, using: key))
-        case .sha512: Array(HMAC<SHA512>.authenticationCode(for: message, using: key))
+        var mac: [UInt8] = secret.withBytes { bytes in
+            let key = SymmetricKey(data: bytes)
+            return switch algorithm {
+            case .sha1: Array(HMAC<Insecure.SHA1>.authenticationCode(for: message, using: key))
+            case .sha256: Array(HMAC<SHA256>.authenticationCode(for: message, using: key))
+            case .sha512: Array(HMAC<SHA512>.authenticationCode(for: message, using: key))
+            }
         }
+        defer { OTPSecret.zero(&mac) }
         let offset = Int(mac[mac.count - 1] & 0x0F)
         var value = UInt64(mac[offset] & 0x7F) << 24 | UInt64(mac[offset + 1]) << 16
             | UInt64(mac[offset + 2]) << 8 | UInt64(mac[offset + 3])

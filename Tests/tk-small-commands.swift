@@ -25,6 +25,7 @@ struct SmallCommandsTests {
         feedback.message = { text, _ in desk.messages.append(text) }
         var services = TinykastServices()
         services.prepareClipboardWrite = { desk.log.append("prepare") }
+        services.didWriteClipboard = { desk.log.append("did:\($0)") }
         let context = TinykastContext(
             switchStore: TinykastSwitchStore(defaults: scratch.defaults, switches: SmallCommandsAddon.switches),
             values: TinykastValueStore(defaults: scratch.defaults), feedback: feedback, services: services,
@@ -35,7 +36,7 @@ struct SmallCommandsTests {
                 copySecret: { text in
                     desk.log.append("copy")
                     desk.copied.append(text)
-                    return true
+                    return 7
                 },
                 randomBytes: SmallCommandsSystem.live.randomBytes,
                 makeAirDrop: {
@@ -53,7 +54,7 @@ struct SmallCommandsTests {
         #expect(password.allSatisfy(RandomPasswordEngine.alphabet.contains))
         #expect(password.contains(where: RandomPasswordEngine.digits.contains))
         #expect(password.contains(where: RandomPasswordEngine.signs.contains))
-        #expect(desk.log == ["prepare", "copy"])
+        #expect(desk.log == ["prepare", "copy", "did:7"])
         #expect(desk.messages == [String(localized: "Password Copied", table: "Tinykast")])
         #expect(!desk.messages.contains { $0.contains(password) })
     }

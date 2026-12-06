@@ -4,14 +4,15 @@ import Security
 /// The system side of the commands, injected so a suite can fake it.
 struct SmallCommandsSystem: Sendable {
     /// Main actor only; the copy carries the markers that keep clipboard managers from storing it.
-    let copySecret: @MainActor @Sendable (String) -> Bool
+    /// Returns the change count it landed at, so clipboard history can skip it.
+    let copySecret: @MainActor @Sendable (String) -> Int?
     let randomBytes: @Sendable (Int) throws -> [UInt8]
     let makeAirDrop: @MainActor @Sendable () -> AirDropService
 }
 
 extension SmallCommandsSystem {
     static let live = SmallCommandsSystem(
-        copySecret: { SecretPasteboard.write($0, to: NSPasteboard.general) },
+        copySecret: { SecretPasteboard.write($0, to: NSPasteboard.general) ? NSPasteboard.general.changeCount : nil },
         randomBytes: { count in
             var bytes = [UInt8](repeating: 0, count: count)
             guard SecRandomCopyBytes(kSecRandomDefault, count, &bytes) == errSecSuccess else {

@@ -12,6 +12,14 @@ enum BitwardenItemDecoder {
         }
     }
 
+    /// Fail closed: absent or null is off, a number is on unless zero, a Bool is itself, anything else is on.
+    static func decodeReprompt<Key: CodingKey>(_ container: KeyedDecodingContainer<Key>, forKey key: Key) -> Bool {
+        guard container.contains(key), (try? container.decodeNil(forKey: key)) != true else { return false }
+        if let value = try? container.decode(Bool.self, forKey: key) { return value }
+        if let value = try? container.decode(Int.self, forKey: key) { return value != 0 }
+        return true
+    }
+
     /// The URI's host, lowercased and without `www.`; a bare `example.com` counts as a host too.
     static func host(of uri: String) -> String? {
         let trimmed = uri.trimmingCharacters(in: .whitespaces)
@@ -53,7 +61,7 @@ enum BitwardenItemDecoder {
                 name: try item.decodeIfPresent(String.self, forKey: .name) ?? "",
                 username: username?.isEmpty == false ? username : nil, uriHosts: hosts,
                 favorite: try item.decodeIfPresent(Bool.self, forKey: .favorite) ?? false,
-                hasTotp: hasTotp, reprompt: (try item.decodeIfPresent(Int.self, forKey: .reprompt) ?? 0) != 0)
+                hasTotp: hasTotp, reprompt: BitwardenItemDecoder.decodeReprompt(item, forKey: .reprompt))
         }
     }
 }
@@ -88,13 +96,25 @@ enum BitwardenField: String, Sendable, Equatable, CaseIterable {
 
 /// `bw get item` JSON down to one field; the rest of the item is never decoded into a string.
 enum BitwardenSecretReader {
-    private static let fieldKey = CodingUserInfoKey(rawValue: "bitwarden.field")!
+    enum Reading: Sendable, Equatable {
+        case value(String)
+        /// The live item asks for the master password again, so its field was never decoded.
+        case repromptRequired
+        case missing
+    }
 
-    static func field(_ field: BitwardenField, from data: Data) -> String? {
+    private static let fieldKey = CodingUserInfoKey(rawValue: "bitwarden.field")!
+    private static let confirmedKey = CodingUserInfoKey(rawValue: "bitwarden.repromptConfirmed")!
+
+    /// `reprompt` is read from this answer, not the index, so a flag set since the list still holds.
+    static func read(_ field: BitwardenField, from data: Data, repromptConfirmed: Bool) -> Reading {
         let decoder = JSONDecoder()
         decoder.userInfo[fieldKey] = field
-        guard let value = try? decoder.decode(Item.self, from: data).value, !value.isEmpty else { return nil }
-        return value
+        decoder.userInfo[confirmedKey] = repromptConfirmed
+        guard let item = try? decoder.decode(Item.self, from: data) else { return .missing }
+        if item.repromptRequired { return .repromptRequired }
+        guard let value = item.value, !value.isEmpty else { return .missing }
+        return .value(value)
     }
 
     /// Zeroes `bw`'s whole answer once the field is out of it.
@@ -117,8 +137,9 @@ enum BitwardenSecretReader {
 
     private struct Item: Decodable {
         let value: String?
+        let repromptRequired: Bool
 
-        private enum Keys: String, CodingKey { case login }
+        private enum Keys: String, CodingKey { case login, reprompt }
         private struct FieldKey: CodingKey {
             let stringValue: String
             var intValue: Int? { nil }
@@ -127,12 +148,11 @@ enum BitwardenSecretReader {
         }
 
         init(from decoder: any Decoder) throws {
-            guard let field = decoder.userInfo[BitwardenSecretReader.fieldKey] as? BitwardenField else {
-                value = nil
-                return
-            }
             let item = try decoder.container(keyedBy: Keys.self)
-            guard item.contains(.login), try !item.decodeNil(forKey: .login) else {
+            let confirmed = decoder.userInfo[BitwardenSecretReader.confirmedKey] as? Bool ?? false
+            repromptRequired = !confirmed && BitwardenItemDecoder.decodeReprompt(item, forKey: .reprompt)
+            guard !repromptRequired, let field = decoder.userInfo[BitwardenSecretReader.fieldKey] as? BitwardenField,
+                  item.contains(.login), try !item.decodeNil(forKey: .login) else {
                 value = nil
                 return
             }

@@ -117,6 +117,7 @@ private final class FakeTime: Sendable {
         await withTaskCancellationHandler {
             await signals.wait("fire-\(index)")
         } onCancel: {
+            signals.open("cancelled-\(index)")
             signals.open("fire-\(index)")
         }
         try Task.checkCancellation()
@@ -132,9 +133,9 @@ struct BitwardenModuleTests {
     nonisolated static let mail = "0e9c5a3c-0d41-4f3e-9e8a-111111111111"
     nonisolated static let bank = "0e9c5a3c-0d41-4f3e-9e8a-222222222222"
     nonisolated static let seed = "otpauth://totp/x?secret=FIXTURESEEDAAAAA"
-    nonisolated static func item(totp: String = seed) -> Data {
+    nonisolated static func item(totp: String = seed, reprompt: String = "0") -> Data {
         Data("""
-            {"id":"\(mail)","type":1,"name":"Example Mail","notes":"fixture-note-secret",
+            {"id":"\(mail)","type":1,"name":"Example Mail","notes":"fixture-note-secret","reprompt":\(reprompt),
              "login":{"username":"fixture.user","password":"fixture-password-one","totp":"\(totp)"}}
             """.utf8)
     }
@@ -605,5 +606,127 @@ struct BitwardenModuleTests {
         names += Array(SettingsBackupCoverage.mirrored.keys)
         #expect(names.count > 50)
         #expect(!names.contains { $0.localizedCaseInsensitiveContains("bitwarden") })
+    }
+
+    // MARK: Round 1 review
+
+    @Test func aRepromptFlagThatFlippedSinceTheListIsHonouredOnTheFetch() async throws {
+        let suite = try BitwardenModuleTests(["get item": .reply(Self.item(reprompt: "1"))])
+        await suite.unlocked()
+        suite.module.copy(.password, itemID: Self.mail)
+        await suite.until { suite.module.reprompt != nil || suite.board.log.contains("write") }
+        #expect(!suite.board.log.contains("write"))
+        #expect(suite.module.reprompt == BitwardenRequest(itemID: Self.mail, action: .copy(.password)))
+    }
+
+    @Test func cancellingARepromptWhileItsCheckRunsNeitherBypassesNorWedgesIt() async {
+        await unlocked()
+        backend.set("unlock", .late(Data(Self.repromptSession.utf8)))
+        module.copy(.password, itemID: Self.bank)
+        module.confirmReprompt(password: "right-password")
+        #expect(module.verifying)
+        module.cancelReprompt()
+        #expect(!module.verifying && module.reprompt == nil)
+
+        module.copy(.password, itemID: Self.bank)
+        #expect(module.reprompt != nil && !module.verifying)
+        backend.signals.open("release:unlock")
+        backend.set("unlock", .reply(Data(Self.repromptSession.utf8)))
+        module.confirmReprompt(password: "right-password")
+        #expect(module.verifying)
+        await until { board.log.contains("write") }
+        #expect(backend.names.filter { $0 == "get item" }.count == 1)
+        #expect(backend.calls.last?.session == Self.repromptSession && !module.verifying)
+    }
+
+    @Test func idlePastTheLimitDuringARepromptCheckLocksInsteadOfFetching() async {
+        await unlocked()
+        backend.set("unlock", .late(Data(Self.repromptSession.utf8)))
+        module.copy(.password, itemID: Self.bank)
+        module.confirmReprompt(password: "right-password")
+        time.advance(.seconds(301))
+        backend.signals.open("release:unlock")
+        await until { module.state.phase == .locked || board.log.contains("write") }
+        #expect(module.state.phase == .locked && !board.log.contains("write"))
+        #expect(!backend.names.contains("get item"))
+        await until { !module.state.lockPending }
+    }
+
+    @Test func idlePastTheLimitBetweenGetItemAndGetTotpLocksBeforeTheSecondFetch() async throws {
+        let suite = try BitwardenModuleTests(["get item": .late(Self.item(totp: "fixture-unknown-format:abc"))])
+        await suite.unlocked()
+        suite.module.copy(.totp, itemID: Self.mail)
+        await suite.backend.signals.wait("started:get item")
+        suite.time.advance(.seconds(301))
+        suite.backend.signals.open("release:get item")
+        await suite.until {
+            suite.module.state.phase == .locked || suite.board.log.contains("write")
+                || suite.hooks.lines.contains { $0.hasPrefix("message:") }
+        }
+        #expect(suite.module.state.phase == .locked && !suite.backend.names.contains("get totp"))
+        await suite.until { !suite.module.state.lockPending }
+    }
+
+    @Test func anUnlockThatMayHaveOpenedTheVaultLocksAgainAndWakeRetries() async throws {
+        for behaviour in [FakeBitwarden.Behaviour.reply(Data("not a session".utf8)), .fail(.timedOut)] {
+            let suite = try BitwardenModuleTests(["unlock": behaviour])
+            await suite.started()
+            suite.backend.set("lock", .fail(.timedOut))
+            let locks = suite.backend.names.filter { $0 == "lock" }.count
+            suite.module.unlock(password: "right-password")
+            await suite.until { suite.module.state.phase == .locked && suite.module.state.lastError != nil }
+            #expect(suite.module.state.lockPending)
+            await suite.until {
+                suite.module.state.lockPending && suite.backend.names.filter { $0 == "lock" }.count > locks
+            }
+            suite.backend.set("lock", .reply(Data()))
+            suite.workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+            await suite.until { !suite.module.state.lockPending }
+            #expect(suite.backend.names.filter { $0 == "lock" }.count == locks + 2)
+        }
+    }
+
+    @Test func aLockAfterAnotherAppCopiedStillEndsTheClearTimer() async {
+        await unlocked()
+        await time.signals.wait("slept-1")
+        await copied(.password)
+        await time.signals.wait("slept-2")
+        board.anotherAppCopies()
+        module.lock()
+        await time.signals.wait("cancelled-2")
+        #expect(!board.log.contains("clear"))
+    }
+
+    @Test func thePickerViewLeavingItsWindowCountsAsAClose() {
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 10, height: 10), styleMask: [.titled],
+                              backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let guardView = BitwardenWindowGuardView()
+        var closes = 0
+        guardView.onClose = { closes += 1 }
+        window.contentView?.addSubview(guardView)
+        guardView.removeFromSuperview()
+        #expect(closes == 1)
+        guardView.removeFromSuperview()
+        #expect(closes == 1)
+    }
+
+    @Test func aShownSeedIsZeroedWhenItGoesAndACopiedOneAtOnce() async throws {
+        await unlocked()
+        module.showCode(itemID: Self.mail)
+        await until { module.codeItemID == Self.mail }
+        guard case .seed(let shown) = try #require(module.codeSource) else {
+            Issue.record("no seed")
+            return
+        }
+        #expect(!shown.secret.isWiped)
+        module.selection = "0e9c5a3c-0d41-4f3e-9e8a-333333333333"
+        #expect(shown.secret.isWiped && module.codeSource == nil)
+
+        let copied = try #require(OTPAuthURI.parse(Self.seed))
+        let at = Date(timeIntervalSince1970: 1000)
+        let expected = TOTPGenerator.code(copied, at: at)
+        #expect(BitwardenModule.copyReading(.seed(copied), at: at)?.code == expected)
+        #expect(copied.secret.isWiped)
     }
 }

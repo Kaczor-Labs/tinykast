@@ -13,7 +13,8 @@ struct BitwardenTOTPTests {
     ]
 
     private static func seed(_ algorithm: OTPAuthURI.Algorithm, digits: Int = 8, period: Int = 30) -> OTPAuthURI {
-        OTPAuthURI(secret: seeds[algorithm]!, algorithm: algorithm, digits: digits, period: period, steam: false)
+        OTPAuthURI(
+            secret: OTPSecret(seeds[algorithm]!), algorithm: algorithm, digits: digits, period: period, steam: false)
     }
 
     @Test(arguments: [
@@ -43,7 +44,7 @@ struct BitwardenTOTPTests {
 
     @Test func steamGuardMatchesThePublishedVector() throws {
         let uri = try #require(OTPAuthURI.parse("steam://ON2XAZLSMR2XAZLSONSWG4TFOQ"))
-        #expect(uri.steam && uri.digits == 5 && uri.secret == Array("superdupersecret".utf8))
+        #expect(uri.steam && uri.digits == 5 && uri.secret == OTPSecret(Array("superdupersecret".utf8)))
         #expect(TOTPGenerator.code(uri, at: Date(timeIntervalSince1970: 3_000_030)) == "YRGQJ")
         #expect(TOTPGenerator.code(uri, at: Date(timeIntervalSince1970: 3_000_029)) == "94R9D")
     }
@@ -72,6 +73,9 @@ struct BitwardenTOTPTests {
         "otpauth://totp/x?secret=GEZDGNBV&period=3601",
         "otpauth://totp/x?secret=GEZD1NBV",
         "otpauth://totp/x?secret=GEZDGNBV&secret=GEZDGNBV",
+        "otpauth://totp/x?secret=GEZDGNBV&encoder=other",
+        "otpauth://totp/x?secret=GEZD%3DGNBV",
+        "GEZD=GNBV",
         "steam://",
         "https://example.com/?secret=GEZDGNBV",
         "",
@@ -79,5 +83,21 @@ struct BitwardenTOTPTests {
     ])
     func theParserRefusesWhatItCannotReadInFull(_ raw: String) {
         #expect(OTPAuthURI.parse(raw) == nil)
+    }
+
+    @Test func aSteamOtpauthMayCarryFiveDigits() throws {
+        let uri = try #require(OTPAuthURI.parse(
+            "otpauth://totp/Steam:fixture?secret=ON2XAZLSMR2XAZLSONSWG4TFOQ&digits=5&encoder=steam"))
+        #expect(uri.steam && uri.digits == 5)
+        #expect(TOTPGenerator.code(uri, at: Date(timeIntervalSince1970: 3_000_030)) == "YRGQJ")
+        #expect(OTPAuthURI.parse("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ====") != nil)
+    }
+
+    @Test func aWipedSeedHoldsNoBytesAndAnotherSeedStaysIntact() {
+        let seed = OTPSecret(Array("12345678901234567890".utf8))
+        let other = OTPSecret(Array("12345678901234567890".utf8))
+        #expect(seed == other && !seed.isWiped)
+        seed.wipe()
+        #expect(seed.isWiped && seed.withBytes { $0.isEmpty } && !other.isWiped && seed != other)
     }
 }

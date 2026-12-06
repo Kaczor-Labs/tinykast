@@ -325,6 +325,7 @@ username, password or one-time code. It runs the official Bitwarden CLI you inst
   `bw`. The folder is private to you, kept out of Time Machine and held by one copy of the app.
 - **Only metadata in memory.** The search index holds names, usernames, hosts and flags. A copy
   fetches the one item with `bw get item`, keeps only the field it asked for, and zeroes the rest.
+  The idle and age limits are checked again right before each fetch spawns.
   A password is never drawn, and a code is made from the seed in memory, which goes when you pick
   another item, close the window or lock.
 - **Copies stay on this Mac.** A copy is concealed, transient and current-host-only, so Universal
@@ -336,7 +337,8 @@ username, password or one-time code. It runs the official Bitwarden CLI you inst
   off. The session and the index go inside the system's callback, then `bw lock` runs. If that
   lock did not finish before sleep, it runs again on wake before anything else.
 - **Protected items ask again.** An item set to ask for the master password again does so before
-  its password or code is copied.
+  its password or code is copied. The flag is read again from the fetched item, so one set after
+  the list still holds.
 - **Settings sees status only.** The Settings rows show locked, unlocked or not set up, the `bw`
   version and an error code. They never run `bw`, and nothing Bitwarden goes into a settings
   backup or sync.

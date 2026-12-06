@@ -22,6 +22,10 @@ final class BitwardenWindowGuardView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil, closing != nil {
+            closing = nil
+            return onClose()
+        }
         window?.sharingType = .none
         closing = window.map { window in
             let token = NotificationCenter.default.addObserver(
