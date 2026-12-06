@@ -52,15 +52,25 @@ enum GreenMaximizeClick {
         }
     }
 
-    static let snapshotLifetime: TimeInterval = 2
-
     static func intercept(
-        point: CGPoint, rect: CGRect?, age: TimeInterval, option: Bool, bundleID: String?, exclusions: Set<String>
+        point: CGPoint, rect: CGRect?, option: Bool, bundleID: String?, exclusions: Set<String>
     ) -> Bool {
-        guard !option, age >= 0, age < snapshotLifetime, let rect, !rect.isEmpty, let bundleID,
-            !exclusions.contains(bundleID)
-        else { return false }
+        guard !option, let rect, !rect.isEmpty, let bundleID, !exclusions.contains(bundleID) else { return false }
         return rect.contains(point)
+    }
+
+    /// One on-screen window, front to back as the window server lists them.
+    struct Window: Equatable, Sendable {
+        var pid: Int32
+        var layer: Int
+        var bounds: CGRect
+        var alpha: Double = 1
+    }
+
+    /// The live list also proves a snapshot fresh: a moved or closed window no longer matches it.
+    static func unobstructed(point: CGPoint, pid: Int32, frame: CGRect, windows: [Window]) -> Bool {
+        guard let top = windows.first(where: { $0.alpha > 0 && $0.bounds.contains(point) }) else { return false }
+        return top.pid == pid && top.layer == 0 && GreenMaximizeEngine.matches(top.bounds, frame)
     }
 
     static func exclusions(_ text: String) -> Set<String> {

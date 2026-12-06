@@ -1,5 +1,7 @@
+@preconcurrency import ApplicationServices
 import CoreGraphics
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Tinycast
@@ -166,21 +168,92 @@ struct GreenMaximizeTests {
         #expect(viaAttribute == 9 && viaParents == 3 && endless == nil)
     }
 
-    @Test func aClickCountsOnlyOnAFreshUnexcludedGreenButtonWithoutOption() {
+    @Test func aClickCountsOnlyOnAnUnexcludedGreenButtonWithoutOption() {
         func intercept(
-            _ point: CGPoint = CGPoint(x: 55, y: 15), rect: CGRect? = Self.button, age: TimeInterval = 0.5,
-            option: Bool = false, bundleID: String? = "com.example.editor", exclusions: Set<String> = []
+            _ point: CGPoint = CGPoint(x: 55, y: 15), rect: CGRect? = Self.button, option: Bool = false,
+            bundleID: String? = "com.example.editor", exclusions: Set<String> = []
         ) -> Bool {
             GreenMaximizeClick.intercept(
-                point: point, rect: rect, age: age, option: option, bundleID: bundleID, exclusions: exclusions)
+                point: point, rect: rect, option: option, bundleID: bundleID, exclusions: exclusions)
         }
         #expect(intercept())
         #expect(!intercept(CGPoint(x: 80, y: 15)))
         #expect(!intercept(option: true))
-        #expect(!intercept(age: GreenMaximizeClick.snapshotLifetime))
         #expect(!intercept(rect: nil))
         #expect(!intercept(bundleID: nil))
         #expect(!intercept(exclusions: GreenMaximizeClick.exclusions(" com.example.editor , ,com.example.other")))
+    }
+
+    @Test func aClickCountsOnlyWhenTheTargetWindowIsTopmostAtThatPoint() {
+        typealias Window = GreenMaximizeClick.Window
+        let frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let editor = Window(pid: 7, layer: 0, bounds: frame)
+        func unobstructed(_ windows: [Window]) -> Bool {
+            GreenMaximizeClick.unobstructed(point: CGPoint(x: 55, y: 15), pid: 7, frame: frame, windows: windows)
+        }
+        #expect(unobstructed([editor]))
+        #expect(unobstructed([Window(pid: 9, layer: 0, bounds: CGRect(x: 300, y: 0, width: 100, height: 100)), editor]))
+        #expect(unobstructed([Window(pid: 9, layer: 25, bounds: frame, alpha: 0), editor]))
+        #expect(!unobstructed([]))
+        #expect(!unobstructed([Window(pid: 7, layer: 101, bounds: CGRect(x: 40, y: 5, width: 200, height: 300)), editor]))
+        #expect(!unobstructed([Window(pid: 9, layer: 3, bounds: CGRect(x: 0, y: 0, width: 300, height: 200)), editor]))
+        #expect(!unobstructed([Window(pid: 9, layer: 0, bounds: frame), editor]))
+        #expect(!unobstructed([Window(pid: 7, layer: 0, bounds: frame.offsetBy(dx: 30, dy: 0))]))
+    }
+
+    @MainActor @Test func aMenuOverTheGreenButtonGetsTheClick() async throws {
+        let menu = GreenMaximizeClick.Window(
+            pid: GreenMaximizeProbe.pid, layer: 101, bounds: CGRect(x: 40, y: 5, width: 200, height: 300))
+        let probe = GreenMaximizeProbe(windows: [menu, GreenMaximizeProbe.editor])
+        let rig = try TinykastTapRig("green-maximize-menu", switches: GreenMaximizeAddon.switches)
+        let module = GreenMaximizeModule(context: rig.context, environment: probe.environment)
+        module.start()
+        defer { module.stop() }
+        let handler = try GreenMaximizeProbe.handler(rig)
+        await probe.drain(rig)
+
+        let underMenu = try [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp].map {
+            handler($0, try GreenMaximizeProbe.mouse($0, at: CGPoint(x: 55, y: 17)))
+        }
+        #expect(underMenu == [.pass, .pass, .pass])
+
+        probe.windows = [GreenMaximizeProbe.editor]
+        let direct = try [CGEventType.mouseMoved, .leftMouseDown].map {
+            handler($0, try GreenMaximizeProbe.mouse($0, at: CGPoint(x: 56, y: 17)))
+        }
+        #expect(direct == [.swallow, .swallow])
+    }
+
+    @MainActor @Test func aPointerRestingInTheCornerReadsNothingUntilItMovesOrClicks() async throws {
+        let probe = GreenMaximizeProbe(windows: [GreenMaximizeProbe.editor])
+        let rig = try TinykastTapRig("green-maximize-rest", switches: GreenMaximizeAddon.switches)
+        let module = GreenMaximizeModule(context: rig.context, environment: probe.environment)
+        module.start()
+        defer { module.stop() }
+        let handler = try GreenMaximizeProbe.handler(rig)
+        await probe.drain(rig)
+        #expect(probe.reads == [1, 0])
+
+        func move(_ point: CGPoint) throws -> TinykastTapVerdict {
+            probe.mouse = point
+            return handler(.mouseMoved, try GreenMaximizeProbe.mouse(.mouseMoved, at: point))
+        }
+        #expect(try move(CGPoint(x: 55, y: 17)) == .swallow)
+        await probe.drain(rig)
+        #expect(probe.reads == [1, 1])
+
+        #expect(try move(CGPoint(x: 56, y: 17)) == .swallow)
+        #expect(try move(CGPoint(x: 56, y: 17)) == .swallow)
+        await probe.drain(rig)
+        await probe.drain(rig)
+        #expect(probe.reads == [1, 1])
+
+        let click = try [CGEventType.leftMouseDown, .leftMouseUp].map {
+            handler($0, try GreenMaximizeProbe.mouse($0, at: CGPoint(x: 80, y: 20)))
+        }
+        #expect(click == [.pass, .pass])
+        await probe.drain(rig)
+        #expect(probe.reads == [1, 2])
     }
 
     @Test func aSwallowedPressOwnsItsDragAndRelease() {
@@ -219,5 +292,87 @@ struct GreenMaximizeTests {
         #expect(GreenMaximizeEngine.target(current: original, visible: visible, memory: memory) == visible)
         #expect(GreenMaximizeEngine.memory(original: original, requested: visible, applied: original) == nil)
         #expect(GreenMaximizeEngine.target(current: .zero, visible: visible, memory: nil) == nil)
+    }
+}
+
+/// A front app with one window whose green button sits at the top left, read without Accessibility.
+final class GreenMaximizeProbe: Sendable {
+    static let pid: pid_t = 999_999
+    static let frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+    static let editor = GreenMaximizeClick.Window(pid: pid, layer: 0, bounds: frame)
+
+    private struct State {
+        var windows: [GreenMaximizeClick.Window]
+        var mouse = CGPoint(x: 400, y: 300)
+        var focused = 0
+        var pointer = 0
+    }
+
+    private let state: Mutex<State>
+    private let refreshQueue = DispatchQueue(label: "tinykast.tests.green-maximize.refresh")
+    private let pointerQueue = DispatchQueue(label: "tinykast.tests.green-maximize.pointer")
+
+    init(windows: [GreenMaximizeClick.Window]) { state = Mutex(State(windows: windows)) }
+
+    var windows: [GreenMaximizeClick.Window] {
+        get { state.withLock { $0.windows } }
+        set { state.withLock { $0.windows = newValue } }
+    }
+
+    var mouse: CGPoint {
+        get { state.withLock { $0.mouse } }
+        set { state.withLock { $0.mouse = newValue } }
+    }
+
+    /// Focused-window reads, then reads under the pointer.
+    var reads: [Int] { state.withLock { [$0.focused, $0.pointer] } }
+
+    @MainActor var environment: GreenMaximizeModule.Environment {
+        var environment = GreenMaximizeModule.Environment()
+        environment.notifications = NotificationCenter()
+        environment.frontmost = { (Self.pid, "com.example.editor") }
+        environment.bundleID = { $0 == Self.pid ? "com.example.editor" : nil }
+        environment.mouse = { [self] in mouse }
+        environment.windows = { [self] in windows }
+        environment.focused = { [self] _, _, _, _ in
+            state.withLock { $0.focused += 1 }
+            return Self.result
+        }
+        environment.underPointer = { [self] _ in
+            state.withLock { $0.pointer += 1 }
+            return (Self.pid, Self.result)
+        }
+        environment.refreshQueue = refreshQueue
+        environment.pointerQueue = pointerQueue
+        return environment
+    }
+
+    private static var result: GreenMaximizeRefresh.Result {
+        GreenMaximizeRefresh.Result(
+            window: AXUIElementCreateApplication(pid), observer: nil,
+            rect: CGRect(x: 50, y: 10, width: 14, height: 14), frame: frame)
+    }
+
+    /// Every hop is main, worker, main: each round lets one more through.
+    @MainActor func drain(_ rig: TinykastTapRig) async {
+        for _ in 0..<3 {
+            await rig.settle(rounds: 1)
+            refreshQueue.sync {}
+            pointerQueue.sync {}
+        }
+        await rig.settle()
+    }
+
+    @MainActor static func handler(_ rig: TinykastTapRig) throws -> TinykastTap.Synchronous {
+        let tap = try #require(rig.context.wantedTaps.first?.tap)
+        guard case .synchronous(let handler) = tap.handler else { throw CancellationError() }
+        return handler
+    }
+
+    static func mouse(_ type: CGEventType, at point: CGPoint) throws -> CGEvent {
+        let event = try #require(
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left))
+        event.flags = []
+        return event
     }
 }
