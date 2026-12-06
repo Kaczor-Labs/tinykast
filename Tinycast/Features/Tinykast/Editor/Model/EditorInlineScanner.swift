@@ -36,6 +36,8 @@ struct EditorInlineScanner {
         func block(_ range: Range<Int>) {
             for index in range.clamped(to: content) { blocked[index - content.lowerBound] = true }
         }
+        lazy var closers = matchingClosers(in: content)
+        lazy var backtickRuns = BacktickRuns(units, in: content)
         var index = content.lowerBound
         while index < content.upperBound {
             let unit = units[index]
@@ -45,11 +47,11 @@ struct EditorInlineScanner {
                 block(index..<index + 2)
                 index += 2
             } else if unit == Unit.backtick {
-                let span = codeSpan(at: index, in: content)
+                let span = codeSpan(at: index, in: content, runs: &backtickRuns)
                 if let inline = span.inline { found.append(inline) }
                 block(index..<span.end)
                 index = span.end
-            } else if unit == Unit.openBracket, !inLabel, let link = link(at: index, in: content) {
+            } else if unit == Unit.openBracket, !inLabel, let link = link(at: index, in: content, closers: closers) {
                 let isImage = index > content.lowerBound && units[index - 1] == Unit.exclamation
                 if isImage {
                     block((index - 1)..<link.end)
@@ -83,68 +85,77 @@ struct EditorInlineScanner {
     // MARK: - Code, links, bare URLs
 
     /// An unclosed backtick run is plain text, and its end is still where scanning resumes.
-    private func codeSpan(at start: Int, in content: Range<Int>) -> (inline: EditorMarkdown.Inline?, end: Int) {
+    private func codeSpan(
+        at start: Int, in content: Range<Int>, runs: inout BacktickRuns
+    ) -> (inline: EditorMarkdown.Inline?, end: Int) {
         let openEnd = runEnd(of: Unit.backtick, from: start, in: content)
         let length = openEnd - start
-        var index = openEnd
-        while index < content.upperBound {
-            guard units[index] == Unit.backtick else {
-                index += 1
-                continue
-            }
-            let closeEnd = runEnd(of: Unit.backtick, from: index, in: content)
-            if closeEnd - index == length {
-                let inline = EditorMarkdown.Inline(
-                    kind: .code, range: NSRange(start..<closeEnd), contentRange: NSRange(openEnd..<index),
-                    markerRanges: [NSRange(start..<openEnd), NSRange(index..<closeEnd)])
-                return (inline, closeEnd)
-            }
-            index = closeEnd
-        }
-        return (nil, openEnd)
+        guard let index = runs.next(length: length, from: openEnd) else { return (nil, openEnd) }
+        let closeEnd = index + length
+        let inline = EditorMarkdown.Inline(
+            kind: .code, range: NSRange(start..<closeEnd), contentRange: NSRange(openEnd..<index),
+            markerRanges: [NSRange(start..<openEnd), NSRange(index..<closeEnd)])
+        return (inline, closeEnd)
     }
 
-    private func link(
-        at open: Int, in content: Range<Int>
-    ) -> (labelEnd: Int, end: Int, destination: String)? {
-        var depth = 0
-        var index = open
-        var labelEnd: Int?
-        while index < content.upperBound, labelEnd == nil {
+    /// Every backtick run by length, read left to right, so an unclosed run never rescans the line.
+    private struct BacktickRuns {
+        private var starts: [Int: [Int]] = [:]
+        private var cursors: [Int: Int] = [:]
+
+        init(_ units: [UInt16], in content: Range<Int>) {
+            var index = content.lowerBound
+            while index < content.upperBound {
+                guard units[index] == Unit.backtick else {
+                    index += 1
+                    continue
+                }
+                var end = index + 1
+                while end < content.upperBound, units[end] == Unit.backtick { end += 1 }
+                starts[end - index, default: []].append(index)
+                index = end
+            }
+        }
+
+        /// Callers ask with a rising `index`, so each length's cursor only moves forward.
+        mutating func next(length: Int, from index: Int) -> Int? {
+            guard let list = starts[length] else { return nil }
+            var cursor = cursors[length, default: 0]
+            while cursor < list.count, list[cursor] < index { cursor += 1 }
+            cursors[length] = cursor
+            return cursor < list.count ? list[cursor] : nil
+        }
+    }
+
+    /// One pass pairs every `[` and `(` with its closer, so an unclosed one never rescans the line.
+    private func matchingClosers(in content: Range<Int>) -> [Int: Int] {
+        var closers: [Int: Int] = [:]
+        var brackets: [Int] = []
+        var parentheses: [Int] = []
+        var index = content.lowerBound
+        while index < content.upperBound {
             switch units[index] {
             case Unit.backslash: index += 1
-            case Unit.openBracket: depth += 1
-            case Unit.closeBracket:
-                depth -= 1
-                if depth == 0 { labelEnd = index }
+            case Unit.openBracket: brackets.append(index)
+            case Unit.closeBracket: if let open = brackets.popLast() { closers[open] = index }
+            case Unit.openParen: parentheses.append(index)
+            case Unit.closeParen: if let open = parentheses.popLast() { closers[open] = index }
+            case let unit where Unit.isWhitespace(unit): parentheses.removeAll()
             default: break
             }
             index += 1
         }
-        guard let labelEnd, labelEnd + 1 < content.upperBound, units[labelEnd + 1] == Unit.openParen
+        return closers
+    }
+
+    private func link(
+        at open: Int, in content: Range<Int>, closers: [Int: Int]
+    ) -> (labelEnd: Int, end: Int, destination: String)? {
+        guard let labelEnd = closers[open], labelEnd + 1 < content.upperBound,
+            units[labelEnd + 1] == Unit.openParen, let close = closers[labelEnd + 1]
         else { return nil }
-        var parentheses = 0
-        index = labelEnd + 2
-        while index < content.upperBound {
-            let unit = units[index]
-            if Unit.isWhitespace(unit) { return nil }
-            if unit == Unit.backslash {
-                index += 2
-                continue
-            }
-            if unit == Unit.openParen { parentheses += 1 }
-            if unit == Unit.closeParen {
-                guard parentheses == 0 else {
-                    parentheses -= 1
-                    index += 1
-                    continue
-                }
-                let destination = String(decoding: units[(labelEnd + 2)..<index], as: UTF16.self)
-                return (labelEnd, index + 1, destination)
-            }
-            index += 1
-        }
-        return nil
+        let destination = String(decoding: units[(labelEnd + 2)..<close], as: UTF16.self)
+        return (labelEnd, close + 1, destination)
     }
 
     private func autolinkEnd(at start: Int, in content: Range<Int>) -> Int? {
@@ -158,23 +169,20 @@ struct EditorInlineScanner {
         var end =
             units[schemeEnd..<content.upperBound].firstIndex(where: Unit.isWhitespace)
             ?? content.upperBound
+        let opens = units[start..<end].count { $0 == Unit.openParen }
+        var closes = units[start..<end].count { $0 == Unit.closeParen }
         while end > schemeEnd {
             let last = units[end - 1]
             if Self.autolinkTrailing.contains(last) {
                 end -= 1
-            } else if last == Unit.closeParen, hasUnmatchedCloser(start..<end) {
+            } else if last == Unit.closeParen, closes > opens {
                 end -= 1
+                closes -= 1
             } else {
                 break
             }
         }
         return end > schemeEnd ? end : nil
-    }
-
-    private func hasUnmatchedCloser(_ range: Range<Int>) -> Bool {
-        let opens = units[range].count { $0 == Unit.openParen }
-        let closes = units[range].count { $0 == Unit.closeParen }
-        return closes > opens
     }
 
     private func matchesIgnoringCase(_ prefix: String, at start: Int, in content: Range<Int>) -> Int? {
@@ -196,6 +204,8 @@ struct EditorInlineScanner {
         let marker: UInt16
         var start: Int
         var end: Int
+        /// The open run of the same marker beneath this one, so no closer searches the whole stack.
+        var below: Int?
         var length: Int { end - start }
     }
 
@@ -203,6 +213,7 @@ struct EditorInlineScanner {
     private func emphasis(in content: Range<Int>, blocked: [Bool]) -> [EditorMarkdown.Inline] {
         var found: [EditorMarkdown.Inline] = []
         var openers: [DelimiterRun] = []
+        var top: [UInt16: Int] = [:]
         var index = content.lowerBound
         while index < content.upperBound {
             let marker = units[index]
@@ -232,9 +243,7 @@ struct EditorInlineScanner {
             if run.length > 3, canOpen != canClose {
                 if canOpen { run.start = run.end - 3 } else { run.end = run.start + 3 }
             }
-            while canClose, run.length > 0,
-                let openerIndex = openers.lastIndex(where: { $0.marker == marker })
-            {
+            while canClose, run.length > 0, let openerIndex = top[marker] {
                 var opener = openers[openerIndex]
                 let use = marker == Unit.tilde ? 2 : min(opener.length, run.length, 3)
                 let open = (opener.end - use)..<opener.end
@@ -247,14 +256,24 @@ struct EditorInlineScanner {
                         markerRanges: [NSRange(open), NSRange(close)]))
                 opener.end -= use
                 run.start += use
+                for (other, first) in top where first > openerIndex {
+                    var below: Int? = first
+                    while let current = below, current > openerIndex { below = openers[current].below }
+                    top[other] = below
+                }
                 openers.removeSubrange((openerIndex + 1)..<openers.count)
                 if opener.length > 0 {
                     openers[openerIndex] = opener
                 } else {
-                    openers.remove(at: openerIndex)
+                    openers.removeLast()
+                    top[marker] = opener.below
                 }
             }
-            if canOpen, run.length > 0 { openers.append(run) }
+            if canOpen, run.length > 0 {
+                run.below = top[marker]
+                top[marker] = openers.count
+                openers.append(run)
+            }
         }
         return found
     }

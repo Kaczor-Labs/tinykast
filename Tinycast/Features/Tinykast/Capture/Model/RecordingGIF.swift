@@ -40,4 +40,10 @@ struct RecordingGIFPlan: Equatable, Sendable {
         let count = min(Self.maximumFrames, max(1, Int(((end - start) / delay).rounded(.down))))
         return (0..<count).map { start + Double($0) * delay }
     }
+
+    /// True when the kept part needs more than `maximumFrames`, so the GIF ends before the clip.
+    func truncates(from start: TimeInterval, to end: TimeInterval) -> Bool {
+        guard end > start, start.isFinite, end.isFinite else { return false }
+        return ((end - start) / delay).rounded(.down) > Double(Self.maximumFrames)
+    }
 }

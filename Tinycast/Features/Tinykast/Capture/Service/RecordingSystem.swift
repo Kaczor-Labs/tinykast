@@ -38,7 +38,8 @@ struct RecordingSystem: Sendable {
     /// Whether the clip can be cut without re-encoding into the given container.
     let passthroughWorks: @Sendable (URL, RecordingOptions.Container) async -> Bool
     let export: @Sendable (_ source: URL, RecordingTrim, RecordingExport, _ to: URL) async throws -> Void
-    let exportGIF: @Sendable (_ source: URL, RecordingTrim, RecordingGIFPlan, _ to: URL) async throws -> Void
+    /// True when the GIF stopped at its frame limit before the clip's end.
+    let exportGIF: @Sendable (_ source: URL, RecordingTrim, RecordingGIFPlan, _ to: URL) async throws -> Bool
     /// The clip's first frame, for the preview.
     let poster: @Sendable (URL) async -> CGImage?
     /// Shows the trimmer; the returned closure closes it without an answer.

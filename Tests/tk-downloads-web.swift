@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Testing
+import WebKit
 
 @testable import Tinycast
 
@@ -95,6 +96,24 @@ struct DownloadsWebTests {
         #expect(proxy.refusal == nil)
         #expect(await Self.answer(on: endpoint.port, to: head + token + "\r\n\r\n").hasPrefix("HTTP/1.1 403 "))
         #expect(proxy.refusal == .privateAddress)
+    }
+
+    @Test func extractionRunsNoPageScriptAndAScriptThatNeverAnswersEndsAtTheDeadlineOrCancel() async throws {
+        let proxy = try PublicWebProxy { _, _ in [] }
+        defer { proxy.stop() }
+        let configuration = try await WebpageWebViewConfiguration.make(proxy: try await proxy.start())
+        #expect(!configuration.defaultWebpagePreferences.allowsContentJavaScript)
+
+        let view = WKWebView()
+        #expect(try await WebpageExtractor.evaluate("return 'ready'", in: view, until: .now + .seconds(30)) == "ready")
+        let never = "return (window.pending ??= new Promise(() => {}))"
+        let late = await #expect(throws: WebpageExtractor.Failure.self) {
+            try await WebpageExtractor.evaluate(never, in: view, until: .now)
+        }
+        #expect(late?.errorDescription == WebpageExtractor.Failure.timedOut.errorDescription)
+        let cancelled = Task { try await WebpageExtractor.evaluate(never, in: view, until: .now + .seconds(3600)) }
+        cancelled.cancel()
+        await #expect(throws: CancellationError.self) { try await cancelled.value }
     }
 
     @Test func aWebpageJobForALoopbackAddressNeverRuns() async throws {

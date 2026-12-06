@@ -57,4 +57,10 @@ nonisolated struct Aria2Arguments: Equatable, Sendable {
     static func options(keepSharing: Bool) -> [String: String] {
         keepSharing ? ["seed-ratio": "1.0"] : ["seed-time": "0"]
     }
+
+    /// aria2c resumes into any file already at its path, so each torrent gets its own folder.
+    static func folder(in downloads: URL, infoHash: String) -> URL {
+        let name = String(infoHash.filter { $0.isASCII && $0.isHexDigit }.prefix(8))
+        return downloads.appending(path: "Torrent \(name)", directoryHint: .isDirectory)
+    }
 }

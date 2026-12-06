@@ -172,6 +172,13 @@ struct DownloadsTorrentTests {
         #expect(Aria2Arguments.options(keepSharing: true) == ["seed-ratio": "1.0"])
     }
 
+    @Test func aMagnetHashAndATorrentFolderTakeASCIIHexOnly() {
+        #expect(TorrentMagnet("magnet:?xt=urn:btih:\(String(repeating: "ａ", count: 40))") == nil)
+        let downloads = URL(filePath: "/tmp/dl", directoryHint: .isDirectory)
+        let folder = Aria2Arguments.folder(in: downloads, infoHash: "../ａb/cd0123456789")
+        #expect(folder.path == "/tmp/dl/Torrent bcd01234")
+    }
+
     @Test func theSecretFileIsReadableOnlyByItsOwner() throws {
         let state = world.scratch.url.appending(path: "Torrents", directoryHint: .isDirectory)
         let arguments = Aria2Arguments(
@@ -294,7 +301,9 @@ struct DownloadsTorrentTests {
         let job = try #require(await DownloadsTestSupport.value { module.torrents.jobs.first { $0.gid != nil } })
         #expect(job.name == "Disk Image")
         #expect(engine.starts == [["--multiple-interface=en0,en7"]])
-        #expect(engine.session.state.withLock { $0.options } == [["seed-time": "0"]])
+        #expect(engine.session.state.withLock { $0.options } == [[
+            "seed-time": "0", "dir": world.downloads.appending(path: "Torrent \(job.infoHash.prefix(8))").path
+        ]])
         #expect(engine.saved == [[.magnet(Self.magnet)]])
 
         engine.session.state.withLock {
@@ -372,7 +381,9 @@ struct DownloadsTorrentTests {
         #expect(manager.jobs.map(\.name) == ["disk", "disk"])
         #expect(manager.jobs[1].state == .failed("This torrent is already running."))
         #expect(engine.session.state.withLock { $0.added } == [.torrent(Self.metainfo)])
-        #expect(engine.session.state.withLock { $0.options } == [["seed-ratio": "1.0"]])
+        #expect(engine.session.state.withLock { $0.options } == [[
+            "seed-ratio": "1.0", "dir": world.downloads.appending(path: "Torrent \(manager.jobs[0].infoHash.prefix(8))").path
+        ]])
         manager.stop()
     }
 

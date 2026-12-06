@@ -113,8 +113,9 @@ aria2`) and ships none; a missing tool is named with its install command.
   everything that runs.
 - **Webpages are fetched from public addresses only.** A link is refused when it names, or resolves
   to, a loopback, private or link-local address, and WebKit loads through a proxy pinned to the
-  addresses that passed. A PDF link is read with PDFKit. A link to a `.torrent` file is fetched the
-  same way.
+  addresses that passed. The page's own scripts never run, and reading the article stops at the
+  60-second limit or Cancel. A PDF link is read with PDFKit. A link to a `.torrent` file is fetched
+  the same way.
 - **Distill** saves transcripts in `Distill` inside the download folder, and everything as a note in
   the Markdown folder when one is chosen. YouTube captions are tried before speech-to-text, which
   uses the Dictation model and always yields to your own dictation. “Turn files in the Markdown
@@ -123,7 +124,8 @@ aria2`) and ships none; a missing tool is named with its install command.
 - **Torrents** takes the default-app role for magnet links and `.torrent` files while its switch is
   on and gives it back when it goes off. A torrent opened from outside asks before it starts. Web
   seeds and web sources a torrent or magnet link names are dropped: aria2c would fetch them itself,
-  outside the address guard.
+  outside the address guard. Each torrent downloads into its own `Torrent <info hash start>` folder,
+  because aria2c would otherwise write into a file of the same name that is already there.
 - **A tracker is announced to at a public address only.** Before aria2c sees a torrent or a magnet
   link, every tracker that is not a plain `http`, `https` or `udp` address at a public host is
   dropped, on any port: loopback, private, carrier-grade NAT and link-local addresses, local names,
@@ -454,11 +456,14 @@ own workflows are gated to upstream's repository and never run here.
 
 `sync-upstream.yml` runs `tinykast/sync-upstream.sh` every day and on demand:
 
-1. `main` is fast-forwarded to upstream's `main`.
-2. Upstream's `main` is merged into `sync/upstream-main`, cut from `custom`, and a pull request
-   against `custom` is opened or updated, with auto-merge requested.
-3. On a merge conflict, or a refused push, the open issue “Upstream sync needs a hand” gets the
-   details instead, once per upstream commit.
+1. Upstream's `main` is merged into `sync/upstream-main`, cut from `custom`.
+2. The hygiene check runs on the merged tree before anything is pushed, so a new ungated upstream
+   workflow never reaches a branch here.
+3. `main` is fast-forwarded to upstream's `main`, and a pull request against `custom` is opened or
+   updated, with auto-merge requested.
+4. On a merge conflict, a failed hygiene check or a refused push, the open issue “Upstream sync needs
+   a hand” gets the details instead, once per upstream commit. After a conflict or a failed check,
+   `main` stays where it was.
 
 `GITHUB_TOKEN` cannot push a change to `.github/workflows/`. For syncs that carry upstream's
 workflow edits, set the `TINYKAST_SYNC_TOKEN` secret to a token with the `workflow` scope.

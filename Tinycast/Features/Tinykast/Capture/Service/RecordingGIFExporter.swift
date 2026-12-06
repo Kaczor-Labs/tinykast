@@ -48,9 +48,11 @@ enum RecordingGIFExporter {
         guard writer.finish() else { throw RecordingTarget.Failure.exportFailed }
     }
 
-    /// A failed or cancelled export leaves nothing under the destination's name.
+    /// A failed or cancelled export leaves nothing at the destination; true when cut short.
     @concurrent
-    static func export(_ clip: URL, _ trim: RecordingTrim, _ plan: RecordingGIFPlan, to destination: URL) async throws {
+    static func export(
+        _ clip: URL, _ trim: RecordingTrim, _ plan: RecordingGIFPlan, to destination: URL
+    ) async throws -> Bool {
         let asset = AVURLAsset(url: clip)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw RecordingTarget.Failure.exportFailed
@@ -81,6 +83,7 @@ enum RecordingGIFExporter {
             }
             guard writer.finish() else { throw RecordingTarget.Failure.exportFailed }
             try FileManager.default.moveItem(at: staged, to: destination)
+            return plan.truncates(from: trim.isWhole ? 0 : trim.start, to: end)
         } catch {
             try? FileManager.default.removeItem(at: staged)
             throw error

@@ -371,6 +371,27 @@ struct TinykastMicrophoneModuleTests {
         #expect(rig.hub.subscriberCount == 0 && !rig.hub.isLive)
     }
 
+    @Test func aDictationKeyLeftOnF20ByACrashIsGivenBackAtTheNextLaunch() throws {
+        typealias Key = MicrophoneDictationKey<FakeKeyboardHardware.Client>
+        let directory = try ScratchDirectory("tinykast-dictation-key")
+        let hardware = FakeKeyboardHardware()
+        let original = [HIDKeyMapping(source: HIDKeyMapping.capsLock, destination: 0x7_0000_006F)]
+        hardware.mappings[1] = original
+        let launch = { [defaults = rig.scratch.defaults] in
+            Key(defaults: defaults, lock: directory.url.appending(path: "dictation.lock")) {
+                FakeKeyboardHardware.Client(hardware: hardware)
+            }
+        }
+        var crashed: Key? = launch()
+        crashed?.apply(true)
+        #expect(hardware.mappings[1] == original + [Key.mapping])
+        crashed = nil
+
+        launch().clearLeftovers()
+
+        #expect(hardware.mappings[1] == original)
+    }
+
     @Test func turningTheSwitchOffUnmutesAndStopsListening() async {
         let module = makeModule()
         module.start()

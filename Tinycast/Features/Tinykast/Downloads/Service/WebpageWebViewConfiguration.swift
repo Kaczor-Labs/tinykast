@@ -26,6 +26,8 @@ enum WebpageWebViewConfiguration {
         try Task.checkCancellation()
         let configuration = WKWebViewConfiguration()
         configuration.preferences.inactiveSchedulingPolicy = .none
+        // Only the app's own script runs: a page's loop would hang extraction and pin a CPU core.
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.websiteDataStore = .nonPersistent()
         configuration.websiteDataStore.proxyConfigurations = [proxy]
         guard let contentRules else { throw URLError(.cannotLoadFromNetwork) }
