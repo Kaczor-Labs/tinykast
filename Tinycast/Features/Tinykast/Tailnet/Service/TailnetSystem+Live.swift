@@ -4,6 +4,9 @@ import Darwin
 extension TailnetSystem {
     /// Tailscale's own apps, whose bundle carries the CLI when Homebrew's is not installed.
     private static let appBundleIDs = ["io.tailscale.ipn.macsys", "io.tailscale.ipn.macos"]
+    private static let archiver = URL(filePath: "/usr/bin/bsdtar")
+    /// A UTF-8 locale makes `bsdtar` mark names as UTF-8; nothing of the user's environment reaches it.
+    private static let archiverEnvironment = ["LC_ALL": "en_US.UTF-8"]
 
     @MainActor static func live() -> Self {
         var tools = DownloadToolLookup()
@@ -29,11 +32,23 @@ extension TailnetSystem {
                     executable: cli, arguments: arguments, environment: tools.environment(running: cli),
                     limits: .none, standardInput: standardInput, reaper: tools.children)
             },
+            archiver: { arguments, standardOutput in
+                ChildProcess(
+                    executable: archiver, arguments: arguments, environment: archiverEnvironment,
+                    limits: .none, standardOutput: standardOutput, reaper: tools.children)
+            },
+            pipe: {
+                var fds: [Int32] = [0, 0]
+                guard Darwin.pipe(&fds) == 0 else { return nil }
+                for fd in fds { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
+                return (fds[0], fds[1])
+            },
             terminateAll: { tools.children.terminateAll() },
             lstat: { path in
                 var info = stat()
                 return Darwin.lstat(path, &info) == 0 ? facts(info) : nil
             },
+            list: { try? FileManager.default.contentsOfDirectory(atPath: $0) },
             open: { path in
                 // Non-blocking only for the open itself: a FIFO swapped in for the file would wait forever.
                 let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
@@ -59,7 +74,7 @@ extension TailnetSystem {
                 guard NSApp.modalWindow == nil else { return [] }
                 let panel = NSOpenPanel()
                 panel.allowsMultipleSelection = true
-                panel.canChooseDirectories = false
+                panel.canChooseDirectories = true
                 // An accessory app's panel opens behind the frontmost app without this.
                 NSApp.activate()
                 return panel.runModal() == .OK ? panel.urls : []

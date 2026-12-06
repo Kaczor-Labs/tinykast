@@ -13,52 +13,78 @@ struct TailnetSendPlanTests {
         "/files/folder": facts(.directory, inode: 2),
         "/files/link": facts(.link, inode: 3),
         "/files/socket": facts(.other, inode: 4),
-        "/files/.hidden": facts(.regular, size: 5, inode: 5)
+        "/files/.hidden": facts(.regular, size: 5, inode: 5),
+        "/files/folder/b.bin": facts(.regular, size: 7, inode: 6),
+        "/files/folder/sub": facts(.directory, inode: 7),
+        "/files/folder/sub/c.bin": facts(.regular, size: 20, inode: 8),
+        "/files/folder/sub/link": facts(.link, size: 99, inode: 9),
+        "/files/folder/pipe": facts(.other, size: 99, inode: 10),
+        "/": facts(.directory, inode: 11)
     ]
 
-    @Test func onlyRegularFilesArePlannedInTheOrderTheyWereSelected() {
+    private static let listing = [
+        "/files/folder": ["b.bin", "sub", "pipe", "gone"], "/files/folder/sub": ["c.bin", "link"]
+    ]
+
+    @Test func filesAndFoldersArePlannedInTheOrderTheyWereSelectedAndALinkNeverIs() {
+        var listed: [String] = []
         let plan = TailnetSendPlan(
-            paths: ["/files/.hidden", "/files/folder", "/files/a.txt", "/files/link", "/files/socket", "/files/gone",
-                    "/files/a.txt"],
-            lstat: { Self.disk[$0] })
+            paths: ["/files/.hidden", "/files/folder/", "/files/a.txt", "/files/link/", "/files/socket", "/files/gone",
+                    "/files/a.txt", "/files/folder", "/"],
+            lstat: { Self.disk[$0] },
+            list: {
+                listed.append($0)
+                return Self.listing[$0]
+            })
 
         #expect(plan.items == [
             .init(path: "/files/.hidden", name: "_hidden", size: 5, device: 16, inode: 5),
+            .init(path: "/files/folder", name: "folder.zip", size: 27, device: 16, inode: 2, kind: .folder, entries: 5),
             .init(path: "/files/a.txt", name: "a.txt", size: 10, device: 16, inode: 1)
         ])
-        #expect(plan.skipped == [.folder, .link, .special, .unreadable])
-        #expect(plan.totalBytes == 15)
+        #expect(plan.skipped == [.link, .special, .unreadable, .special])
+        #expect(plan.totalBytes == 42 && listed == ["/files/folder", "/files/folder/sub"])
+    }
+
+    @Test func aFolderIsNamedAsTheZipItArrivesAs() {
+        let plan = TailnetSendPlan(
+            paths: ["/x/.config", "/x/-L", "/x/a.b"], lstat: { _ in Self.facts(.directory) }, list: { _ in [] })
+
+        #expect(plan.items.map(\.name) == ["_config.zip", "-L.zip", "a.b.zip"])
+        #expect(plan.items.allSatisfy { $0.kind == .folder && $0.size == 0 && $0.entries == 0 })
     }
 
     @Test func twoThousandFilesArePlannedByLstatAlone() {
         let paths = (0..<2_000).map { "/files/\($0).bin" }
         var asked = 0
+        var listed = 0
 
-        let plan = TailnetSendPlan(paths: paths) { _ in
-            asked += 1
-            return Self.facts(.regular, size: 3, inode: UInt64(asked))
-        }
+        let plan = TailnetSendPlan(
+            paths: paths,
+            lstat: { _ in
+                asked += 1
+                return Self.facts(.regular, size: 3, inode: UInt64(asked))
+            },
+            list: { _ in
+                listed += 1
+                return nil
+            })
 
-        #expect(plan.items.count == 2_000 && plan.skipped.isEmpty && asked == 2_000)
+        #expect(plan.items.count == 2_000 && plan.skipped.isEmpty && asked == 2_000 && listed == 0)
         #expect(plan.items[1_999].inode == 2_000 && plan.totalBytes == 6_000)
     }
 
-    @Test func anItemMatchesOnlyTheRegularFileThatWasPlanned() {
+    @Test func anItemMatchesOnlyTheFileOrFolderThatWasPlanned() {
         let item = TailnetSendPlan.Item(path: "/files/a.txt", name: "a.txt", size: 10, device: 16, inode: 1)
+        let folder = TailnetSendPlan.Item(path: "/files/f", name: "f.zip", size: 0, device: 16, inode: 2, kind: .folder)
+
+        #expect(folder.matches(Self.facts(.directory, inode: 2)) && !folder.matches(Self.facts(.directory, inode: 3)))
+        #expect(!folder.matches(Self.facts(.regular, inode: 2)) && !folder.matches(Self.facts(.link, inode: 2)))
 
         #expect(item.matches(Self.facts(.regular, size: 99, inode: 1)))
         #expect(!item.matches(Self.facts(.regular, size: 10, inode: 2)))
         #expect(!item.matches(Self.facts(.directory, inode: 1)))
         #expect(!item.matches(TailnetFileFacts(kind: .regular, size: 10, device: 17, inode: 1)))
-    }
-
-    @Test func anEmptyPlanSaysWhetherOnlyFoldersWereSelected() {
-        let folders = TailnetSendPlan(paths: ["/files/folder"], lstat: { Self.disk[$0] })
-        let mixed = TailnetSendPlan(paths: ["/files/folder", "/files/link"], lstat: { Self.disk[$0] })
-
-        #expect(TailnetFailure.emptyPlan(folders) == .foldersUnsupported)
-        #expect(TailnetFailure.emptyPlan(mixed) == .nothingToSend)
-        #expect(TailnetFailure.emptyPlan(TailnetSendPlan(paths: [], lstat: { _ in nil })) == .nothingToSend)
     }
 }
 

@@ -84,6 +84,24 @@ struct TailnetSwitchTests {
         #expect(insets.allSatisfy { $0 > Theme.Size.hudEdgeOffset })
     }
 
+    @Test func theDefaultDeviceMenuListsAskingTheDevicesAndASavedOneThatIsAway() async throws {
+        let world = try TailnetWorld("tailnet-default-menu")
+        try world.status(Support.status(peers: [Support.node(TailnetWorld.device), Support.node("linux-1", os: "linux")]))
+        try world.cli(send: "exit 0")
+
+        let devices = try await world.system.peers().get().list.peers
+        let ask = TailnetDefaultDevice.options(saved: "", devices: devices, checking: false)
+        let away = TailnetDefaultDevice.options(saved: "n-gone", devices: devices, checking: false)
+        let checking = TailnetDefaultDevice.options(saved: "n-gone", devices: [], checking: true)
+
+        #expect(ask.map(\.id) == ["", "n-linux-1", "n-mac-1"] && ask.dropFirst().map(\.title) == ["linux-1", "mac-1"])
+        #expect(TailnetDefaultDevice.options(saved: "n-mac-1", devices: devices, checking: false) == ask)
+        #expect(away.map(\.id) == ["", "n-linux-1", "n-mac-1", "n-gone"] && checking.map(\.id) == ["", "n-gone"])
+        #expect(away.last?.title != checking.last?.title)
+        #expect(world.calls.captures == 1 && world.calls.children == 0 && world.context.module == nil)
+        #expect(TailnetAddon.defaultDeviceKey == "tailnet.defaultDevice")
+    }
+
     @Test(arguments: ["ready", "stopped", "no tool", "nobody"])
     func theSettingsRowAsksTheCLIItselfAndSaysWhatItFound(_ situation: String) async throws {
         let world = try TailnetWorld("tailnet-settings")

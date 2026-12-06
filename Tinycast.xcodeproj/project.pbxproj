@@ -92,6 +92,7 @@
 		0E2C10EDA6444D3ACF8F6F71 /* Fallback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0437C802C1F3E33E8532A7E3 /* Fallback.swift */; };
 		0E3C98930AD79759BD09D991 /* ScopesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D71E2B4CA51A5EA9E23123E /* ScopesTests.swift */; };
 		0E5B44C30CA189A304024F4A /* PastePlainTextAddon.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDFAAF3EDC1E65DF738833B0 /* PastePlainTextAddon.swift */; };
+		0E6C19C5EDC6AD8B1B284747 /* tk-tailnet-pump.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4976FBABAF204FBBFCA501ED /* tk-tailnet-pump.swift */; };
 		0F667981DF990EF41626F052 /* CalcDateFormatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = 955FBE410967A64A05A2DA3D /* CalcDateFormatters.swift */; };
 		0F69F11D66A373D172EE5A54 /* PaletteFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F80F4A58E69FAD9720670F /* PaletteFilterTests.swift */; };
 		0F6F56C49B3D2CBA233F12F3 /* CodexAppServerClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7355ACD6D1BE7BC7FCA26BD2 /* CodexAppServerClient.swift */; };
@@ -391,6 +392,7 @@
 		3F570FCA0BCB9E0C5CFAB0D2 /* UpdateSignature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DB826604EDCC98056303C56 /* UpdateSignature.swift */; };
 		3F6F43462780AF066D8E58C3 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 95C2F7AE05BF02E8465E426B /* Localizable.xcstrings */; };
 		3F890754E3558ECDF9A18682 /* CustomQuickActionSyncSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = A54C1FDA7C518824163BBF6F /* CustomQuickActionSyncSource.swift */; };
+		3FA869DB6EAEB2264142C49C /* TailnetPump.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABC3AB3BC4F3EC58CE07A43A /* TailnetPump.swift */; };
 		3FB589A2243B5C6EA118AA4F /* RoomsList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F2AB4F8EE7D99E095CD26E9 /* RoomsList.swift */; };
 		3FC9140341EE41DF2A8ABCA1 /* WindowCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7CB45E85566001834934DF1 /* WindowCommand.swift */; };
 		3FCBCB84AF36471DF087C0A1 /* PalettePlacementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 765A319D47B87C56155D4E20 /* PalettePlacementTests.swift */; };
@@ -706,6 +708,7 @@
 		6FD1F3D46B5B1E92E038C658 /* HotKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F727E6A8868053BEA5120206 /* HotKeyTests.swift */; };
 		70AD359F262CAA35E6FEBD44 /* QuitProtectionModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CC37346F813CC62673508A9 /* QuitProtectionModule.swift */; };
 		7157ABC42BCC8458930FEFDC /* AudioPriorityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13BB01F171042F1CC10FCAAE /* AudioPriorityPolicy.swift */; };
+		7162EA3B62C477FFDB927E5B /* tk-tailnet-folder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A40C83D084B7F1E947C007B /* tk-tailnet-folder.swift */; };
 		718FA56D496E7C5705F3C03B /* CustomCommandTests+Runner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D93F6F9AA8C0C6905B39BF7 /* CustomCommandTests+Runner.swift */; };
 		71AA40FC4B8C57FFDE5F8DFC /* SystemAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE72CE02F853ACE956627347 /* SystemAction.swift */; };
 		71EC765B229362ED17FA87D3 /* AnnotationText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 646C6A2B88AD6F7E934312D6 /* AnnotationText.swift */; };
@@ -1517,6 +1520,7 @@
 		F3CFFE33C4FE75EAA85F3ACB /* ChatSyncPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCB9B345A06AC98D205A92DE /* ChatSyncPayload.swift */; };
 		F3E0C5D483CC854D63448A4B /* UpdateReadiness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76460C2D60828CC79F0CE972 /* UpdateReadiness.swift */; };
 		F3E54129A64B44CB2B39738F /* ScrollingStitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DF13A9EA0776A08E66F940D /* ScrollingStitch.swift */; };
+		F3ECC66E8B431D4406E1B4DF /* TailnetFolderStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49E813AE724D5ED78D1652D1 /* TailnetFolderStream.swift */; };
 		F44DA0C81285A90138E13A7B /* ChatGPTSubscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = D43E5D47E198B86901D75515 /* ChatGPTSubscription.swift */; };
 		F46DE2571A85FA24BD4E3B3A /* WindowSwitchEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 479047BCB47CE279EB1D256D /* WindowSwitchEntry.swift */; };
 		F4A75F90028F57D6DC1EF7DB /* ASCIIKeyboardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2D1CA733FFAEF665D867A45 /* ASCIIKeyboardLayout.swift */; };
@@ -2142,7 +2146,9 @@
 		49487F95FE7AE0FE7152D0D4 /* HideCommandMPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HideCommandMPolicy.swift; sourceTree = "<group>"; };
 		49506380CCCAFDC7A6C97EB0 /* CalcTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalcTests.swift; sourceTree = "<group>"; };
 		49655861D4B37B66F9B22A78 /* SettingsSyncSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSyncSource.swift; sourceTree = "<group>"; };
+		4976FBABAF204FBBFCA501ED /* tk-tailnet-pump.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tk-tailnet-pump.swift"; sourceTree = "<group>"; };
 		497E3C360CB950F4BF5B4320 /* tk-core-entries.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tk-core-entries.swift"; sourceTree = "<group>"; };
+		49E813AE724D5ED78D1652D1 /* TailnetFolderStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TailnetFolderStream.swift; sourceTree = "<group>"; };
 		49E8194DC4F75C103DA35F3D /* WindowManagementFileFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowManagementFileFormat.swift; sourceTree = "<group>"; };
 		4A93BF11B823786E8B468B05 /* AIConnectionKeyPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIConnectionKeyPolicy.swift; sourceTree = "<group>"; };
 		4AA61A2FAF4E49E466DA8F37 /* SettingsTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsTab.swift; sourceTree = "<group>"; };
@@ -2642,6 +2648,7 @@
 		99ECA4E306964E806EA02905 /* DistillDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DistillDrop.swift; sourceTree = "<group>"; };
 		99EF603B1761C0EF33EAA15E /* NoteMarkdownTypography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteMarkdownTypography.swift; sourceTree = "<group>"; };
 		9A2528B1EF017D03433C399A /* WindowRoomTests+Stores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "WindowRoomTests+Stores.swift"; sourceTree = "<group>"; };
+		9A40C83D084B7F1E947C007B /* tk-tailnet-folder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tk-tailnet-folder.swift"; sourceTree = "<group>"; };
 		9A7D581279A0612D6305A310 /* PasteImageSystem+Live.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PasteImageSystem+Live.swift"; sourceTree = "<group>"; };
 		9A7F606D7F71B6FC0CC6ABC8 /* UninstallScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UninstallScanner.swift; sourceTree = "<group>"; };
 		9A8A3ADEB9B10EB097AF9761 /* CalcTests+Currency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CalcTests+Currency.swift"; sourceTree = "<group>"; };
@@ -2749,6 +2756,7 @@
 		AB58D0D804E29796D777365E /* tk-editor-session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tk-editor-session.swift"; sourceTree = "<group>"; };
 		AB915B421894C203AFE1DC98 /* BondingInterfaceScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BondingInterfaceScanner.swift; sourceTree = "<group>"; };
 		ABB9DB77DCE25C41D86BB955 /* SearchRelevance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchRelevance.swift; sourceTree = "<group>"; };
+		ABC3AB3BC4F3EC58CE07A43A /* TailnetPump.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TailnetPump.swift; sourceTree = "<group>"; };
 		ABC41BB4E943BD85151759DF /* DownloadsPillView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsPillView.swift; sourceTree = "<group>"; };
 		ABEA89E08994378FB044B4BB /* AccessibilityText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityText.swift; sourceTree = "<group>"; };
 		ACC56DF5D3B82C81597649D6 /* RoomPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomPlan.swift; sourceTree = "<group>"; };
@@ -4383,9 +4391,11 @@
 				7CDA8BD2922B15DEAEAE9403 /* tk-spotify-supervisor.swift */,
 				2F9BAF49F3444B64BE6DCC82 /* tk-spotify-support.swift */,
 				5D1F1D8659E4FD28A0A72793 /* tk-support.swift */,
+				9A40C83D084B7F1E947C007B /* tk-tailnet-folder.swift */,
 				F4F9D816E311653B96E1E808 /* tk-tailnet-peers.swift */,
 				C8BEC139B6BCB3CB74FA8A10 /* tk-tailnet-picker.swift */,
 				80C3781D23732D6CBABB91D1 /* tk-tailnet-plan.swift */,
+				4976FBABAF204FBBFCA501ED /* tk-tailnet-pump.swift */,
 				53A98B942645F2098B0CAF02 /* tk-tailnet-send.swift */,
 				5A15D5316CF1AF539FF5FC36 /* tk-tailnet-support.swift */,
 				E191437FDEEE46C9A330B4BA /* tk-tailnet-switches.swift */,
@@ -6022,7 +6032,9 @@
 		B428EB229DD83DF408F25B3C /* Service */ = {
 			isa = PBXGroup;
 			children = (
+				49E813AE724D5ED78D1652D1 /* TailnetFolderStream.swift */,
 				8E392B61B1E980D7FE5166C7 /* TailnetModule.swift */,
+				ABC3AB3BC4F3EC58CE07A43A /* TailnetPump.swift */,
 				6F30142422A153AD20C5C3AD /* TailnetSender.swift */,
 				C61AB5DAE14079649D8CE157 /* TailnetSystem.swift */,
 				CF9FE779B7EE5C7578E43315 /* TailnetSystem+Live.swift */,
@@ -8403,6 +8415,7 @@
 				9DF1B4903942AF74989967E1 /* TailnetArguments.swift in Sources */,
 				CC7D82B795EA07043993A79F /* TailnetFailure.swift in Sources */,
 				EC1074C97D1862FCAABAD703 /* TailnetFileName.swift in Sources */,
+				F3ECC66E8B431D4406E1B4DF /* TailnetFolderStream.swift in Sources */,
 				D6A5EDD7E5C3CED3F83F61F3 /* TailnetModule.swift in Sources */,
 				DC5822746110826B58228728 /* TailnetPeer.swift in Sources */,
 				2E54079FEB5B2FC70C704975 /* TailnetPicker.swift in Sources */,
@@ -8411,6 +8424,7 @@
 				841AC29ACB6F93147997E940 /* TailnetPill.swift in Sources */,
 				2EFB3024E765847EEFE6BAA8 /* TailnetPillView.swift in Sources */,
 				DAD9BBFB9DF9C87AA0ACB334 /* TailnetProgress.swift in Sources */,
+				3FA869DB6EAEB2264142C49C /* TailnetPump.swift in Sources */,
 				BD2EC17A5639BD0357868094 /* TailnetSendPlan.swift in Sources */,
 				5F10BC06B0E5EA355B9B42BE /* TailnetSender.swift in Sources */,
 				AD76541C7AA50C60EE95C339 /* TailnetSettingsView.swift in Sources */,
@@ -8781,9 +8795,11 @@
 				EA66723D4BA84D0F12646C4C /* tk-spotify-supervisor.swift in Sources */,
 				9F725AB8AC5EB34A70492601 /* tk-spotify-support.swift in Sources */,
 				1EACFEEB78386A67F4E7B8BE /* tk-support.swift in Sources */,
+				7162EA3B62C477FFDB927E5B /* tk-tailnet-folder.swift in Sources */,
 				330E845A8F9FD1429BD16F5C /* tk-tailnet-peers.swift in Sources */,
 				631F85F93D939F2A3D718300 /* tk-tailnet-picker.swift in Sources */,
 				F0A7811BC5F9EAAF24B43E44 /* tk-tailnet-plan.swift in Sources */,
+				0E6C19C5EDC6AD8B1B284747 /* tk-tailnet-pump.swift in Sources */,
 				5126A29E1F1A8230BCBA79E3 /* tk-tailnet-send.swift in Sources */,
 				F20E8CAE1D4D5E36C07B0C6C /* tk-tailnet-support.swift in Sources */,
 				13369690FE3A1C87A99908DB /* tk-tailnet-switches.swift in Sources */,

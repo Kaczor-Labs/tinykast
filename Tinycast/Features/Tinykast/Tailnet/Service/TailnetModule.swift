@@ -102,15 +102,18 @@ final class TailnetModule: TinykastModule {
             if source != .file { context.feedback.message(Self.emptyText(source), .danger) }
             return
         }
-        let plan = await Self.plan(paths, lstat: system.lstat)
+        let plan = await Self.plan(paths, system: system)
         guard isCurrent(operation) else { return }
-        guard !plan.items.isEmpty else { return report(.emptyPlan(plan)) }
+        guard !plan.items.isEmpty else { return report(.nothingToSend) }
         let answer = await system.peers()
         guard isCurrent(operation) else { return }
         switch answer {
         case .failure(let failure): report(failure)
         case .success(let found):
-            guard let peer = await pick(found.list.peers, plan.items.count), isCurrent(operation) else { return }
+            // Read at each send, so a choice the Settings process just made already holds.
+            var chosen = found.list.defaultPeer(id: context.values.string(TailnetAddon.defaultDeviceKey))
+            if chosen == nil { chosen = await pick(found.list.peers, plan.items.count) }
+            guard let peer = chosen, isCurrent(operation) else { return }
             guard !sender.isSending else { return report(.busy) }
             sender.send(plan, to: peer, cli: found.cli)
         }
@@ -125,8 +128,8 @@ final class TailnetModule: TinykastModule {
     }
 
     @concurrent
-    private static func plan(_ paths: [String], lstat: @Sendable (String) -> TailnetFileFacts?) async -> TailnetSendPlan {
-        TailnetSendPlan(paths: paths, lstat: lstat)
+    private static func plan(_ paths: [String], system: TailnetSystem) async -> TailnetSendPlan {
+        TailnetSendPlan(paths: paths, lstat: system.lstat, list: system.list)
     }
 
     private static func emptyText(_ source: Source) -> String {

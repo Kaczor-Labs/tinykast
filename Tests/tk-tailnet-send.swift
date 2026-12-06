@@ -73,7 +73,7 @@ struct TailnetSendTests {
         let world = try TailnetWorld("tailnet-many")
         let paths = try (0..<2_000).map { try world.file("\($0).bin", Data([UInt8(truncatingIfNeeded: $0)])).path }
         let system = world.system
-        let plan = TailnetSendPlan(paths: paths, lstat: system.lstat)
+        let plan = TailnetSendPlan(paths: paths, lstat: system.lstat, list: system.list)
         #expect(plan.items.count == 2_000 && world.calls.opened == 0)
         let sender = TailnetSender(system: system, pill: world.pill)
         defer { sender.stop() }
@@ -97,7 +97,7 @@ struct TailnetSendTests {
         let secret = try world.file("secret.txt", Data("secret".utf8))
         let link = world.files.appending(path: "link.txt")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: secret)
-        world.selection = [swapped, link, replaced, piped, kept, world.files]
+        world.selection = [swapped, link, replaced, piped, kept]
         try world.status(Support.oneDevice())
         try world.cli(send: #"/bin/cat > "$dir/received-$name""#)
         world.pick = { peers, _ in
@@ -116,7 +116,7 @@ struct TailnetSendTests {
         module.send(.selection)
         let result = try #require(await world.pill.nextResult())
 
-        #expect(result.tone == .success && result.text.contains("kept.txt") && result.text.contains("5"))
+        #expect(result.tone == .success && result.text.contains("kept.txt") && result.text.contains("4"))
         #expect(world.text("calls") == "--name=kept.txt|-|192.0.2.10:\n")
         #expect(world.text("received-kept.txt") == "kept")
         #expect(world.calls.stillOpen == 0)
@@ -272,7 +272,7 @@ struct TailnetSendTests {
         #expect(world.calls.children == 1 && world.calls.stillOpen == 0)
     }
 
-    @Test(arguments: ["no tool", "stopped", "no daemon", "nobody", "folders only", "nothing selected", "empty clipboard"])
+    @Test(arguments: ["no tool", "stopped", "no daemon", "nobody", "nothing selected", "empty clipboard"])
     func aSendThatCannotStartSaysWhyAndStartsNoChild(_ reason: String) async throws {
         let world = try TailnetWorld("tailnet-preflight")
         world.selection = [try world.file("one.bin")]
@@ -292,9 +292,6 @@ struct TailnetSendTests {
             try world.status(Support.status(peers: [Support.node(TailnetWorld.device, target: 5)]))
             try world.cli(send: "exit 0")
             expected = TailnetFailure.noDevices.text
-        case "folders only":
-            world.selection = [world.files]
-            expected = TailnetFailure.foldersUnsupported.text
         case "nothing selected":
             world.selection = []
             expected = String(localized: "Select files in Finder first.", table: "Tinykast")
