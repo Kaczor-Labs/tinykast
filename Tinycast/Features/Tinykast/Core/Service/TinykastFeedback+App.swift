@@ -11,6 +11,9 @@ extension TinykastFeedback {
                     title: title, message: message, symbol: nil, confirmTitle: confirmTitle,
                     tone: .neutral, confirmRole: .standard) ?? false
             },
+            confirmDestructive: { [weak core] title, message, confirmTitle in
+                await core?.confirm(title: title, message: message, symbol: nil, confirmTitle: confirmTitle) ?? false
+            },
             reportFailure: { [weak core] title, message, symbol in
                 _ = await core?.reportFailure(title: title, message: message, symbol: symbol, recovery: nil)
             },
