@@ -197,7 +197,7 @@ struct EditorSessionTests {
         #expect(EditorFooter.status(of: controller.session) == ["UTF-8", "Mixed", "Plain"])
         rig.type("x", in: controller)
 
-        rig.answers.choice = 1
+        rig.answers.choice = nil
         #expect(await controller.session.save() == .cancelled)
         #expect(try files.bytes(path) == original)
         #expect(rig.answers.questions == ["Normalize line endings to CRLF?"])
@@ -249,7 +249,7 @@ struct EditorSessionTests {
         let window = try #require(controller.window)
         rig.type("x", in: controller)
 
-        rig.answers.choice = 2
+        rig.answers.choice = nil
         #expect(!controller.windowShouldClose(window))
         await controller.confirmClose()
 

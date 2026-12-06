@@ -1186,4 +1186,6 @@ final class AppCore {
     func editClipboardText(_ text: String) async -> String? {
         await dialogs.editClipboardText(text)
     }
+
+    func tinykastPresent(_ request: DialogRequest) async -> Int { await dialogs.tinykastPresent(request) }
 }

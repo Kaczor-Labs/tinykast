@@ -2,9 +2,9 @@
 enum TinykastRegistry {
     static let addons: [any TinykastAddon.Type] = [
         HideCommandMAddon.self, ShowDesktopAddon.self, QuitProtectionAddon.self, MicrophoneAddon.self,
-        MusicBlockAddon.self, AudioAddon.self, MiddleClickAddon.self, GreenMaximizeAddon.self,
+        MusicBlockAddon.self, AudioAddon.self, SpotifyAddon.self, MiddleClickAddon.self, GreenMaximizeAddon.self,
         FinderToolsAddon.self, CopyPathAddon.self, PastePlainTextAddon.self, SmallCommandsAddon.self,
-        DownloadsAddon.self, EditorAddon.self, QuickLookAddon.self,
+        DownloadsAddon.self, CaptureAddon.self, EditorAddon.self, QuickLookAddon.self,
     ]
 
     @MainActor static var commandActions: [HotKeyAction] {
@@ -24,8 +24,10 @@ enum TinykastRegistry {
                     "audio", "output", "device priority", "airpods", "beats", "noise control", "transparency",
                     "finder", "cut", "move files", "paste image", "copy path", "plain text", "password", "airdrop",
                     "downloads", "video", "transcript", "webpage", "markdown", "distill", "torrents", "magnet",
-                    "aria2c", "yt-dlp", "iphone", "hotspot", "editor", "text file", "notes folder", "quick look",
-                    "finder preview",
+                    "aria2c", "yt-dlp", "iphone", "hotspot",
+                    "spotify", "soloist", "music player",
+                    "screenshot", "screen recording", "gif", "color picker", "capture text", "qr code", "pin",
+                    "editor", "text file", "notes folder", "quick look", "finder preview",
                 ])
         }
     }

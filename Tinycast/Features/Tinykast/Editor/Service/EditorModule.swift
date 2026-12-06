@@ -257,7 +257,7 @@ final class EditorModule: TinykastModule {
                 await feedback.choose(
                     String(localized: "Normalize line endings to \(ending.label)?", table: "Tinykast"),
                     String(localized: "This file mixes line endings. Saving writes one kind.", table: "Tinykast"),
-                    [String(localized: "Normalize", table: "Tinykast"), String(localized: "Cancel", table: "Tinykast")]
+                    [String(localized: "Normalize", table: "Tinykast")]
                 ) == 0
             },
             report: { feedback.message($0, .danger) })

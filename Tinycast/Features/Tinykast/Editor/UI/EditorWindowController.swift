@@ -210,10 +210,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate, NSTextViewDelega
         let answer = await dependencies.feedback.choose(
             String(localized: "Save changes to “\(name)”?", table: "Tinykast"),
             String(localized: "Your changes are lost if you do not save them.", table: "Tinykast"),
-            [
-                String(localized: "Save", table: "Tinykast"), String(localized: "Don’t Save", table: "Tinykast"),
-                String(localized: "Cancel", table: "Tinykast")
-            ])
+            [String(localized: "Save", table: "Tinykast"), String(localized: "Don’t Save", table: "Tinykast")])
         switch answer {
         case 0:
             await save()

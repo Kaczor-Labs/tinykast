@@ -12,7 +12,8 @@ shortcuts and links, and runs their code only while a switch is on.
 Each is a switch in Settings › Tinykast. Those that read keys or clicks need the Accessibility
 permission, because they go through one shared event tap. The tap, its observers and every listener
 are installed when the first such switch turns on and removed when the last turns off, so an app with
-every switch off runs no timer, no tap and no audio listener.
+every switch off runs no timer, no tap and no audio listener. The [Capture](#capture) switches need
+Screen Recording instead. Every switch starts off.
 
 | Switch                                 | What it does                                                                                          |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -26,12 +27,20 @@ every switch off runs no timer, no tap and no audio listener.
 | Output device priority                 | Keeps a ranked list of outputs and switches to the highest connected one when a device comes or goes. |
 | Microphone priority                    | The same for microphones, on a list of its own.                                                       |
 | AirPods noise control                  | Five commands for connected AirPods and Beats: cycle, Noise Cancellation, Transparency, Adaptive, Off. |
+| Spotify player                         | Plays Spotify with Spotify's own Soloist player and searches it from the launcher. See [Spotify](#spotify). |
 | Cut and paste in Finder                | ⌘X then ⌘V in Finder moves the files: Finder's own Move Item Here does it, so Undo works.               |
 | Paste images as files in Finder        | ⌘V in a Finder folder saves a copied image there as a PNG file; anything else pastes as usual.         |
 | Copy Path                              | Three commands copy Finder's selection as paths, shell-quoted paths or `file://` links.               |
 | Paste Plain Text                       | A command pastes the clipboard's text unformatted, then puts the clipboard back.                       |
 | Password generator                     | Generate Password copies a random password, marked so clipboard managers do not keep it.              |
 | AirDrop Selected Files                 | A command sends the files selected in Finder with AirDrop.                                            |
+| Screenshots                            | Capture an area, window or screen, then copy, save or annotate it.                                     |
+| Scrolling Capture                      | Stitch a long page into one picture while it scrolls.                                                  |
+| Capture Text                           | Copy the text in an area of the screen.                                                                |
+| Scan QR Code                           | Copy what a QR code or barcode on the screen says.                                                     |
+| Pinned Screenshots                     | Keep a screenshot floating above other windows. Needs Screenshots.                                     |
+| Screen Recording                       | Record an area, window or screen as a video or a GIF, with pause, a countdown and click rings.         |
+| Color Picker                           | Copy a pixel's color as hex, `rgb()`, `hsl()` or a SwiftUI `Color`.                                    |
 
 An app that shows another computer (a virtual machine or a remote desktop) keeps ⌘M, and gets a
 confirmed ⌘Q as the key itself rather than as a quit request.
@@ -45,6 +54,41 @@ each switch in the HUD.
 Copy Path, AirDrop Selected Files and the image paste ask Finder for its selection or folder over
 Apple events, so macOS asks once for Automation access to Finder. A Paste Plain Text shortcut may be
 ⌘V itself: the command lets go of its shortcut while it posts its own ⌘V.
+
+### Spotify
+
+Needs Spotify Premium, your own Soloist API key from
+[Spotify for Developers](https://developer.spotify.com/dashboard/soloist), and a build that carries
+the helper (see [Bundle the Spotify helper](#bundle-the-spotify-helper)). Two programs do the work,
+and neither runs while the switch is off:
+
+| Program          | Runs                                                 | Does                                                                |
+| ---------------- | ---------------------------------------------------- | ------------------------------------------------------------------- |
+| Soloist          | while the switch is on                               | Plays. Tinykast talks to its WebSocket on `127.0.0.1` only.          |
+| `spotify-engine` | from a search, a save or a login until 300 s of quiet | Installs and renews Soloist, searches, and starts a result playing. |
+
+With the switch on, Tinykast asks the helper for a Soloist build, checks that Spotify signed it,
+hands it the key on standard input, and starts it as the Spotify Connect device “Tinykast”. A crash
+is restarted with a growing delay, five times at most. Turning the switch off, or quitting, ends
+both programs and every process they started, closes the socket and leaves Now Playing.
+
+| Command                                 | Does                                                                         |
+| --------------------------------------- | ---------------------------------------------------------------------------- |
+| Search Spotify                          | Asks for text, lists tracks, albums and playlists, plays the pick.           |
+| Play or Pause, Next, Previous           | Control the player. The media keys and Control Center do the same.           |
+| Save Current Spotify Track              | Adds the playing track to Your Library.                                      |
+| Turn Spotify Volume Up, Down            | Change the player's own volume by 10.                                        |
+| Show Spotify Status                     | Shows the device, the volume and the track in the HUD.                       |
+| Set Up Spotify                          | Says what is missing, then logs search in with a code you confirm in a browser. |
+
+Two links take text, so a quicklink can pass what you typed in the launcher:
+`tinykast://addons/spotify/search?q=<text>` and `tinykast://addons/spotify/play?uri=<spotify URI>`.
+
+The key is kept in the Keychain and reaches Soloist on standard input, never as an argument. Search
+uses a login of its own, which the helper keeps. Tinykast changes no Spotify preference: the audio
+quality is the one your account sets for the device. A Soloist build stops working 90 days after
+Spotify made it; the helper installs a newer one in its last 30 days, and Tinykast warns once a day
+while none is available.
 
 ### Downloads
 
@@ -86,6 +130,52 @@ aria2`) and ships none; a missing tool is named with its install command.
 - **Third parties.** A single X post is read through `api.fxtwitter.com`. aria2c joins the
   BitTorrent DHT through `dht.transmissionbt.com`.
 
+### Capture
+
+Every capture command opens one selection surface over a frozen picture of the screen. Drag for an
+area, click a window, or press Return for the whole screen. Each tool has its own switch, and the
+surface, the preview and the launcher offer only the tools that are switched on.
+
+| Key            | Does                                                                     |
+| -------------- | ------------------------------------------------------------------------ |
+| 1 to 6         | Switch tool: screenshot, recording, text, color, scrolling area, QR code |
+| Space, held    | Move the area being dragged instead of resizing it                       |
+| Shift, Option  | Keep the area square; grow it from its center                            |
+| Z, scroll      | Show or hide the pixel loupe; change its zoom                            |
+| Arrows         | With the loupe up, move the pointer by one pixel (Shift: ten)            |
+| C              | With the loupe up, copy the color under the pointer and stay             |
+| R              | Capture the last area again                                              |
+| Esc            | Cancel                                                                   |
+
+A screenshot goes to the clipboard, a file or both, and then shows a floating preview with Copy, Save,
+Edit, Pin, Copy Text and Discard. Copy stays available after a copy; only a second Save is refused.
+Capture Text copies recognized text and never a code; Scan QR Code copies a code's payload and runs no
+text recognition. The editor draws arrows, lines, rectangles, ellipses, highlights, text, numbered
+steps, and blur or pixelate areas, and crops. A pin is a floating copy of a capture: it stays in later
+captures, and Close All Pins removes every pin, including one set to let clicks through. A scrolling
+capture follows your own scrolling; scrolling for you needs the Accessibility permission.
+
+A recording shows a pill at the bottom center with its clock, Pause and Stop. The pill, the countdown,
+the area outline and every other capture surface are excluded from the recorded frames; a surface that
+appears mid-recording joins the exclusion as soon as it is up. Click rings are drawn on screen
+so that they are recorded; a recording of a single window does not show them. A microphone that is
+refused or will not start costs only the narration: the recording goes on and says so.
+
+Without Screen Recording access a capture command raises macOS's prompt once, and after that offers
+System Settings in the app's own dialog; nothing is frozen and no surface opens. Pick Color still
+works, through the system color sampler.
+
+While nothing is being captured the add-on holds no timer, no stream, no event monitor and no window:
+each surface is built when it is shown and released when it is dismissed. Text recognition loads on
+first use, and macOS keeps its models in the app's memory afterwards.
+
+Not included: a video editor beyond the trimmer, audio-only recording, per-app audio, pointer
+smoothing, and upward or sticky-header-aware scrolling capture.
+
+A Debug build started with `TINYKAST_CAPTURE_SELFTEST=<path to a .json file>` and a Capture switch on
+runs the pipelines on generated pictures (text and QR reading, annotation export, GIF export, color
+copy on a private pasteboard, every HUD opened and closed) and writes the result to that file.
+
 ### Editor
 
 The editor opens `.md`, `.markdown` and `.txt` files in their own windows. It needs no permission
@@ -96,7 +186,7 @@ file with; “Make Default” in Settings is the one place that asks macOS to.
 | ------------------------ | ------------------------------------------------------------------------------------------- |
 | Markdown and text editor | Open File… and Recent Files, and files opened with the app, each in a window saved with ⌘S. |
 | Notes folder             | New Note and Open Notes Folder: notes in one folder (`~/Notes`), saved as you type.         |
-| Preview in Finder        | Space on a `.md` or `.txt` file in Finder shows it the way the editor does.                 |
+| Preview in Finder        | Space on a Markdown (`.md`) file in Finder shows it the way the editor does.                |
 
 - **Idle is idle.** A closed editor holds no file descriptor, watcher or timer. An open window
   watches its file and that file's folder with kqueue and polls nothing.
@@ -113,8 +203,8 @@ file with; “Make Default” in Settings is the one place that asks macOS to.
 - **The Finder preview** is a sandboxed Quick Look extension inside the app, drawn with TextKit and
   no web view. It renders Markdown up to 2 MB, shows the first 2 MB of a file up to 20 MB as plain
   text, and only a notice above that. macOS keeps the switch's choice, so the preview works with
-  the app closed. The extension declares plain text too, but macOS 27 shows its own preview for a
-  `.txt` file.
+  the app closed. macOS shows its own preview for a `.txt` file, so the extension takes Markdown
+  only.
 
 The Markdown parser, styler and layout fragments were copied from upstream's `Features/Notes/` at
 `b3205466` and renamed, so the daily merge never reaches into them. A fix upstream makes there is
@@ -145,6 +235,31 @@ Preferences, Application Support, caches and Keychain items are keyed by the bun
 build with this identifier belongs to no upstream release channel, so it never updates itself from
 upstream's releases.
 
+### Bundle the Spotify helper
+
+The Spotify add-on's helper is the `spotify-engine` program, built from its own repository at
+commit `ff52401f8801e684a31fb16d10485be1484afb74`. Its binary is never committed here. Needs Rust
+1.87 or later.
+
+```sh
+git -C <spotify-engine checkout> checkout ff52401f8801e684a31fb16d10485be1484afb74
+tinykast/bundle-spotify-engine.sh <spotify-engine checkout>              # into the Debug app
+tinykast/bundle-spotify-engine.sh <spotify-engine checkout> <app bundle>  # into another build
+```
+
+The script refuses another commit or a changed checkout, runs `cargo build --release --locked`,
+copies the result to `Contents/Helpers/spotify-engine`, and signs the helper and the app again. Run
+it again after a clean build. A build without the helper says so in Settings and starts nothing.
+`Contents/Helpers/spotify-engine --licenses` prints the notices for the code the helper carries.
+
+A Debug build also takes the helper from a path, so the app needs no signing again:
+
+```sh
+defaults write app.tinykast.dev.tinykast spotify.enginePath <spotify-engine checkout>/backend/target/release/omarchy-spotify-backend
+```
+
+A Release build ignores that path, because a helper runs with the app's privacy grants.
+
 ## Write an add-on
 
 1. Create `Tinycast/Features/Tinykast/<Name>/` and declare the add-on there:
@@ -171,7 +286,7 @@ What the host does with each part:
 | `TinykastCommand`     | A launcher row, a recordable shortcut and the link `tinykast://command/tk-<slug>`, all live only while its switch is enabled.                                  |
 | `TinykastSettingsRow` | A view shown under its switch while that switch is enabled.                                                                                                   |
 | `makeModule`          | Built and started when the add-on's first switch turns on; stopped when the last turns off, and when the app quits.                                           |
-| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, failure report), `services` (clipboard history, shortcut release, transcription, a HUD pill and a window of the add-on's own), `setUnavailable`, `handleLinks`, `isEnabled`, `now`. |
+| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, ask for text, choose from a list, failure report), `services` (clipboard history, shortcut release, transcription, a HUD pill and a window of the add-on's own), `setUnavailable`, `handleLinks`, `isEnabled`, `now`. |
 | `switchID(opening:)`  | Names the switch that owns a link or file opened with the app; the module takes it with `context.handleOpenURL`, and an off switch is said in the HUD.        |
 | `TinykastTap`         | A subscription to the shared event tap, made with `context.subscribe` and owned by a switch. `context.isTapLive` says whether macOS let the tap run.          |
 | `context.values`      | Strings and flags the add-on keeps beside its switches, in the same preferences domain, so Settings and the app read one copy.                                |
@@ -204,6 +319,7 @@ User-facing text an add-on owns goes in `Tinycast/Features/Tinykast/Tinykast.xcs
 | `tinykast/sync-upstream.sh`               | the daily upstream merge                                                 |
 | `tinykast/sync-upstream-test.sh`          | that script's test, against throwaway repositories and a recording `gh`  |
 | `tinykast/run-tests.sh`                   | the build and the whole suite                                            |
+| `tinykast/bundle-spotify-engine.sh`       | builds the Spotify helper at its pinned commit and puts it in a built app |
 | `.github/workflows/tinykast-ci.yml`       | CI for `custom`                                                          |
 | `.github/workflows/sync-upstream.yml`     | the schedule for the sync                                                |
 
