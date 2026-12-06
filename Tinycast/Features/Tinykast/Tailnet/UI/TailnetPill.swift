@@ -6,13 +6,24 @@ final class TailnetPill: TailnetPillPresenting {
     static let resultDwell: TimeInterval = 5
 
     var cancel: @MainActor () -> Void = {}
+    var reveal: @MainActor ([URL]) -> Void = { _ in }
+    var open: @MainActor (URL) -> Void = { _ in }
     private let presenter: HUDPresenter
 
     init(presenter: HUDPresenter) { self.presenter = presenter }
 
     func show(_ content: TailnetPillContent) {
-        let running = content.takesClicks
-        presenter.show(TailnetPillView(content: content, cancel: cancel), dwells: !running, interactive: running)
+        let view = TailnetPillView(
+            content: content, cancel: cancel,
+            reveal: { [weak self] in
+                self?.reveal($0)
+                self?.dismiss()
+            },
+            open: { [weak self] in
+                self?.open($0)
+                self?.dismiss()
+            })
+        presenter.show(view, dwells: !content.isRunning, interactive: content.takesClicks)
     }
 
     func dismiss() { presenter.dismiss() }

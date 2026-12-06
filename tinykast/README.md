@@ -220,17 +220,18 @@ ported by hand.
 
 ### Tailnet
 
-Tailnet sends files to your other Tailscale devices with Taildrop. It needs no permission of its
-own, runs the `tailscale` command you installed (`brew install tailscale`, or the one inside
-Tailscale's app) and ships none. Receiving is not built yet: Tailscale's app, or
-`tailscale file get`, still collects what other devices send to this Mac.
+Tailnet sends files to your other Tailscale devices with Taildrop and collects what they send to
+this Mac. It needs no permission of its own, runs the `tailscale` command you installed
+(`brew install tailscale`, or the one inside Tailscale's app) and ships none. The two switches are
+independent, both ship off, and with both off nothing runs.
 
 | Switch                     | What it does                                                                                          |
 | -------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Send files to your devices | Send Selected Files, Send Copied Files and Send File…, each to a device you pick or to your default device; Cancel Tailnet Transfer ends it. |
+| Receive files automatically | Files your devices send with Taildrop are saved to the receive folder without asking each time; Reveal Last Received File shows the newest. |
 
-- **Idle is idle.** A module exists only while the switch is on, and it starts no process and no
-  timer until a command runs. While an item is sent, one timer reads its progress four times a
+- **Idle is idle.** A module exists only while a switch is on, and sending starts no process and
+  no timer until a command runs. While an item is sent, one timer reads its progress four times a
   second. Cancel, the switch going off and Quit end every child's whole process group.
 - **Your own devices only.** The picker lists a device when Tailscale says it can receive a file
   now, it belongs to the same user, it has no tag and it was not shared in from another tailnet.
@@ -257,6 +258,47 @@ Tailscale's app) and ships none. Receiving is not built yet: Tailscale's app, or
   and a leading dot are replaced, so `.zshrc` arrives as `_zshrc`.
 - **Finder's selection is read over Apple events**, so macOS asks once for Automation access to
   Finder, as it does for Copy Path.
+
+Receiving, with **Receive files automatically** on:
+
+- **What turning it on means.** Files sent with Taildrop are saved without asking each time.
+  Tailscale decides who may send: your own untagged devices, and on a tailnet with an administrator
+  whoever its policy allows. Tailscale does not say who sent a file, so the pill names no sender.
+- **Which Tailscale it works with.** It is checked at every start, before every retry, after the
+  Mac wakes, when either switch changes, on Try Again and when a send command runs. The open source
+  `tailscaled` keeps an inbox, and that is what this collects. Beside Tailscale's own app (App Store
+  or Standalone) the receiver stays off, because that app already saves received files to
+  Downloads. A daemon that is stopped reads “Tailscale is not running”, and receiving resumes when
+  its socket is back.
+- **Waiting costs one sleeping `curl`.** It holds one request on the daemon's local socket open for
+  up to an hour and uses no CPU and no timer. When files wait, one `tailscale file get` moves the
+  batch. A daemon that does not know that request (HTTP 400, 404 or 405) is waited on with
+  `tailscale file get --wait` instead, shown as “compatibility mode”.
+- **No access is not retried.** HTTP 401 or 403 pauses at once with the fix:
+  `sudo tailscale set --operator=$USER`, or an administrator account. Any other failure is retried
+  after 1, 2, 4, 8 and 16 seconds and then pauses. A paused receiver runs no process and no timer.
+- **Nothing is ever overwritten.** Each batch lands in a new private folder under the app's own
+  state folder, never inside the receive folder, so a sync client sees no partial file. A file is
+  checked through one open descriptor (a regular file of yours with one name, executable bits
+  cleared, the quarantine mark ensured), has its name cleaned and takes that name by an exclusive
+  rename, as `name (2).ext` when it is taken. A receive folder on another volume gets an exclusive,
+  synced copy first. A volume that keeps no quarantine mark still gets the file, and Settings says so.
+- **Nothing is lost when a transfer is cut short.** A file leaves Tailscale's inbox only once it is
+  written. After a crash or a failed move, a staged file is published when the inbox no longer
+  lists it and its size is the announced one, deleted when the inbox still lists it (it is fetched
+  again), and otherwise kept under “Unconfirmed files”, which nothing removes for you. A file can
+  arrive twice, never zero times.
+- **A move is ended only when it stalls.** While a batch moves, its bytes are summed every two
+  seconds, and the move is ended when they have not grown for two minutes. In compatibility mode
+  there is no such check.
+- **Space is checked first.** A batch is moved only when the staging volume, and the receive
+  folder's volume when it is another, has room for it plus 256 MB; a volume that cannot say how
+  much room it has counts as full. A receive folder that is missing pauses instead of being
+  created. The files stay in the inbox, and choosing another receive folder tries again.
+- **One inbox, one reader.** If another `tailscale file get` runs on this Mac, files can arrive
+  twice or in its folder. Settings shows a warning and receiving goes on.
+- **Nothing is opened for you.** The pill offers Reveal in Finder, and Open for a single file,
+  which goes through macOS so Gatekeeper sees the mark. An archive is never unpacked.
 
 ## Install and run
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The message pill's recipe with a progress ring, a percentage and, while sending, a cancel button.
+/// The message pill's recipe with a progress ring, Cancel while sending, Reveal and Open after.
 struct TailnetPillView: View {
     private static let glowOpacity = 0.14
     private static let glowRadius: CGFloat = 150
@@ -9,18 +9,20 @@ struct TailnetPillView: View {
 
     let content: TailnetPillContent
     let cancel: @MainActor () -> Void
+    var reveal: @MainActor ([URL]) -> Void = { _ in }
+    var open: @MainActor (URL) -> Void = { _ in }
     @Environment(\.metrics) private var metrics
 
     var body: some View {
         HStack(spacing: metrics.spacing.md) {
             HStack(spacing: metrics.spacing.md) {
                 mark
-                Text(text)
+                Text(content.text)
                     .font(metrics.typography.bar)
                     .foregroundStyle(Color.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                if let percent {
+                if let percent = content.percent {
                     Text(verbatim: "\(percent)%")
                         .font(metrics.typography.bar.monospacedDigit())
                         .foregroundStyle(Theme.Colors.textSecondary)
@@ -39,6 +41,14 @@ struct TailnetPillView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text("Cancel", tableName: "Tinykast"))
             }
+            if case .received(let files) = content {
+                Button { reveal(files) } label: { Text("Reveal in Finder", tableName: "Tinykast") }
+                    .buttonStyle(.link)
+                if let file = files.first, files.count == 1 {
+                    Button { open(file) } label: { Text("Open", tableName: "Tinykast") }
+                        .buttonStyle(.link)
+                }
+            }
         }
         .padding(.horizontal, metrics.spacing.xl)
         .padding(.vertical, metrics.spacing.lg)
@@ -51,21 +61,10 @@ struct TailnetPillView: View {
         .overlay { rim }
     }
 
-    private var text: String {
-        switch content {
-        case .sending(let progress): progress.text
-        case .result(let text, _): text
-        }
-    }
-
-    private var percent: Int? {
-        if case .sending(let progress) = content { progress.percent } else { nil }
-    }
-
     private var tint: Color {
         switch content {
-        case .sending: Theme.Colors.progress
-        case .result(_, .success): DialogTone.success.tint
+        case .sending, .receiving: Theme.Colors.progress
+        case .result(_, .success), .received: DialogTone.success.tint
         case .result(_, .danger): DialogTone.danger.tint
         case .result(_, .neutral): DialogTone.neutral.tint
         }
@@ -75,8 +74,8 @@ struct TailnetPillView: View {
     private var mark: some View {
         Group {
             switch content {
-            case .sending(let progress):
-                if let percent = progress.percent {
+            case .sending, .receiving:
+                if let percent = content.percent {
                     ZStack {
                         Circle().stroke(tint.opacity(0.2), lineWidth: Self.ringWidth)
                         Circle().trim(from: 0, to: CGFloat(percent) / 100)
@@ -91,6 +90,9 @@ struct TailnetPillView: View {
                 }
             case .result(_, let tone):
                 Image(systemName: tone == .success ? "checkmark" : tone == .danger ? "exclamationmark" : "info")
+                    .foregroundStyle(tint)
+            case .received:
+                Image(systemName: "checkmark")
                     .foregroundStyle(tint)
             }
         }

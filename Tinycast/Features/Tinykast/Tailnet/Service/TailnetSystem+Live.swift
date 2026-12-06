@@ -8,6 +8,11 @@ extension TailnetSystem {
     /// A UTF-8 locale makes `bsdtar` mark names as UTF-8; nothing of the user's environment reaches it.
     private static let archiverEnvironment = ["LC_ALL": "en_US.UTF-8"]
 
+    /// Where one of Tailscale's own apps is installed; nil with only the open source daemon.
+    @MainActor static func appURL() -> URL? {
+        appBundleIDs.lazy.compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }.first
+    }
+
     @MainActor static func live() -> Self {
         var tools = DownloadToolLookup()
         tools.locate = { await ExecutableLocator.locate($0) }
@@ -92,7 +97,7 @@ extension TailnetSystem {
         return TailnetFileFacts(kind: kind, size: Int64(info.st_size), device: Int64(info.st_dev), inode: UInt64(info.st_ino))
     }
 
-    @MainActor private static func bundledCLI() -> URL? {
+    @MainActor static func bundledCLI() -> URL? {
         appBundleIDs.lazy
             .compactMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
             .map { $0.appending(path: "Contents/MacOS/Tailscale") }

@@ -8,14 +8,33 @@ import Testing
 struct TailnetSwitchTests {
     private typealias Support = TailnetTestSupport
 
-    @Test func theSendSwitchShipsOffAndNoSettingsFileKeyCarriesIt() {
-        #expect(TailnetAddon.switches.map(\.id) == ["tailnetSend"])
+    @Test func bothSwitchesShipOffIndependentAndNoSettingsFileKeyCarriesThem() {
+        #expect(TailnetAddon.switches.map(\.id) == ["tailnetSend", "tailnetReceive"])
         #expect(TailnetAddon.switches.allSatisfy { !$0.defaultEnabled && $0.dependencies.isEmpty && !$0.needsAccessibility })
         #expect(!SettingsFileKey.allCases.contains { $0.rawValue.lowercased().contains("tailnet") })
         #expect(TailnetAddon.commands.map(\.slug) == [
-            "tailnet-send-selection", "tailnet-send-clipboard", "tailnet-send-file", "tailnet-cancel-transfer"
+            "tailnet-send-selection", "tailnet-send-clipboard", "tailnet-send-file", "tailnet-cancel-transfer",
+            "tailnet-reveal-last-received"
         ])
-        #expect(TailnetAddon.commands.allSatisfy { $0.switchID == "tailnetSend" })
+        #expect(TailnetAddon.commands.map(\.switchID) == Array(repeating: "tailnetSend", count: 4) + ["tailnetReceive"])
+        #expect(Set(TailnetAddon.settings.map(\.switchID)) == ["tailnetSend", "tailnetReceive"])
+        #expect(TinykastRegistry.addons.contains { $0 == TailnetAddon.self })
+        let stores = [TailnetAddon.receiveStatusKey, TailnetAddon.retryTokenKey, TailnetAddon.receiveFolderKey]
+        #expect(stores == ["tailnet.receiveStatus", "tailnet.retryToken", "tailnet.receiveFolder"])
+    }
+
+    @Test func aModuleWithReceiveOffStartsNoWaiterAndMirrorsNoStatus() async throws {
+        let rig = try TailnetReceiveRig("tailnet-receive-off", send: true)
+        rig.module.start()
+        defer { rig.module.stop() }
+
+        rig.world.context.values.set(UUID().uuidString, for: TailnetAddon.retryTokenKey)
+        rig.wake?()
+        await Task.yield()
+
+        #expect(rig.module.isSendActive && !rig.module.isReceiveActive && rig.wake == nil)
+        #expect(rig.daemon.requests.isEmpty && rig.storedStatus.isEmpty && rig.clock.slept.isEmpty)
+        #expect(rig.world.context.unavailableCommands == [TinykastCommand.idPrefix + TailnetModule.cancelSlug])
     }
 
     @Test func noModuleExistsUntilTheSwitchIsOnAndItGoesWithTheSwitch() throws {
@@ -26,6 +45,7 @@ struct TailnetSwitchTests {
         defer { host.stop() }
 
         #expect(context.module == nil && host.launcherCommands.isEmpty)
+        #expect(!host.switchStore.isEnabled("tailnetSend") && !host.switchStore.isEnabled("tailnetReceive"))
         host.switchStore.set("tailnetSend", on: true)
         let module = try #require(context.module(TailnetModule.self))
         #expect(module.running && !module.isSending)
@@ -75,7 +95,7 @@ struct TailnetSwitchTests {
         let tailnet = try TailnetWorld("tailnet-slots", services: services)
 
         _ = DownloadsModule(context: downloads.context, environment: downloads.environment())
-        _ = TailnetModule(context: tailnet.context, system: tailnet.system)
+        _ = TailnetModule(context: tailnet.context, system: tailnet.system, receive: tailnet.idleReceive)
 
         #expect(asked == [.downloads, .tailnet])
         let insets = TinykastHUDSlot.allCases.map(TinykastServices.hudInset)
