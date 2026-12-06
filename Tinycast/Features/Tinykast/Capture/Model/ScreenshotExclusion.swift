@@ -72,3 +72,11 @@ enum CaptureWindowExclusion {
     /// A running stream's filter is rebuilt only when a window it does not yet exclude appears.
     static func needsRefresh(current: Set<UInt32>, applied: Set<UInt32>) -> Bool { !current.isSubset(of: applied) }
 }
+
+extension CaptureWindowExclusion.Window {
+    /// A window number that is no window server ID, such as `1 << 32`, yields nil rather than trapping.
+    init?(windowNumber: Int, kind: CaptureWindowExclusion.Kind) {
+        guard let id = UInt32(exactly: windowNumber), id > 0 else { return nil }
+        self.init(id: id, kind: kind)
+    }
+}
