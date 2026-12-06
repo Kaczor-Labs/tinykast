@@ -26,19 +26,28 @@ nonisolated enum PublicWebAddress {
         }
     }
 
-    static func validate(_ url: URL) throws {
+    /// `anyPort` is for a torrent's tracker, which listens where it likes; a webpage keeps 80 and 443.
+    static func validate(_ url: URL, anyPort: Bool = false) throws {
         guard DownloadsWebRules.isWebScheme(url.scheme),
               let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
-              url.port == nil || url.port == 80 || url.port == 443 else { throw Refusal.invalidURL }
+              anyPort ? url.port != 0 : url.port == nil || url.port == 80 || url.port == 443
+        else { throw Refusal.invalidURL }
+        guard isPublicName(host) else { throw Refusal.privateAddress }
+    }
+
+    /// False for a local or bare name and for an address literal that is private or oddly written.
+    static func isPublicName(_ host: String) -> Bool {
         let name = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
             .trimmingCharacters(in: CharacterSet(charactersIn: "."))
         guard !name.isEmpty, !localNames.contains(name), !localSuffixes.contains(where: name.hasSuffix),
-              name.contains(".") || name.contains(":"), !name.contains("%") else { throw Refusal.privateAddress }
-        if isNumeric(name) {
-            guard isPublicIP(name), !name.split(separator: ".").contains(where: {
-                $0.count > 1 && $0.hasPrefix("0")
-            }) else { throw Refusal.privateAddress }
-        }
+              name.contains(".") || name.contains(":"), !name.contains("%") else { return false }
+        guard isNumeric(name) else { return true }
+        return isPublicIP(name) && !name.split(separator: ".").contains { $0.count > 1 && $0.hasPrefix("0") }
+    }
+
+    /// True for a tracker an engine may be handed: `http`, `https` or `udp` at a public name.
+    static func allowsTracker(_ address: String) -> Bool {
+        TorrentTracker.host(of: address).map(isPublicName) ?? false
     }
 
     static func isPublicIP(_ text: String) -> Bool {
@@ -65,10 +74,13 @@ nonisolated enum PublicWebAddress {
         return true
     }
 
-    static func resolve(_ host: String, port: UInt16, lookup: @escaping Lookup = lookup) async throws -> [String] {
+    static func resolve(
+        _ host: String, port: UInt16, anyPort: Bool = false, lookup: @escaping Lookup = lookup
+    ) async throws -> [String] {
         try Task.checkCancellation()
         let name = host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-        try validate(URL(string: "http://\(name.contains(":") ? "[\(name)]" : name):\(port)/") ?? URL(filePath: "/"))
+        let url = URL(string: "http://\(name.contains(":") ? "[\(name)]" : name):\(port)/") ?? URL(filePath: "/")
+        try validate(url, anyPort: anyPort)
         let resolution = Resolution()
         let addresses = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in

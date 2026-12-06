@@ -118,6 +118,7 @@ struct DownloadsTorrentTests {
     private static let hash = String(repeating: "ab", count: 20)
     private static let magnet = "magnet:?xt=urn:btih:\(hash)&dn=Disk+Image"
     private static let metainfo = Data("d4:infod6:lengthi1e4:name4:diskee".utf8)
+    private static let proxy = Aria2Arguments.Proxy(port: 6812, username: "engine", password: "pr0xy-token")
     private static let wifi = BondingInterface(bsdName: "en0", isWiFi: true, port: "Wi-Fi", ipv4: ["198.51.100.20"])
     private static let iPhone = BondingInterface(
         bsdName: "en7", isWiFi: false, port: "iPhone USB", ipv4: ["203.0.113.2"])
@@ -145,10 +146,21 @@ struct DownloadsTorrentTests {
     @Test func theRPCSecretStaysOutOfTheCommandLine() {
         let arguments = Aria2Arguments(
             port: 6811, secret: "s3cret-token", stateDirectory: URL(filePath: "/tmp/state"),
-            downloads: URL(filePath: "/tmp/dl"), parent: 42, extra: ["--multiple-interface=en0,en7"])
+            downloads: URL(filePath: "/tmp/dl"), parent: 42, proxy: Self.proxy,
+            extra: ["--multiple-interface=en0,en7"])
+        let inherited = ["PATH": "/usr/bin", "no_proxy": "127.0.0.1", "HTTPS_PROXY": "http://proxy.example:3128"]
 
         #expect(!arguments.arguments.joined(separator: " ").contains("s3cret-token"))
-        #expect(arguments.configurationText == "rpc-secret=s3cret-token\n")
+        #expect(!arguments.arguments.joined(separator: " ").contains("pr0xy-token"))
+        #expect(arguments.configurationText == """
+            rpc-secret=s3cret-token
+            all-proxy=http://127.0.0.1:6812
+            all-proxy-user=engine
+            all-proxy-passwd=pr0xy-token
+            proxy-method=tunnel
+
+            """)
+        #expect(Aria2Arguments.environment(inherited) == ["PATH": "/usr/bin"])
         for flag in [
             "--conf-path=/tmp/state/session.conf", "--rpc-listen-port=6811", "--rpc-listen-all=false",
             "--rpc-allow-origin-all=false", "--stop-with-process=42", "--dir=/tmp/dl", "--allow-overwrite=false"
@@ -163,7 +175,8 @@ struct DownloadsTorrentTests {
     @Test func theSecretFileIsReadableOnlyByItsOwner() throws {
         let state = world.scratch.url.appending(path: "Torrents", directoryHint: .isDirectory)
         let arguments = Aria2Arguments(
-            port: 6811, secret: "s3cret-token", stateDirectory: state, downloads: world.downloads, parent: 42)
+            port: 6811, secret: "s3cret-token", stateDirectory: state, downloads: world.downloads, parent: 42,
+            proxy: Self.proxy)
         try FileManager.default.createDirectory(
             at: state, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
         FileManager.default.createFile(
@@ -174,7 +187,7 @@ struct DownloadsTorrentTests {
 
         #expect(try permissions(arguments.configuration) == 0o600)
         #expect(try permissions(state) == 0o700)
-        #expect(try String(contentsOf: arguments.configuration, encoding: .utf8) == "rpc-secret=s3cret-token\n")
+        #expect(try String(contentsOf: arguments.configuration, encoding: .utf8) == arguments.configurationText)
     }
 
     @Test func aLinkOrFileOpenedWithTheAppBelongsToTheTorrentsSwitch() throws {
@@ -421,6 +434,86 @@ struct DownloadsTorrentTests {
             .torrent(Self.metainfo), .magnet("\(Self.magnet)&\(tracker)")
         ])
         manager.stop()
+    }
+
+    /// What the engine is handed for `inputs`, by a manager that takes them and stops.
+    private func handed(_ inputs: [TorrentInput]) async -> [TorrentSource] {
+        let manager = TorrentManager(
+            environment: engine.environment(downloads: world.downloads), now: { [clock = world.clock] in clock.now },
+            keepSharing: { false })
+        manager.start()
+        await manager.submit(inputs)
+        manager.stop()
+        return engine.session.state.withLock { $0.added }
+    }
+
+    private static func encoded(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? text
+    }
+
+    @Test func aTorrentFilesPrivateTrackersNeverReachTheEngine() async throws {
+        func entry(_ text: String) -> String { "\(text.utf8.count):\(text)" }
+        func list(_ tiers: [[String]]) -> String {
+            "13:announce-listl" + tiers.map { "l" + $0.map(entry).joined() + "e" }.joined() + "e"
+        }
+        let web = "http://tracker.example:6969/announce"
+        let udp = "udp://tracker.example:1337/announce"
+        let lan = DownloadsTestSupport.ipv4(192, 168, 1, 1)
+        let tiers = [
+            [web, "http://\(lan)/announce"], ["http://[::1]:6969/announce", "https://localhost/announce"],
+            [udp, "http://[fd00::1]/announce", "udp://\(DownloadsTestSupport.ipv4(10, 0, 0, 5)):6969"]
+        ]
+        let info = "4:infod6:lengthi1e4:name4:diske"
+        let mixed = Data("d8:announce\(entry("http://127.0.0.1:8080/announce"))\(list(tiers))\(info)e".utf8)
+        let closed = Data("d8:announce\(entry(web))\(list([["http://\(lan):6969/a"], ["ftp://tracker.example/a"]]))\(info)e".utf8)
+        let files = ["mixed", "closed"].map { world.scratch.url.appending(path: "\($0).torrent") }
+        try mixed.write(to: files[0])
+        try closed.write(to: files[1])
+
+        #expect(await handed([.file(files[0])]) == [.torrent(Data("d\(list([[web], [udp]]))\(info)e".utf8))])
+        #expect(await handed([.file(files[1])]).last == .torrent(Data("d8:announce\(entry(web))\(info)e".utf8)))
+        for crafted in [mixed, closed] {
+            #expect(TorrentMetainfo(data: crafted)?.infoHash == TorrentMetainfo(data: Self.metainfo)?.infoHash)
+        }
+    }
+
+    @Test(arguments: [
+        "http://127.0.0.1:6969/announce", "http://localhost/announce", "https://[::1]/announce",
+        "http://[::ffff:127.0.0.1]/announce", "http://[fe80::1]/announce", "http://[fd00::1]:8080/announce",
+        "http://169.254.169.254/latest", "udp://127.0.0.1:6969", "udp://[::1]:6969/announce",
+        "http://\(DownloadsTestSupport.ipv4(10, 0, 0, 5)):6969/announce",
+        "http://\(DownloadsTestSupport.ipv4(172, 16, 0, 1))/announce",
+        "https://\(DownloadsTestSupport.ipv4(192, 168, 1, 1)):1337/announce",
+        "http://\(DownloadsTestSupport.ipv4(100, 64, 0, 1))/announce",
+        "udp://\(DownloadsTestSupport.ipv4(192, 168, 1, 1)):6969/announce",
+        "http://2130706433/announce", "http://0x7f.0.0.1/announce", "http://0177.0.0.1/announce",
+        "http://printer.local/announce", "http://intranet/announce", "http://user:pass\u{40}tracker.example/announce",
+        "http://tracker.example\u{40}127.0.0.1/announce", "http://127.0.0.1\\.tracker.example/announce",
+        "http://tracker.example:0/announce", "http://tracker.example:65536/announce", "http://tracker.example:/announce",
+        "ftp://tracker.example/announce", "ws://tracker.example/announce", "tracker.example:6969",
+        " http://tracker.example/announce", "http:/tracker.example/announce", ""
+    ])
+    func aTrackerAtAPrivateOrOddAddressNeverReachesTheEngine(_ tracker: String) async {
+        let value = Self.encoded(tracker)
+        let link = "\(Self.magnet)&tr=\(value)&tr.1=\(value)&TR=\(value)&%74r=\(value)"
+
+        #expect(await handed([.magnet(link)]) == [.magnet(Self.magnet)])
+    }
+
+    @Test func aMagnetLinkKeepsItsPublicTrackersOnAnyPort() async {
+        let lan = DownloadsTestSupport.ipv4(192, 168, 1, 1)
+        let open = [
+            "tr=http://tracker.example:6969/announce", "tr=udp%3A%2F%2Ftracker.example%3A1337",
+            "tr.2=https://tracker.example:8080/announce?passkey=1", "tr=http://93.184.216.34:1337/announce",
+            "tr=https://[2606:4700::1111]/announce"
+        ]
+        let closed = [
+            "tr=http://127.0.0.1:8080/announce", "tr.1=http://\(lan)/announce",
+            "tr=http%3A%2F%2F%5B%3A%3A1%5D%3A6969%2Fannounce", "TR=udp://localhost:6969", "tr=https://\(lan):6969/a"
+        ]
+        let link = ([Self.magnet] + zip(closed, open).flatMap { [$0, $1] }).joined(separator: "&")
+
+        #expect(await handed([.magnet(link)]) == [.magnet(([Self.magnet] + open).joined(separator: "&"))])
     }
 
     @Test func aNewDownloadFolderServesTheNextTorrentSession() async throws {

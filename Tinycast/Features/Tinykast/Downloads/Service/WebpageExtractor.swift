@@ -45,7 +45,9 @@ final class WebpageExtractor: NSObject, WKNavigationDelegate {
         let id = UUID()
         operationID = id
         let proxy: PublicWebProxy
-        do { proxy = try PublicWebProxy(lookup: lookup) } catch { operationID = nil; throw error }
+        do {
+            proxy = try PublicWebProxy { [lookup] in try await PublicWebAddress.resolve($0, port: $1, lookup: lookup) }
+        } catch { operationID = nil; throw error }
         defer {
             webView?.stopLoading()
             webView?.navigationDelegate = nil

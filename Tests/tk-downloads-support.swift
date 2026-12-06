@@ -284,6 +284,8 @@ final class LocalHTTPServer: Sendable {
         var body = Data()
         /// Sends a kilobyte at a time, forever, so a client is still mid-download when the test cancels it.
         var trickles = false
+        /// Answers 302 with this as its `Location`.
+        var redirect: URL?
     }
 
     private let listener: NWListener
@@ -349,6 +351,10 @@ final class LocalHTTPServer: Sendable {
         arrivals.continuation.yield("\(parts[0]) \(path)")
         guard let route = routes[path] else {
             return send(connection, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", Data())
+        }
+        if let redirect = route.redirect {
+            let head = "HTTP/1.1 302 Found\r\nLocation: \(redirect.absoluteString)\r\nContent-Length: 0\r\n"
+            return send(connection, head + "Connection: close\r\n\r\n", Data())
         }
         if route.trickles {
             let head = "HTTP/1.1 200 OK\r\nContent-Type: \(route.type)\r\nContent-Length: 1073741824\r\n"

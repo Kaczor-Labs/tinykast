@@ -10,9 +10,14 @@ final class Aria2Session: TorrentSession {
     private let endpoint: URL
     private let secret: String
     private let http: URLSession
+    private let proxy: PublicWebProxy
 
-    private init(child: ChildProcess, running: Task<Void, Never>, exited: ExitFlag, port: Int, secret: String) {
+    private init(
+        child: ChildProcess, running: Task<Void, Never>, exited: ExitFlag, port: Int, secret: String,
+        proxy: PublicWebProxy
+    ) {
         self.child = child
+        self.proxy = proxy
         self.running = running
         self.exited = exited
         endpoint = URL(string: "http://127.0.0.1:\(port)/jsonrpc")!
@@ -26,22 +31,34 @@ final class Aria2Session: TorrentSession {
 
     /// Starts aria2c and returns once the listener on its port is proven to be that child.
     @concurrent
-    static func start(tools: DownloadToolLookup, downloads: URL, state: URL, extra: [String]) async throws -> Aria2Session {
+    static func start(
+        tools: DownloadToolLookup, downloads: URL, state: URL, extra: [String],
+        resolve: @escaping PublicWebProxy.Resolve = PublicWebProxy.anyPort
+    ) async throws -> Aria2Session {
         guard let executable = await tools.resolve(.aria2c) else { throw TorrentEngineMissing() }
         let port = try freePort()
         var generator = SystemRandomNumberGenerator()
         let secret = (0..<4).map { _ in String(format: "%016llx", generator.next() as UInt64) }.joined()
-        let arguments = Aria2Arguments(port: port, secret: secret, stateDirectory: state, downloads: downloads,
-                                       parent: getpid(), extra: extra)
-        try writeSecret(arguments)
+        let proxy = try PublicWebProxy(resolve: resolve)
+        let arguments: Aria2Arguments
+        do {
+            arguments = Aria2Arguments(port: port, secret: secret, stateDirectory: state, downloads: downloads,
+                                       parent: getpid(), proxy: try await proxy.startHTTP(), extra: extra)
+            try writeSecret(arguments)
+        } catch {
+            proxy.stop()
+            throw error
+        }
         let child = ChildProcess(executable: executable, arguments: arguments.arguments,
-                                 environment: tools.environment(running: executable), reaper: tools.children)
+                                 environment: Aria2Arguments.environment(tools.environment(running: executable)),
+                                 reaper: tools.children)
         let exited = ExitFlag()
         let running = Task.detached {
             _ = try? await child.run()
             exited.value.withLock { $0 = true }
         }
-        let session = Aria2Session(child: child, running: running, exited: exited, port: port, secret: secret)
+        let session = Aria2Session(
+            child: child, running: running, exited: exited, port: port, secret: secret, proxy: proxy)
         do {
             try await session.waitUntilReady(port: port, tools: tools)
         } catch {
@@ -87,6 +104,7 @@ final class Aria2Session: TorrentSession {
 
     /// Interrupt so aria2c saves its DHT state, then terminate; a cancelled caller skips the grace.
     func stop() async {
+        defer { proxy.stop() }
         if !Task.isCancelled {
             if let pid = child.pid { kill(pid, SIGINT) }
             if await finished(within: .seconds(3)) { return }

@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 
 @testable import Tinycast
@@ -40,6 +41,60 @@ struct DownloadsWebTests {
         }
         let addresses = try await PublicWebAddress.resolve("example.com", port: 443) { _, _ in ["93.184.216.34"] }
         #expect(addresses == ["93.184.216.34"])
+    }
+
+    @Test func aTrackersNameThatResolvesToAPrivateAddressIsRefusedOnAnyPort() async throws {
+        let lan = DownloadsTestSupport.ipv4(192, 168, 1, 1)
+        await #expect(throws: PublicWebAddress.Refusal.privateAddress) {
+            try await PublicWebAddress.resolve("tracker.example", port: 6969, anyPort: true) { _, _ in
+                ["93.184.216.34", lan]
+            }
+        }
+        await #expect(throws: PublicWebAddress.Refusal.invalidURL) {
+            try await PublicWebAddress.resolve("tracker.example", port: 6969) { _, _ in ["93.184.216.34"] }
+        }
+        let open = try await PublicWebAddress.resolve("tracker.example", port: 6969, anyPort: true) { _, _ in
+            ["93.184.216.34"]
+        }
+        #expect(open == ["93.184.216.34"])
+    }
+
+    /// What the proxy answers to one request head: empty when it only hangs up, the error when unreachable.
+    private static func answer(on port: Int, to head: String) async -> String {
+        let connection = NWConnection(
+            host: "127.0.0.1", port: NWEndpoint.Port(rawValue: UInt16(port)) ?? .any, using: .tcp)
+        defer { connection.cancel() }
+        let replies = AsyncStream<String>.makeStream()
+        connection.stateUpdateHandler = { state in
+            switch state {
+            case .ready: connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
+            case .waiting(let error), .failed(let error): replies.continuation.yield("unreachable: \(error)")
+            default: break
+            }
+        }
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 4_096) { data, _, _, _ in
+            replies.continuation.yield(String(decoding: data ?? Data(), as: UTF8.self))
+        }
+        connection.start(queue: DispatchQueue(label: "tinykast.tests.connect"))
+        for await reply in replies.stream { return reply }
+        return ""
+    }
+
+    @Test func theEnginesProxyRefusesATrackerThatResolvesToAPrivateAddress() async throws {
+        let proxy = try PublicWebProxy { host, port in
+            try await PublicWebAddress.resolve(host, port: port, anyPort: true) { _, _ in
+                [DownloadsTestSupport.ipv4(10, 0, 0, 7)]
+            }
+        }
+        defer { proxy.stop() }
+        let endpoint = try await proxy.startHTTP()
+        let head = "CONNECT tracker.example:6969 HTTP/1.1\r\nHost: tracker.example:6969\r\nProxy-Authorization: Basic "
+        let token = Data("\(endpoint.username):\(endpoint.password)".utf8).base64EncodedString()
+
+        #expect(await Self.answer(on: endpoint.port, to: head + "bm9wZTpub3Bl\r\n\r\n").isEmpty)
+        #expect(proxy.refusal == nil)
+        #expect(await Self.answer(on: endpoint.port, to: head + token + "\r\n\r\n").hasPrefix("HTTP/1.1 403 "))
+        #expect(proxy.refusal == .privateAddress)
     }
 
     @Test func aWebpageJobForALoopbackAddressNeverRuns() async throws {
@@ -155,7 +210,9 @@ struct DownloadsWebTests {
     }
 
     @Test func theProxyRefusesAPrivateHostWhileTheMainActorIsBusy() async throws {
-        let proxy = try PublicWebProxy(lookup: { _, _ in [DownloadsTestSupport.ipv4(10, 0, 0, 7)] })
+        let proxy = try PublicWebProxy { host, port in
+            try await PublicWebAddress.resolve(host, port: port) { _, _ in [DownloadsTestSupport.ipv4(10, 0, 0, 7)] }
+        }
         defer { proxy.stop() }
         let session = URLSession(configuration: WebpageExtractor.session(proxy: try await proxy.start()))
         defer { session.invalidateAndCancel() }

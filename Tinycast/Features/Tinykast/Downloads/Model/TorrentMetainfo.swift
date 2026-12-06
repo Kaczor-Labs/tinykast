@@ -7,12 +7,16 @@ nonisolated struct TorrentMetainfo: Equatable, Sendable {
 
     /// BEP 19 and BEP 17 web seeds, which an engine would fetch itself, outside the address guard.
     static let webSeedKeys = [Data("url-list".utf8), Data("httpseeds".utf8)]
+    static let announceKey = Data("announce".utf8)
+    static let announceListKey = Data("announce-list".utf8)
 
     let infoHash: String
     let name: String
     let data: Data
-    /// The same torrent with no web seed; `info` is untouched, so it keeps its info hash.
-    let withoutWebSeeds: Data
+    private let entries: [TorrentBencode.Entry]
+    private let announce: String?
+    /// BEP 12 tiers, holding only what is text: an engine reads nothing else as a tracker.
+    private let tiers: [[String]]
 
     init?(data: Data) {
         guard data.count <= Self.maxBytes, let parsed = try? TorrentBencode.parse(data),
@@ -20,9 +24,43 @@ nonisolated struct TorrentMetainfo: Equatable, Sendable {
         infoHash = Insecure.SHA1.hash(data: data.subdata(in: range)).map { String(format: "%02x", $0) }.joined()
         name = parsed.value["info"]?["name.utf-8"]?.text ?? parsed.value["info"]?["name"]?.text ?? infoHash
         self.data = data
-        let kept = parsed.entries.filter { !Self.webSeedKeys.contains($0.key) }
-        withoutWebSeeds = kept.count == parsed.entries.count
-            ? data : kept.reduce(into: Data("d".utf8)) { $0.append(data.subdata(in: $1.range)) } + Data("e".utf8)
+        entries = parsed.entries
+        announce = parsed.value["announce"]?.text
+        tiers = parsed.value["announce-list"]?.items?.map { $0.items?.compactMap(\.text) ?? [] } ?? []
+    }
+
+    /// What an engine is handed; every entry kept is copied byte for byte, so the info hash holds.
+    func source(keepingWebSeeds: Bool, tracker allows: (String) -> Bool) -> Data {
+        let kept = tiers.map { $0.filter(allows) }.filter { !$0.isEmpty }
+        return entries.reduce(into: Data("d".utf8)) { result, entry in
+            switch entry.key {
+            case Self.announceKey:
+                guard let announce, allows(announce) else { return }
+            case Self.announceListKey:
+                guard !kept.isEmpty else { return }
+                let tiers = kept.map { "l" + $0.map { "\($0.utf8.count):\($0)" }.joined() + "e" }.joined()
+                return result.append(Data("13:announce-listl\(tiers)e".utf8))
+            case let key where Self.webSeedKeys.contains(key):
+                guard keepingWebSeeds else { return }
+            default:
+                break
+            }
+            result.append(data.subdata(in: entry.range))
+        } + Data("e".utf8)
+    }
+}
+
+/// A tracker address read strictly, so that no engine's own parser finds another host in it.
+nonisolated enum TorrentTracker {
+    static let schemes: Set<String> = ["http", "https", "udp"]
+
+    /// The host of a plain `scheme://host[:port]` address on a port from 1 to 65535, else nil.
+    static func host(of address: String) -> String? {
+        let shape = /([A-Za-z]+):\/\/(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.\-]+)(?::([0-9]{1,5}))?(?:[\/?#].*)?/
+        guard let match = address.wholeMatch(of: shape.matchingSemantics(.unicodeScalar)),
+              schemes.contains(match.1.lowercased()),
+              match.3.map({ (1...65_535).contains(Int($0) ?? 0) }) ?? true else { return nil }
+        return String(match.2)
     }
 }
 
@@ -48,13 +86,18 @@ nonisolated struct TorrentMagnet: Equatable, Sendable {
         self.name = name?.isEmpty == false ? name : nil
     }
 
-    /// The link without its web sources, numbered ones like `ws.1` too; the rest stays as written.
-    var withoutWebSources: String {
+    /// What an engine is handed: `ws.1` and `tr.1` count as `ws` and `tr`; the rest stays as written.
+    func source(keepingWebSources: Bool, tracker allows: (String) -> Bool) -> String {
         guard let mark = link.firstIndex(of: "?") else { return link }
         let kept = link[link.index(after: mark)...].split(separator: "&").filter { item in
             let name = item.prefix { $0 != "=" }
             let plain = (name.removingPercentEncoding ?? String(name)).lowercased()
-            return !Self.webSourceNames.contains(String(plain.prefix { $0 != "." }))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            switch plain.prefix(while: { $0 != "." }) {
+            case "tr": return item.dropFirst(name.count + 1).removingPercentEncoding.map(allows) ?? false
+            case let key where Self.webSourceNames.contains(String(key)): return keepingWebSources
+            default: return true
+            }
         }
         return link[...mark] + kept.joined(separator: "&")
     }

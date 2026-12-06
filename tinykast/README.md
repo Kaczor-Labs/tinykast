@@ -124,6 +124,14 @@ aria2`) and ships none; a missing tool is named with its install command.
   on and gives it back when it goes off. A torrent opened from outside asks before it starts. Web
   seeds and web sources a torrent or magnet link names are dropped: aria2c would fetch them itself,
   outside the address guard.
+- **A tracker is announced to at a public address only.** Before aria2c sees a torrent or a magnet
+  link, every tracker that is not a plain `http`, `https` or `udp` address at a public host is
+  dropped, on any port: loopback, private, carrier-grade NAT and link-local addresses, local names,
+  and addresses with credentials. The torrent keeps its info hash. aria2c then makes every HTTP
+  connection through a loopback proxy that resolves the name itself and connects only to a public
+  address, so a tracker that redirects to a private address, or whose name starts resolving to
+  one, is refused as well. A UDP tracker is checked by its written address only; its announce is a
+  fixed handshake that carries nothing the torrent wrote.
 - **The iPhone option changes no route and no system setting.** It only adds
   `--multiple-interface` to an aria2c the app starts anyway. Whether BitTorrent peers are split
   across both interfaces is not measured; HTTP connections are.

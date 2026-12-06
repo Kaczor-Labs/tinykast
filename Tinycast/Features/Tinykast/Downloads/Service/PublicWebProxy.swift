@@ -2,32 +2,76 @@ import Foundation
 import Network
 import Synchronization
 
-/// One page's SOCKS5 proxy, off the main actor: `queue` alone touches what follows `refused`.
+/// A SOCKS5 or `CONNECT` proxy, off the main actor: `queue` alone touches what follows `refused`.
 nonisolated final class PublicWebProxy: @unchecked Sendable {
+    /// The addresses a host may be reached at, or a throw; the proxy connects to nothing else.
+    typealias Resolve = @Sendable (_ host: String, _ port: UInt16) async throws -> [String]
+
+    /// A torrent engine's rule: a public address on any port, as a tracker listens where it likes.
+    static let anyPort: Resolve = { try await PublicWebAddress.resolve($0, port: $1, anyPort: true) }
+
+    enum Dialect {
+        case socks5, connect
+
+        var accepted: [UInt8] {
+            switch self {
+            case .socks5: [5, 0, 0, 1, 0, 0, 0, 0, 0, 0]
+            case .connect: Array("HTTP/1.1 200 Connection established\r\n\r\n".utf8)
+            }
+        }
+
+        func refused(asPrivate: Bool) -> [UInt8] {
+            switch self {
+            case .socks5: [5, asPrivate ? 2 : 1, 0, 1, 0, 0, 0, 0, 0, 0]
+            case .connect:
+                Array("HTTP/1.1 \(asPrivate ? "403 Forbidden" : "502 Bad Gateway")\r\nContent-Length: 0\r\n\r\n".utf8)
+            }
+        }
+    }
+
     var refusal: PublicWebAddress.Refusal? { refused.withLock { $0 } }
     private let queue = DispatchQueue(label: "tinykast.downloads.web-proxy")
     private let refused = Mutex<PublicWebAddress.Refusal?>(nil)
     private let listener: NWListener
-    private let lookup: PublicWebAddress.Lookup
+    private let resolve: Resolve
     private let username = UUID().uuidString
     private let password = UUID().uuidString + UUID().uuidString
     private var tunnels: [UUID: Tunnel] = [:]
+    /// An engine's proxy lives for days, so its budget is per tunnel; a page's is one in all.
+    private static let tunnelBytes = 16 * 1_024 * 1_024
     private var remainingBytes = 200 * 1_024 * 1_024
-    private var startContinuation: CheckedContinuation<ProxyConfiguration, any Error>?
+    private var startContinuation: CheckedContinuation<NWEndpoint.Port, any Error>?
+    private var dialect = Dialect.socks5
     private var stopped = false
 
-    init(lookup: @escaping PublicWebAddress.Lookup = PublicWebAddress.lookup) throws {
+    init(resolve: @escaping Resolve = { try await PublicWebAddress.resolve($0, port: $1) }) throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
-        self.lookup = lookup
+        self.resolve = resolve
     }
 
     func start() async throws -> ProxyConfiguration {
+        let port = try await listen(.socks5)
+        var configuration = ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: port))
+        configuration.allowFailover = false
+        configuration.matchDomains = [""]
+        configuration.excludedDomains = []
+        configuration.applyCredential(username: username, password: password)
+        return configuration
+    }
+
+    /// For aria2c, which speaks no SOCKS: it tunnels each request, a redirect's too, with `CONNECT`.
+    func startHTTP() async throws -> Aria2Arguments.Proxy {
+        Aria2Arguments.Proxy(port: Int(try await listen(.connect).rawValue), username: username, password: password)
+    }
+
+    private func listen(_ dialect: Dialect) async throws -> NWEndpoint.Port {
         try Task.checkCancellation()
         return try await withCheckedThrowingContinuation { continuation in
             queue.async { [self] in
                 guard !stopped else { return continuation.resume(throwing: CancellationError()) }
+                self.dialect = dialect
                 startContinuation = continuation
                 listener.stateUpdateHandler = { [weak self] in self?.listenerChanged($0) }
                 listener.newConnectionHandler = { [weak self] in self?.accept($0) }
@@ -55,12 +99,7 @@ nonisolated final class PublicWebProxy: @unchecked Sendable {
         switch state {
         case .ready:
             guard let port = listener.port, !stopped else { return }
-            var configuration = ProxyConfiguration(socksv5Proxy: .hostPort(host: "127.0.0.1", port: port))
-            configuration.allowFailover = false
-            configuration.matchDomains = [""]
-            configuration.excludedDomains = []
-            configuration.applyCredential(username: username, password: password)
-            startContinuation?.resume(returning: configuration)
+            startContinuation?.resume(returning: port)
             startContinuation = nil
         case .failed(let error):
             startContinuation?.resume(throwing: error)
@@ -73,10 +112,17 @@ nonisolated final class PublicWebProxy: @unchecked Sendable {
     private func accept(_ connection: NWConnection) {
         guard !stopped, tunnels.count < 32, remainingBytes > 0 else { connection.cancel(); return }
         let id = UUID()
+        var own = Self.tunnelBytes
         let tunnel = Tunnel(
-            queue: queue, connection: connection, username: username, password: password, lookup: lookup,
-            consume: { [weak self] count in
-                guard let self, !stopped, count <= remainingBytes else { return false }
+            queue: queue, connection: connection, dialect: dialect, username: username, password: password,
+            resolve: resolve,
+            consume: { [weak self, dialect] count in
+                guard let self, !stopped else { return false }
+                guard dialect == .socks5 else {
+                    own -= count
+                    return own >= 0
+                }
+                guard count <= remainingBytes else { return false }
                 remainingBytes -= count
                 return true
             },
@@ -86,14 +132,15 @@ nonisolated final class PublicWebProxy: @unchecked Sendable {
         tunnel.start()
     }
 
-    /// One client connection, from its SOCKS5 greeting to its last relayed byte, on the proxy's queue.
+    /// One client connection, from its first greeting to its last relayed byte, on the proxy's queue.
     nonisolated private final class Tunnel: @unchecked Sendable {
         private let queue: DispatchQueue
         private let client: NWConnection
+        private let dialect: Dialect
         private var upstream: NWConnection?
         private let username: [UInt8]
         private let password: [UInt8]
-        private let lookup: PublicWebAddress.Lookup
+        private let resolve: Resolve
         private let consume: (Int) -> Bool
         private let refused: (PublicWebAddress.Refusal) -> Void
         private let finished: () -> Void
@@ -101,14 +148,15 @@ nonisolated final class PublicWebProxy: @unchecked Sendable {
         private var deadline: DispatchWorkItem?
         private var closed = false
 
-        init(queue: DispatchQueue, connection: NWConnection, username: String, password: String,
-             lookup: @escaping PublicWebAddress.Lookup, consume: @escaping (Int) -> Bool,
+        init(queue: DispatchQueue, connection: NWConnection, dialect: Dialect, username: String, password: String,
+             resolve: @escaping Resolve, consume: @escaping (Int) -> Bool,
              refused: @escaping (PublicWebAddress.Refusal) -> Void, finished: @escaping () -> Void) {
             self.queue = queue
             client = connection
+            self.dialect = dialect
             self.username = Array(username.utf8)
             self.password = Array(password.utf8)
-            self.lookup = lookup
+            self.resolve = resolve
             self.consume = consume
             self.refused = refused
             self.finished = finished
@@ -119,7 +167,7 @@ nonisolated final class PublicWebProxy: @unchecked Sendable {
             let deadline = DispatchWorkItem { [weak self] in self?.close() }
             self.deadline = deadline
             queue.asyncAfter(deadline: .now() + .seconds(60), execute: deadline)
-            greet()
+            if dialect == .socks5 { greet() } else { tunnel(Data()) }
         }
 
         func close() {
@@ -156,6 +204,31 @@ nonisolated final class PublicWebProxy: @unchecked Sendable {
                     guard methods.contains(2) else { return close() }
                     send([5, 2]) { [self] in authenticate() }
                 }
+            }
+        }
+
+        /// A `CONNECT` client waits for the reply, so a byte after its head is not one of ours.
+        private func tunnel(_ buffered: Data) {
+            client.receive(minimumIncompleteLength: 1, maximumLength: 8_192 - buffered.count) { [weak self] data, _, _, error in
+                guard let self, !closed else { return }
+                guard error == nil, let data, !data.isEmpty else { return close() }
+                let head = buffered + data
+                guard let end = head.firstRange(of: Data("\r\n\r\n".utf8)) else {
+                    return head.count < 8_192 ? tunnel(head) : close()
+                }
+                guard end.upperBound == head.endIndex else { return close() }
+                let lines = String(decoding: head[..<end.lowerBound], as: UTF8.self).components(separatedBy: "\r\n")
+                let request = lines[0].split(separator: " ")
+                let secret = "Basic " + Data(username + [UInt8(ascii: ":")] + password).base64EncodedString()
+                let authorized = lines.dropFirst().contains { line in
+                    let field = line.split(separator: ":", maxSplits: 1)
+                    return field.count == 2 && field[0].lowercased() == "proxy-authorization"
+                        && field[1].trimmingCharacters(in: .whitespaces) == secret
+                }
+                guard request.count == 3, request[0] == "CONNECT", authorized,
+                      let colon = request[1].lastIndex(of: ":"),
+                      let port = UInt16(request[1][request[1].index(after: colon)...]) else { return close() }
+                resolve(String(request[1][..<colon]), port: port)
             }
         }
 
@@ -204,10 +277,10 @@ nonisolated final class PublicWebProxy: @unchecked Sendable {
         }
 
         private func resolve(_ host: String, port: UInt16) {
-            resolving = Task { [weak self, lookup, queue] in
+            resolving = Task { [weak self, resolve, queue] in
                 let answer: Result<[String], any Error>
                 do {
-                    answer = .success(try await PublicWebAddress.resolve(host, port: port, lookup: lookup))
+                    answer = .success(try await resolve(host, port))
                 } catch {
                     answer = .failure(error)
                 }
@@ -237,7 +310,7 @@ nonisolated final class PublicWebProxy: @unchecked Sendable {
                 switch state {
                 case .ready:
                     connection.stateUpdateHandler = nil
-                    send([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]) { [self] in
+                    send(dialect.accepted) { [self] in
                         relay(from: client, to: connection)
                         relay(from: connection, to: client)
                     }
@@ -255,7 +328,7 @@ nonisolated final class PublicWebProxy: @unchecked Sendable {
         private func refuse(_ error: any Error) {
             let refusal = error as? PublicWebAddress.Refusal
             if let refusal { refused(refusal) }
-            let reply = Data([5, refusal == nil ? 1 : 2, 0, 1, 0, 0, 0, 0, 0, 0])
+            let reply = Data(dialect.refused(asPrivate: refusal != nil))
             client.send(content: reply, completion: .contentProcessed { [weak self] _ in self?.close() })
         }
 

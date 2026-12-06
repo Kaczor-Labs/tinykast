@@ -177,14 +177,16 @@ final class TorrentManager {
     private func check(_ input: TorrentInput) async -> Checked? {
         if case .magnet(let link) = input {
             guard let magnet = TorrentMagnet(link) else { return nil }
-            let kept = environment.keepsWebSeeds ? link : magnet.withoutWebSources
+            let kept = magnet.source(
+                keepingWebSources: environment.keepsWebSeeds, tracker: PublicWebAddress.allowsTracker)
             return Checked(input: input, source: .magnet(kept), infoHash: magnet.infoHash,
                            name: magnet.name ?? magnet.infoHash)
         }
         guard let data = try? await environment.read(input), let metainfo = TorrentMetainfo(data: data) else {
             return nil
         }
-        let kept = environment.keepsWebSeeds ? metainfo.data : metainfo.withoutWebSeeds
+        let kept = metainfo.source(
+            keepingWebSeeds: environment.keepsWebSeeds, tracker: PublicWebAddress.allowsTracker)
         return Checked(input: input, source: .torrent(kept), infoHash: metainfo.infoHash, name: metainfo.name)
     }
 
