@@ -36,6 +36,7 @@ final class HotKeyManager {
     var onExpandSnippet: ((StoredSnippet.ID) -> Void)?
     var onRunExtensionCommand: ((String) -> Void)?
     var onRunTinykastCommand: ((String) -> Void)?
+    var tinykastRegistrar: any HotKeyRegistering { center }
     /// Names what only the stores know; the fixed catalogs resolve here. Set in `AppCore.start()`.
     var displayName: ((HotKeyAction) -> String?)?
     /// Whether the action's category, feature and item are switched on. Set in `AppCore.start()`.
