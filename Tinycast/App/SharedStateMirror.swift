@@ -16,6 +16,7 @@ enum SharedDomain: String, Codable, CaseIterable, Sendable {
     case launcherRanking
     case frequentEmoji
     case calculatorHistory
+    case tinykast
 }
 
 /// Keeps two roles' copies of shared state in step: a change says what to re-read, never how.

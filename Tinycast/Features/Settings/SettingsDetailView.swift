@@ -31,6 +31,7 @@ struct SettingsDetailView: View {
             case .permissions: PermissionsSettingsView()
             case .backup: BackupSettingsView()
             case .about: AboutView()
+            case .tinykast: TinykastSettingsView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

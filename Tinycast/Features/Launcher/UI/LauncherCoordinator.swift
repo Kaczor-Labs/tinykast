@@ -72,6 +72,7 @@ final class LauncherCoordinator {
             }
             ranking.visit(itemKey: app.preferenceKey, query: term)
         }
+        if core.tinykast.launch(app) { return }
         // Commands dispatch before the palette hides: mode-switching commands keep it open.
         if app.kind == .command {
             guard let id = CommandCatalog.command(for: app) else { return }

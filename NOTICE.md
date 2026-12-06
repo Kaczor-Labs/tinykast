@@ -3,6 +3,13 @@
 Tinycast is licensed under the GNU Affero General Public License v3 (see [LICENSE](LICENSE)). It
 also redistributes the third-party material recorded below, under the terms stated for each.
 
+## Tinykast is a modified Tinycast
+
+Tinykast is a modified version of [Tinycast](https://github.com/abue-ammar/tinycast), Copyright (C) 2026 Abue
+Ammar and the Tinycast contributors, changed since December 2026 and distributed under the same GNU Affero
+General Public License v3. The changes are the commits on the `custom` branch that upstream's `main`
+does not have, and the complete corresponding source is https://github.com/Kaczor-Labs/tinykast.
+
 ## Dictation model resources
 
 Tinycast's dictation code uses Apple's frameworks only. No speech model is bundled with the app.

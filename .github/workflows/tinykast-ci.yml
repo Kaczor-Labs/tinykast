@@ -1,0 +1,48 @@
+name: Tinykast CI
+
+on:
+  push:
+    branches: [custom]
+  pull_request:
+    branches: [custom]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tinykast-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Privacy and isolation
+        env:
+          TINYKAST_DENYLIST: ${{ secrets.TINYKAST_DENYLIST }}
+        run: tinykast/check-hygiene.sh
+      - name: Sync script
+        run: tinykast/sync-upstream-test.sh
+
+  mac:
+    # A private repository pays for macOS minutes, so there it runs only when asked to.
+    if: github.event.repository.private == false || github.event_name == 'workflow_dispatch'
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tools
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          command -v swiftlint >/dev/null || brew install swiftlint
+      - name: Project is generated from project.yml
+        run: |
+          xcodegen generate
+          git diff --exit-code -- Tinycast.xcodeproj
+      - name: Lint
+        run: ./Scripts/lint.sh
+      - name: Build and test
+        run: tinykast/run-tests.sh

@@ -1,0 +1,34 @@
+name: Sync Upstream
+
+# Daily: fast-forwards `main` to upstream, then merges upstream into `custom` through a pull request.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'Kaczor-Labs/tinykast'
+    runs-on: ubuntu-24.04
+    env:
+      # GITHUB_TOKEN may not push upstream's workflow edits; an optional token with that scope may.
+      SYNC_TOKEN: ${{ secrets.TINYKAST_SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: custom
+          fetch-depth: 0
+          token: ${{ env.SYNC_TOKEN }}
+      - name: Sync upstream main into custom
+        env:
+          GH_TOKEN: ${{ env.SYNC_TOKEN }}
+        run: tinykast/sync-upstream.sh

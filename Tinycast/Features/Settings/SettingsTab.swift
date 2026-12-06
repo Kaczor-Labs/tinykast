@@ -2,7 +2,7 @@ enum SettingsTab: CaseIterable, Identifiable {
     case general, iCloudSync, applications, systemSettings, systemActions, commands, quicklinks,
         appleShortcuts,
         fallbacks, clipboard, snippets, fileSearch, windowManagement, navigation, notes, calendar, emoji,
-        dictation, ai, quickActions, extensions, permissions, backup, about
+        dictation, ai, quickActions, extensions, permissions, backup, about, tinykast
     /// The case, never an index: a selectable `List` flattens section and row IDs together.
     var id: Self { self }
 
@@ -38,6 +38,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .permissions: "permissions"
         case .backup: "backup"
         case .about: "about"
+        case .tinykast: "tinykast"
         }
     }
 
@@ -67,6 +68,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .permissions: return String(localized: "Permissions")
         case .backup: return String(localized: "Backup")
         case .about: return String(localized: "About")
+        case .tinykast: return "Tinykast"
         }
     }
 
@@ -96,6 +98,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .permissions: return "lock.shield.fill"
         case .backup: return "arrow.up.arrow.down.circle.fill"
         case .about: return "info.circle.fill"
+        case .tinykast: return "shippingbox.fill"
         }
     }
 
@@ -114,6 +117,7 @@ enum SettingsTab: CaseIterable, Identifiable {
         case .ai: return .purple
         case .clipboard, .quickActions: return .indigo
         case .snippets: return .brown
+        case .tinykast: return .graphite
         }
     }
 }
@@ -146,7 +150,7 @@ enum SettingsSection: CaseIterable, Identifiable {
             return [
                 .clipboard, .snippets, .fileSearch, .windowManagement, .navigation, .notes,
                 .calendar, .emoji, .dictation, .ai, .quickActions, .extensions
-            ]
+            ] + TinykastRegistry.settingsTabs
         case .advanced: return [.backup, .about]
         }
     }

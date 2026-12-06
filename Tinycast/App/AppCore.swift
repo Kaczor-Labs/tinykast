@@ -25,6 +25,7 @@ final class AppCore {
         syntheticEventTag: Paster.tinycastEventTag)
     let textInjector: TextInjector
     let hotKeys = HotKeyManager()
+    @ObservationIgnored private(set) lazy var tinykast = TinykastCore(core: self)
     let dictationAudioDucker = DictationAudioDucker()
     @ObservationIgnored private(set) lazy var dictationModels =
         DictationModelStore(idleRelease: settings.dictationIdleRelease)
@@ -482,6 +483,7 @@ final class AppCore {
             snippetCoordinator.applySnippetsLauncherPresence()
 
             observeFeatureSwitches()
+            tinykast.start()
 
             if !OnboardingState.hasOnboarded {
                 onboardingCoordinator.showOnboarding()
@@ -590,6 +592,7 @@ final class AppCore {
             pendingURLs?.append(url)
             return
         }
+        if tinykast.open(url) { return }
         if deepLinkCoordinator.handles(url) {
             deepLinkCoordinator.open(url)
             return
@@ -625,6 +628,7 @@ final class AppCore {
             return settings.quicklinksEnabled && quicklinks.quicklink(id: id)?.isEnabled == true
         case .appleShortcut: return settings.appleShortcutsEnabled
         case .extensionCommand: return settings.extensionsEnabled
+        case .tinykastCommand: return true
         case .togglePalette, .app, .settingsPane, .systemAction: return true
         }
     }
@@ -655,6 +659,8 @@ final class AppCore {
             return snippetsStore.record(id: id)?.snippet.name
         case .extensionCommand(let entryID):
             return appIndex.apps.first { $0.kind == .extensionCommand && $0.id == entryID }?.name
+        case .tinykastCommand(let entryID):
+            return tinykast.host.name(ofCommand: entryID)
         case .togglePalette, .dictation, .command, .systemAction, .windowCommand:
             return nil
         }
@@ -723,6 +729,7 @@ final class AppCore {
         roomCoordinator.prepareForTermination()
         inputSourceSwitcher.endSession()
         textInjector.prepareForTermination()
+        tinykast.stop()
         snippetListener.stop()
         snippetsStore.stop()
         aiChats.reset()
