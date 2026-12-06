@@ -210,7 +210,7 @@ struct BitwardenCLITests {
         let tools = scratch.url.appending(path: "tools")
         for dir in [bin, tools] { try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true) }
         let script = bin.appending(path: "bw.js")
-        try Self.executable(script, "#!/usr/bin/env fakenode --flag\n")
+        try Self.executable(script, "#!/usr/bin/env -S fakenode --no-warnings -\n")
         try Self.executable(tools.appending(path: "fakenode"), "#!/bin/sh\n")
         try FileManager.default.createSymbolicLink(at: bin.appending(path: "bw"), withDestinationURL: script)
 
@@ -219,7 +219,7 @@ struct BitwardenCLITests {
             owner: getuid(), searchPath: [tools.path(percentEncoded: false)])
 
         #expect(binary.executable.path(percentEncoded: false) == Self.real(tools.appending(path: "fakenode")))
-        #expect(binary.leadingArguments == [Self.real(script)])
+        #expect(binary.leadingArguments == ["--no-warnings", "-", Self.real(script)])
 
         try Self.executable(script, "#!/bin/sh\n")
         let direct = try BitwardenBinary.resolve(candidates: [script.path(percentEncoded: false)], owner: getuid())
@@ -244,5 +244,77 @@ struct BitwardenCLITests {
         #expect(throws: BitwardenErrorCode.binaryMissing) {
             try BitwardenBinary.resolve(candidates: [bin.appending(path: "absent").path(percentEncoded: false)], owner: getuid())
         }
+    }
+
+    @Test func aGroupWritableFolderPassesOnlyForATrustedGroupAndNeverWhenWorldWritable() throws {
+        let scratch = try ScratchDirectory("bitwarden-group")
+        let bin = scratch.url.appending(path: "bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        let script = bin.appending(path: "bw")
+        let path = script.path(percentEncoded: false)
+        try Self.executable(script, "#!/bin/sh\n")
+        var info = stat()
+        try #require(lstat(bin.path(percentEncoded: false), &info) == 0)
+        let group = info.st_gid
+
+        chmod(bin.path(percentEncoded: false), 0o775)
+        #expect(throws: BitwardenErrorCode.binaryUnsafe) {
+            try BitwardenBinary.resolve(candidates: [path], owner: getuid(), folderGroups: [])
+        }
+        #expect(try BitwardenBinary.resolve(candidates: [path], owner: getuid(), folderGroups: [group])
+            .leadingArguments == [Self.real(script)])
+
+        chmod(path, 0o775)
+        #expect(throws: BitwardenErrorCode.binaryUnsafe) {
+            try BitwardenBinary.resolve(candidates: [path], owner: getuid(), folderGroups: [group])
+        }
+        chmod(path, 0o755)
+        chmod(bin.path(percentEncoded: false), 0o777)
+        #expect(throws: BitwardenErrorCode.binaryUnsafe) {
+            try BitwardenBinary.resolve(candidates: [path], owner: getuid(), folderGroups: [group])
+        }
+        #expect(BitwardenBinary.trustedFolderGroups().contains(0))
+    }
+
+    @Test func envAssignmentsAndOptionsOtherThanSplitAreRefused() throws {
+        let scratch = try ScratchDirectory("bitwarden-env")
+        let tools = scratch.url.appending(path: "tools")
+        try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+        try Self.executable(tools.appending(path: "fakenode"), "#!/bin/sh\n")
+        try Self.executable(tools.appending(path: "FOO=bar"), "#!/bin/sh\n")
+        try Self.executable(tools.appending(path: "-i"), "#!/bin/sh\n")
+        let script = scratch.url.appending(path: "bw")
+        for line in ["#!/usr/bin/env FOO=bar fakenode", "#!/usr/bin/env -i fakenode", "#!/usr/bin/env -u X fakenode",
+                     "#!/usr/bin/env", "#!/usr/bin/env -S"] {
+            try Self.executable(script, line + "\n")
+            #expect(throws: BitwardenErrorCode.binaryUnsafe, "\(line)") {
+                try BitwardenBinary.resolve(candidates: [script.path(percentEncoded: false)], owner: getuid(),
+                                            searchPath: [tools.path(percentEncoded: false)])
+            }
+        }
+    }
+
+    @Test func aLinkInAWritableFolderIsRefusedEvenWhenItsTargetIsTrusted() throws {
+        let scratch = try ScratchDirectory("bitwarden-link")
+        let open = scratch.url.appending(path: "open")
+        try FileManager.default.createDirectory(at: open, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: open.appending(path: "bw"), withDestinationURL: URL(filePath: "/bin/sh"))
+        chmod(open.path(percentEncoded: false), 0o777)
+        #expect(throws: BitwardenErrorCode.binaryUnsafe) {
+            try BitwardenBinary.resolve(candidates: [open.appending(path: "bw").path(percentEncoded: false)], owner: getuid())
+        }
+    }
+
+    @Test func thePasswordIsWipedOnceItIsInThePipeAndAnEmptyLineNeverSpawns() async throws {
+        let fake = try FakeCLI("wipe")
+        let line = BitwardenPasswordLine(try BitwardenPassword.line("right-password"))
+        _ = try await fake.cli.run(.unlock, session: nil, input: line)
+        #expect(try line.withBytes { $0 }.isEmpty)
+
+        let wiped = BitwardenPasswordLine([])
+        await #expect(throws: BitwardenFailure(code: .invalidPassword)) {
+            try await fake.cli.run(.unlock, session: nil, input: wiped)
+        }
+        #expect(fake.text("argv.log") == "unlock --raw --nointeraction --passwordfile /dev/fd/0\n")
     }
 }

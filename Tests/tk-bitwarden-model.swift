@@ -93,6 +93,39 @@ struct BitwardenModelTests {
         #expect(state.phase == .locked)
     }
 
+    @Test func aLockWhileStartingProbesAgainSoStartupCanFinish() {
+        var state = State()
+        _ = state.handle(.start, now: Self.t0)
+        let effects = state.handle(.lock(.explicit), now: Self.t0)
+        #expect(effects == [.wipe, .lockCLI(generation: 2), .publish, .probe(generation: 2)])
+        #expect(state.handle(.probed(generation: 1, nil), now: Self.t0).isEmpty)
+        _ = state.handle(.probed(generation: 2, nil), now: Self.t0)
+        #expect(state.phase == .locked)
+
+        for reason in [BitwardenLockReason.quit, .switchOff] {
+            var stopping = State()
+            _ = stopping.handle(.start, now: Self.t0)
+            #expect(!stopping.handle(.lock(reason), now: Self.t0).contains { if case .probe = $0 { true } else { false } })
+        }
+    }
+
+    @Test func anIndexThatArrivesPastTheMaxAgeLocksInsteadOfOpening() {
+        var state = State(policy: BitwardenLockPolicy(idle: .seconds(600), maxAge: .seconds(60)))
+        _ = state.handle(.start, now: Self.t0)
+        _ = state.handle(.probed(generation: 1, nil), now: Self.t0)
+        _ = state.handle(.unlockRequested, now: Self.t0)
+        _ = state.handle(.unlocked(generation: 1), now: Self.t0)
+        _ = state.handle(.synced(generation: 1, ok: true), now: Self.t0)
+        let effects = state.handle(.listed(generation: 1), now: Self.t0 + .seconds(60))
+        #expect(effects.first == .wipe && state.phase == .locked)
+    }
+
+    @Test func wipeZeroesAndEmptiesTheBytes() {
+        var bytes = Array("secret\n".utf8)
+        BitwardenPassword.wipe(&bytes)
+        #expect(bytes.isEmpty)
+    }
+
     @Test func aRejectedPasswordSpawnsNothing() {
         var state = State()
         _ = state.handle(.start, now: Self.t0)

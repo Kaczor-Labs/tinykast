@@ -138,6 +138,7 @@ final class BitwardenModule: TinykastModule {
         guard let backend = setup?.backend else { return }
         let task = runner.enqueue { () -> (String?, BitwardenErrorCode?) in
             let version = try? await backend.run(.version, session: nil, input: nil)
+            try Task.checkCancellation()
             let status = try await backend.run(.status, session: nil, input: nil)
             return (version.flatMap { BitwardenStatus.version(from: String(decoding: $0, as: UTF8.self)) },
                     BitwardenReply.loginError(fromStatus: status))

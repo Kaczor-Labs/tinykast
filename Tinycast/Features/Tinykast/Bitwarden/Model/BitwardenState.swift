@@ -82,7 +82,7 @@ struct BitwardenState: Sendable, Equatable {
             return [.publish]
         case .start:
             guard phase == .starting else { return [] }
-            return lock() + [.probe(generation: generation)]
+            return lock(.moduleStart)
         case .probed(let stamp, let code):
             guard stamp == generation, phase == .starting else { return [] }
             phase = code.map(Phase.unconfigured) ?? .locked
@@ -121,11 +121,12 @@ struct BitwardenState: Sendable, Equatable {
             return [.listCLI(generation: generation)]
         case .listed(let stamp):
             guard stamp == generation, phase == .loading else { return [] }
+            if let reason = expired(now) { return handle(.lock(reason), now: now) }
             phase = .unlocked
             return [.publish]
         case .listFailed(let stamp, let code):
             guard stamp == generation, hasSession else { return [] }
-            let effects = lock()
+            let effects = lock(.explicit)
             lastError = code
             return effects
         case .activity:
@@ -137,8 +138,8 @@ struct BitwardenState: Sendable, Equatable {
             guard hasSession else { return [] }
             if let reason = expired(now) { return handle(.lock(reason), now: now) }
             return [.schedule(deadline(now))]
-        case .lock:
-            return lock()
+        case .lock(let reason):
+            return lock(reason)
         case .lockFinished(let stamp, let ok):
             guard stamp == generation else { return [] }
             lockPending = !ok
@@ -146,7 +147,8 @@ struct BitwardenState: Sendable, Equatable {
         }
     }
 
-    private mutating func lock() -> [Effect] {
+    /// A lock while starting drops the probe, so it probes again unless the module is stopping.
+    private mutating func lock(_ reason: BitwardenLockReason) -> [Effect] {
         generation += 1
         unlockedAt = nil
         lastActivity = nil
@@ -156,7 +158,9 @@ struct BitwardenState: Sendable, Equatable {
         case .starting, .unconfigured: break
         case .locked, .unlocking, .loading, .unlocked: phase = .locked
         }
-        return [.wipe, .lockCLI(generation: generation), .publish]
+        let effects: [Effect] = [.wipe, .lockCLI(generation: generation), .publish]
+        guard phase == .starting, reason != .quit, reason != .switchOff else { return effects }
+        return effects + [.probe(generation: generation)]
     }
 
     private func expired(_ now: Instant) -> BitwardenLockReason? {

@@ -1,61 +1,112 @@
 import Darwin
 import Foundation
 
-/// The pinned `bw`: what is spawned, after every file and folder on the way was checked.
+/// The pinned `bw`: what is spawned, after every file, link and folder on the way was checked.
 struct BitwardenBinary: Sendable, Equatable {
     static let candidates = ["/opt/homebrew/bin/bw", "/usr/local/bin/bw"]
+    /// Bounds a link loop, as the kernel's own `MAXSYMLINKS` does.
+    private static let maximumLinks = 32
 
     /// The program spawned: `bw` itself, or the interpreter its `#!` line names.
     let executable: URL
     /// The interpreter's own arguments and the script, when `bw` is a script.
     let leadingArguments: [String]
 
-    /// The first candidate that exists, resolved with `realpath`; its interpreter is pinned the same way.
+    /// `wheel` and `admin`: Homebrew leaves its prefix folders `0775` for `admin`, whose members can sudo.
+    static func trustedFolderGroups() -> Set<gid_t> {
+        var groups: Set<gid_t> = [0]
+        if let admin = getgrnam("admin") { groups.insert(admin.pointee.gr_gid) }
+        return groups
+    }
+
+    /// The first candidate that exists, walked link by link; its interpreter is pinned the same way.
     static func resolve(
-        candidates: [String] = candidates, owner: uid_t, searchPath: [String] = BitwardenCommand.searchPath
+        candidates: [String] = candidates, owner: uid_t, folderGroups: Set<gid_t> = trustedFolderGroups(),
+        searchPath: [String] = BitwardenCommand.searchPath
     ) throws(BitwardenErrorCode) -> BitwardenBinary {
         guard let found = candidates.first(where: { access($0, F_OK) == 0 }) else { throw .binaryMissing }
-        let script = try trusted(found, owner: owner)
+        let script = try trusted(found, owner: owner, folderGroups: folderGroups)
         guard var words = shebang(script) else {
             return BitwardenBinary(executable: URL(filePath: script), leadingArguments: [])
         }
         var interpreter = words.removeFirst()
         if interpreter == "/usr/bin/env" {
-            words.removeAll { $0.hasPrefix("-") }
-            guard !words.isEmpty else { throw .binaryUnsafe }
-            let name = words.removeFirst()
-            guard !name.contains("/"),
-                  let match = searchPath.map({ $0 + "/" + name }).first(where: { access($0, X_OK) == 0 })
-            else { throw .binaryUnsafe }
+            while let flag = words.first, flag == "-S" || flag == "--" { words.removeFirst() }
+            guard let name = words.first, !name.hasPrefix("-"), !name.contains("="), !name.contains("/") else {
+                throw .binaryUnsafe
+            }
+            words.removeFirst()
+            guard let match = searchPath.map({ $0 + "/" + name }).first(where: { access($0, X_OK) == 0 }) else {
+                throw .binaryUnsafe
+            }
             interpreter = match
         }
         guard interpreter.hasPrefix("/") else { throw .binaryUnsafe }
-        let pinned = try trusted(interpreter, owner: owner)
+        let pinned = try trusted(interpreter, owner: owner, folderGroups: folderGroups)
         return BitwardenBinary(executable: URL(filePath: pinned), leadingArguments: words + [script])
     }
 
-    /// The real path of an executable only the user or root can change, nor any folder above it.
-    static func trusted(_ path: String, owner: uid_t) throws(BitwardenErrorCode) -> String {
-        guard let resolved = realpath(path, nil) else { throw .binaryMissing }
-        let real = String(cString: resolved)
-        free(resolved)
+    /// The real path of an executable, walked from `/` so every folder and link on the way is checked.
+    static func trusted(_ path: String, owner: uid_t, folderGroups: Set<gid_t>) throws(BitwardenErrorCode) -> String {
+        guard path.hasPrefix("/") else { throw .binaryUnsafe }
         var info = stat()
-        guard lstat(real, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o111 != 0,
-              safe(info, owner: owner)
-        else { throw .binaryUnsafe }
-        var folder = (real as NSString).deletingLastPathComponent
-        while true {
-            guard lstat(folder, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, safe(info, owner: owner) else {
+        guard lstat("/", &info) == 0, folder(info, owner: owner, groups: folderGroups) else { throw .binaryUnsafe }
+        var current = "/"
+        var pending = components(path)
+        var links = 0
+        var isFile = false
+        while !pending.isEmpty {
+            let name = pending.removeFirst()
+            guard !isFile else { throw .binaryUnsafe }
+            if name == "." { continue }
+            if name == ".." {
+                current = (current as NSString).deletingLastPathComponent
+                continue
+            }
+            let next = current == "/" ? "/" + name : current + "/" + name
+            guard lstat(next, &info) == 0 else { throw .binaryMissing }
+            switch info.st_mode & S_IFMT {
+            case S_IFLNK:
+                links += 1
+                guard links <= maximumLinks, owned(info, by: owner), let target = linkTarget(next) else {
+                    throw .binaryUnsafe
+                }
+                if target.hasPrefix("/") { current = "/" }
+                pending = components(target) + pending
+            case S_IFDIR:
+                guard folder(info, owner: owner, groups: folderGroups) else { throw .binaryUnsafe }
+                current = next
+            case S_IFREG:
+                guard owned(info, by: owner), info.st_mode & 0o022 == 0, info.st_mode & 0o111 != 0 else {
+                    throw .binaryUnsafe
+                }
+                current = next
+                isFile = true
+            default:
                 throw .binaryUnsafe
             }
-            guard folder != "/" else { break }
-            folder = (folder as NSString).deletingLastPathComponent
         }
-        return real
+        guard isFile else { throw .binaryUnsafe }
+        return current
     }
 
-    private static func safe(_ info: stat, owner: uid_t) -> Bool {
-        (info.st_uid == owner || info.st_uid == 0) && info.st_mode & 0o022 == 0
+    private static func owned(_ info: stat, by owner: uid_t) -> Bool { info.st_uid == owner || info.st_uid == 0 }
+
+    /// Never world-writable; group-writable only for a group in `groups`.
+    private static func folder(_ info: stat, owner: uid_t, groups: Set<gid_t>) -> Bool {
+        owned(info, by: owner) && info.st_mode & 0o002 == 0
+            && (info.st_mode & 0o020 == 0 || groups.contains(info.st_gid))
+    }
+
+    private static func components(_ path: String) -> [String] {
+        path.split(separator: "/").map(String.init)
+    }
+
+    private static func linkTarget(_ path: String) -> String? {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
+        let count = Darwin.readlink(path, &buffer, Int(PATH_MAX))
+        guard count > 0 else { return nil }
+        return String(decoding: buffer[..<count].map { UInt8(bitPattern: $0) }, as: UTF8.self)
     }
 
     /// The words of a `#!` line; nil for a binary.

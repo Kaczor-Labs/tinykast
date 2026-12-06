@@ -222,6 +222,18 @@ struct BitwardenModuleTests {
         ]))
     }
 
+    @Test func aLockDuringTheStartupProbeEndsTheProbeAndProbesAgain() async throws {
+        let suite = try BitwardenModuleTests(["--version": .hang])
+        suite.module.start()
+        await suite.backend.signals.wait("started:--version")
+        suite.module.lock()
+        await suite.backend.signals.wait("killed:--version")
+        suite.backend.set("--version", .reply(Data("2025.1.3\n".utf8)))
+        suite.backend.signals.open("reaped:--version")
+        await suite.until { suite.module.state.phase == .locked && !suite.module.state.lockPending }
+        #expect(suite.backend.names == ["lock", "--version", "lock", "--version", "status"])
+    }
+
     @Test func aBadPasswordIsRejectedBeforeAnySpawn() async {
         await started()
         module.unlock(password: "two\nlines")

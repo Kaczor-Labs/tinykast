@@ -80,8 +80,12 @@ enum BitwardenPassword {
         return bytes
     }
 
+    /// `memset_s`, so an optimiser cannot drop the zeroing as a dead store.
     static func wipe(_ bytes: inout [UInt8]) {
-        for index in bytes.indices { bytes[index] = 0 }
+        bytes.withUnsafeMutableBytes { buffer in
+            guard let base = buffer.baseAddress else { return }
+            _ = memset_s(base, buffer.count, 0, buffer.count)
+        }
         bytes.removeAll()
     }
 }

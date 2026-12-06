@@ -41,6 +41,7 @@ struct BitwardenCLI: BitwardenBackend {
         var standardInput: Int32?
         if command == .unlock {
             guard let input else { throw BitwardenFailure(code: .invalidPassword) }
+            defer { input.wipe() }
             standardInput = try input.withBytes(Self.feed)
         }
         defer { if let standardInput { close(standardInput) } }
@@ -90,6 +91,7 @@ struct BitwardenCLI: BitwardenBackend {
 
     /// The whole line goes into a pipe before the spawn, so the child only ever reads; fails closed.
     static func feed(_ bytes: [UInt8]) throws -> Int32 {
+        guard !bytes.isEmpty else { throw BitwardenFailure(code: .invalidPassword) }
         var fds: [Int32] = [0, 0]
         guard Darwin.pipe(&fds) == 0 else { throw BitwardenFailure(code: .cliFailed) }
         for fd in fds { _ = fcntl(fd, F_SETFD, FD_CLOEXEC) }
