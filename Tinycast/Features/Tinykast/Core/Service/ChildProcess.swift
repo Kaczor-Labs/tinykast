@@ -68,6 +68,12 @@ final class ChildProcess: Sendable {
     }
 
     func capture(limit: Int) async throws -> (status: Int32, data: Data) {
+        let answer = try await captureWithErrors(limit: limit)
+        return (answer.status, answer.data)
+    }
+
+    /// `capture`, with the last 64 KB the tool wrote to standard error.
+    func captureWithErrors(limit: Int) async throws -> (status: Int32, data: Data, errors: String) {
         let capture = Capture()
         do {
             let result = try await run(onLine: nil) { chunk in
@@ -82,7 +88,7 @@ final class ChildProcess: Sendable {
                 if !fits { self.cancel() }
                 return fits
             }
-            return (result.status, capture.state.withLock { $0.data })
+            return (result.status, capture.state.withLock { $0.data }, result.errors)
         } catch is CancellationError {
             try Task.checkCancellation()
             if capture.state.withLock({ $0.overflow }) { throw OutputLimitExceeded() }
