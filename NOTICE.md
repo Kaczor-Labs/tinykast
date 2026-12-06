@@ -15,9 +15,9 @@ does not have, and the complete corresponding source is https://github.com/Kaczo
 Parts of Tinykast's add-ons are adapted from [Vorssaint](https://github.com/vorssaint/vorssaint-utils),
 Copyright (C) 2026 Vorssaint, licensed under the GNU General Public License v3 or any later version:
 the shared event tap's session rules, Quit Protection's key-forwarding apps, the microphone mute, the
-trackpad middle click, the Apple Music launch block, the green button's window walk and the audio
-device priority. Each adapted file carries an `SPDX-License-Identifier: GPL-3.0-or-later` header and
-names the commit it follows.
+trackpad middle click, the Apple Music launch block, the green button's window walk, the audio
+device priority, Paste Plain Text and the Finder image paste. Each adapted file carries an
+`SPDX-License-Identifier: GPL-3.0-or-later` header and names the commit it follows.
 Those files stay under the GPL, whose section 13 permits combining them with this work under the GNU
 Affero General Public License v3.
 
