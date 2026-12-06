@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One section per registered add-on: its switches, then what each enabled switch adds.
+/// One section per add-on title: each switch, then what an enabled switch adds.
 struct TinykastSettingsView: View {
     @Environment(AppCore.self) private var core
 
@@ -9,17 +9,42 @@ struct TinykastSettingsView: View {
         if host.slots.isEmpty {
             ContentUnavailableView(
                 String(localized: "No add-ons", table: "Tinykast"), systemImage: SettingsTab.tinykast.systemImage)
-        }
-        Form {
-            ForEach(host.slots) { slot in
-                Section(slot.addon.title) {
-                    ForEach(slot.addon.switches) { item in
-                        TinykastSwitchRows(slot: slot, item: item, store: host.switchStore)
+        } else {
+            Form {
+                if host.switches.contains(where: { $0.needsAccessibility && host.switchStore.isEnabled($0.id) }),
+                    !Permissions.isAccessibilityTrusted()
+                {
+                    Section {
+                        LabeledContent(String(localized: "Some add-ons need Accessibility access", table: "Tinykast")) {
+                            Button(String(localized: "Open Settings", table: "Tinykast")) {
+                                Permissions.openAccessibilitySettings()
+                            }
+                        }
+                    }
+                }
+                ForEach(Self.sections(host.slots), id: \.title) { section in
+                    Section(section.title) {
+                        ForEach(section.slots) { slot in
+                            ForEach(slot.addon.switches) { item in
+                                TinykastSwitchRows(slot: slot, item: item, store: host.switchStore)
+                            }
+                        }
                     }
                 }
             }
+            .formStyle(.grouped)
         }
-        .formStyle(.grouped)
+    }
+
+    /// Add-ons that share a title share a section, in the order the first of them registered.
+    static func sections(_ slots: [TinykastHost.Slot]) -> [(title: String, slots: [TinykastHost.Slot])] {
+        slots.reduce(into: []) { sections, slot in
+            if let index = sections.firstIndex(where: { $0.title == slot.addon.title }) {
+                sections[index].slots.append(slot)
+            } else {
+                sections.append((slot.addon.title, [slot]))
+            }
+        }
     }
 }
 

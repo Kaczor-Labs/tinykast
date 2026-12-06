@@ -1,0 +1,32 @@
+import Foundation
+
+/// F4, F5 and the Dictation key mute every microphone at once.
+enum MicrophoneAddon: TinykastAddon {
+    static let switchID = "microphoneMute"
+    static let title = String(localized: "Sound", table: "Tinykast")
+
+    static let switches = [
+        TinykastSwitch(
+            id: switchID,
+            title: String(localized: "Mute microphones with F4 and F5", table: "Tinykast"),
+            subtitle: String(
+                localized: "Mutes every input at once, and takes the Dictation key for it.", table: "Tinykast"),
+            needsAccessibility: true)
+    ]
+
+    static let commands = [
+        command("mute-microphone", String(localized: "Mute Microphone", table: "Tinykast"), "mic.slash", muted: true),
+        command("unmute-microphone", String(localized: "Unmute Microphone", table: "Tinykast"), "mic", muted: false),
+    ]
+
+    static func makeModule(_ context: TinykastContext) -> (any TinykastModule)? {
+        let dictationKey = MicrophoneDictationKey(defaults: context.values.defaults)
+        return MicrophoneMuteModule(context: context, audio: CoreMicrophoneAudio()) { dictationKey.apply($0) }
+    }
+
+    private static func command(_ slug: String, _ name: String, _ symbol: String, muted: Bool) -> TinykastCommand {
+        TinykastCommand(slug: slug, name: name, symbol: symbol, switchID: switchID, keywords: ["mic", "audio"]) {
+            $0.module(MicrophoneMuteModule.self)?.setMuted(muted)
+        }
+    }
+}

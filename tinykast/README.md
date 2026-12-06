@@ -5,7 +5,27 @@ who want their own compiled-in add-ons on top of it. An add-on is a folder of Sw
 switches, launcher commands and settings rows; the host lists them in Settings, binds their
 shortcuts and links, and runs their code only while a switch is on.
 
-**Status:** experimental. The add-on host is in place and no add-on is registered.
+**Status:** experimental. Seven add-ons are compiled in, and every switch ships off.
+
+## Add-ons
+
+Each is a switch in Settings › Tinykast. All of them need the Accessibility permission, because
+they read keys or clicks through one shared event tap. The tap, its observers and every listener are
+installed when the first such switch turns on and removed when the last turns off, so an app with
+every switch off runs no timer, no tap and no audio listener.
+
+| Switch                                 | What it does                                                                                          |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Hide with ⌘M                           | ⌘M hides the front app instead of minimizing its window.                                               |
+| Show Desktop with F3                   | F3 shows the desktop; a second press brings the windows back.                                          |
+| Quit Protection                        | ⌘Q quits only when held or pressed twice. Finder and ⌘W are left alone.                                |
+| Mute microphones with F4 and F5        | F4, F5 and the Dictation key mute every input: its mute switch and its volume. Also two commands.      |
+| Stop Apple Music opening on media keys | Quits Apple Music when a media key, not you, opened it; optionally plays Spotify instead.              |
+| Trackpad middle click                  | A three-finger tap or press is a middle click, paused while Three Finger Drag is on.                   |
+| Green button maximizes                 | The green window button fills the screen and restores; Option keeps macOS's behavior.                  |
+
+An app that shows another computer (a virtual machine or a remote desktop) keeps ⌘M, and gets a
+confirmed ⌘Q as the key itself rather than as a quit request.
 
 ## Install and run
 
@@ -59,11 +79,19 @@ What the host does with each part:
 | `TinykastSettingsRow` | A view shown under its switch while that switch is enabled.                                                                                                   |
 | `makeModule`          | Built and started when the add-on's first switch turns on; stopped when the last turns off, and when the app quits.                                           |
 | `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, failure report), `setUnavailable`, `handleLinks`, `isEnabled`, `now`.      |
+| `TinykastTap`         | A subscription to the shared event tap, made with `context.subscribe` and owned by a switch. `context.isTapLive` says whether macOS let the tap run.          |
+| `context.values`      | Strings the add-on keeps beside its switches, in the same preferences domain, so Settings and the app read one copy.                                          |
 
 A command marked with `setUnavailable` leaves the launcher and keeps its shortcut. A link under
 `tinykast://addons/…` is offered to each running module's `handleLinks` handler. The Settings tab
 is hidden while the registry is empty. A shortcut or link that runs a command whose switch is off
 shows “… is off” in the HUD.
+
+A tap's handler is `.synchronous`, which runs on the tap's own thread and may swallow the event, or
+`.observe`, which hears about it on the main actor afterwards. A tap exists only while its switch is
+enabled and its module runs. A switch that needs the tap sets `needsAccessibility`, and Settings
+then offers the permission when it is missing. There is one tap for every add-on: never create a
+second `CGEventTap`.
 
 User-facing text an add-on owns goes in `Tinycast/Features/Tinykast/Tinykast.xcstrings`, as
 `String(localized: "…", table: "Tinykast")`, translated into the eight languages upstream ships.
@@ -73,6 +101,7 @@ User-facing text an add-on owns goes in `Tinycast/Features/Tinykast/Tinykast.xcs
 | Path                                      | Holds                                                                    |
 | ----------------------------------------- | ------------------------------------------------------------------------ |
 | `Tinycast/Features/Tinykast/Core/`        | the add-on host: `Model/`, `Service/`, `Settings/`                       |
+| `Tinycast/Features/Tinykast/Core/Service/TinykastTap*.swift` | the shared event tap: hub, router, thread and policy   |
 | `Tinycast/Features/Tinykast/<Name>/`      | one add-on                                                               |
 | `Tinycast/Features/Tinykast/TinykastRegistry.swift` | the list of compiled-in add-ons                                |
 | `Tests/tk-*.swift`                        | the fork's Swift Testing suites, part of the `TinycastTests` target      |
@@ -141,4 +170,5 @@ Auto-merge needs “Allow auto-merge” in the repository settings; without it t
 
 ## License
 
-[AGPL-3.0](../LICENSE), the same as Tinycast. [NOTICE.md](../NOTICE.md) credits upstream.
+[AGPL-3.0](../LICENSE), the same as Tinycast. [NOTICE.md](../NOTICE.md) credits upstream and
+Vorssaint, whose GPL-3.0-or-later code several add-ons adapt.
