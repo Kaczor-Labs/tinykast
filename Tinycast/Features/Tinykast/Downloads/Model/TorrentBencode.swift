@@ -10,7 +10,10 @@ nonisolated enum TorrentBencode: Equatable, Sendable {
     struct Invalid: Error, Equatable {}
 
     /// One top-level key with the bytes of its whole entry, key and value.
-    typealias Entry = (key: Data, range: Range<Int>)
+    struct Entry: Equatable, Sendable {
+        let key: Data
+        let range: Range<Int>
+    }
 
     /// The value, the byte range the info hash covers, and every top-level entry.
     static func parse(_ data: Data) throws(Invalid) -> (value: TorrentBencode, info: Range<Int>?, entries: [Entry]) {
@@ -23,6 +26,11 @@ nonisolated enum TorrentBencode: Equatable, Sendable {
     subscript(key: String) -> TorrentBencode? {
         guard case .dictionary(let entries) = self else { return nil }
         return entries[Data(key.utf8)]
+    }
+
+    var items: [TorrentBencode]? {
+        guard case .list(let items) = self else { return nil }
+        return items
     }
 
     var text: String? {
@@ -59,7 +67,7 @@ nonisolated enum TorrentBencode: Equatable, Sendable {
                     let item = try value(depth: depth + 1)
                     guard values.updateValue(item, forKey: key) == nil else { throw Invalid() }
                     guard depth == 0 else { continue }
-                    entries.append((key, entry..<index))
+                    entries.append(Entry(key: key, range: entry..<index))
                     if key == Data("info".utf8) { info = start..<index }
                 }
                 return .dictionary(values)

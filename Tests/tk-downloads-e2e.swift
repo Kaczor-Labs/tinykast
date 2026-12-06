@@ -163,10 +163,12 @@ struct DownloadsE2ETests {
         try FileManager.default.createDirectory(at: world.downloads, withIntermediateDirectories: true)
 
         let session = try await Aria2Session.start(
-            tools: world.installedTools, downloads: world.downloads, state: state, extra: [])
+            tools: world.installedTools, downloads: world.downloads, state: state, extra: []
+        ) { _, _ in ["127.0.0.1"] }
         let configuration = state.appending(path: "session.conf")
-        let secret = try String(contentsOf: configuration, encoding: .utf8)
-            .trimmingCharacters(in: .newlines).replacingOccurrences(of: "rpc-secret=", with: "")
+        let secret = try #require(
+            String(contentsOf: configuration, encoding: .utf8).split(separator: "\n").first
+        ).replacingOccurrences(of: "rpc-secret=", with: "")
         let running = try await DownloadsTestSupport.processes(matching: state.path)
         #expect(running.count == 1)
         #expect(running.allSatisfy { Self.isAria2c($0) && !$0.contains(secret) })

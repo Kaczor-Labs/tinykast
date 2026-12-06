@@ -7,12 +7,22 @@ nonisolated struct Aria2Arguments: Equatable, Sendable {
     var stateDirectory: URL
     var downloads: URL
     var parent: Int32
+    var proxy: Proxy
     /// Appended last, so a later option (Wi-Fi and iPhone bonding) can add its own flags.
     var extra: [String] = []
 
     /// The secret travels in a 0600 file rather than argv, where any local process could read it.
     var configuration: URL { stateDirectory.appending(path: "session.conf") }
-    var configurationText: String { "rpc-secret=\(secret)\n" }
+    var configurationText: String {
+        """
+        rpc-secret=\(secret)
+        all-proxy=http://127.0.0.1:\(proxy.port)
+        all-proxy-user=\(proxy.username)
+        all-proxy-passwd=\(proxy.password)
+        proxy-method=tunnel
+
+        """
+    }
 
     var arguments: [String] {
         [
@@ -27,6 +37,20 @@ nonisolated struct Aria2Arguments: Equatable, Sendable {
             "--dht-entry-point=dht.transmissionbt.com:6881",
             "--dht-file-path=\(stateDirectory.appending(path: "dht.dat").path)",
         ] + extra
+    }
+
+    /// The loopback proxy every HTTP connection of the engine goes through, a tracker's redirect too.
+    struct Proxy: Equatable, Sendable {
+        var port: Int
+        var username: String
+        var password: String
+    }
+
+    /// aria2c reads these itself, and any one of them takes its requests around the proxy.
+    static let proxyVariables: Set<String> = ["http_proxy", "https_proxy", "ftp_proxy", "all_proxy", "no_proxy"]
+
+    static func environment(_ inherited: [String: String]) -> [String: String] {
+        inherited.filter { !proxyVariables.contains($0.key.lowercased()) }
     }
 
     /// Per-download options: without keep-sharing a finished torrent stops seeding at once.

@@ -18,22 +18,30 @@ struct DownloadsEngineE2ETests {
         BondingInterface(bsdName: "lo0", isWiFi: false, port: "iPhone USB", ipv4: ["203.0.113.2"])
     ]
 
+    /// Lets a real engine reach the suite's own loopback server through the proxy it always uses.
+    private static let loopback: PublicWebProxy.Resolve = { _, _ in ["127.0.0.1"] }
+
     /// A single-file `.torrent` whose only source is a web seed.
-    private static func metainfo(name: String, body: Data, webSeed: URL) -> Data {
+    private static func metainfo(name: String, body: Data, webSeed: URL, trackers: [String] = []) -> Data {
         let pieceLength = 262_144
         let pieces = stride(from: 0, to: body.count, by: pieceLength).reduce(into: Data()) { all, start in
             all.append(contentsOf: Insecure.SHA1.hash(data: body[start..<min(start + pieceLength, body.count)]))
         }
         let head = "d6:lengthi\(body.count)e4:name\(name.utf8.count):\(name)12:piece lengthi\(pieceLength)e"
         let seed = webSeed.absoluteString
-        return Data("d4:info\(head)6:pieces\(pieces.count):".utf8) + pieces
+        let entry = { (text: String) in "\(text.utf8.count):\(text)" }
+        let announce = trackers.first.map {
+            "8:announce\(entry($0))13:announce-listl\(trackers.map { "l\(entry($0))e" }.joined())e"
+        } ?? ""
+        return Data("d\(announce)4:info\(head)6:pieces\(pieces.count):".utf8) + pieces
             + Data("e8:url-list\(seed.utf8.count):\(seed)e".utf8)
     }
 
     private static func manager(_ world: DownloadsWorld, state: URL) throws -> TorrentManager {
         try FileManager.default.createDirectory(at: world.downloads, withIntermediateDirectories: true)
         var environment = TorrentManager.Environment.live(
-            downloads: { [downloads = world.downloads] in downloads }, state: state, tools: world.installedTools)
+            downloads: { [downloads = world.downloads] in downloads }, state: state, tools: world.installedTools,
+            resolve: loopback)
         environment.extraArguments = { offline }
         environment.keepsWebSeeds = true
         environment.sleep = { _ in await Task.yield() }
@@ -75,6 +83,73 @@ struct DownloadsEngineE2ETests {
         await manager.stopping?.value
         #expect(try await DownloadsTestSupport.processes(matching: state.path).isEmpty)
         #expect(try Self.saved(in: state).isEmpty)
+    }
+
+    @Test(.enabled(if: DownloadsTestSupport.installed("aria2c")))
+    func aTrackerOnThisMacIsNeverAnnouncedToByTheRealAria2c() async throws {
+        let world = try DownloadsWorld("e2e-engine")
+        let body = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 / 251) })
+        let server = try await LocalHTTPServer.start([
+            "/disk.bin": .init(type: "application/octet-stream", body: body),
+            "/announce": .init(type: "text/plain", body: Data("d8:intervali1800e5:peers0:e".utf8))
+        ])
+        let tracker = server.url("/announce").absoluteString
+        let file = world.scratch.url.appending(path: "disk.torrent")
+        try Self.metainfo(
+            name: "disk.bin", body: body, webSeed: server.url("/disk.bin"),
+            trackers: [tracker, "http://localhost:\(server.port)/announce"]
+        ).write(to: file)
+        let manager = try Self.manager(
+            world, state: world.scratch.url.appending(path: "Torrents", directoryHint: .isDirectory))
+        manager.start()
+
+        #expect(await manager.submit([.magnet("\(Self.magnet)&tr=\(tracker)"), .file(file)]) == .queued)
+        let job = try #require(await DownloadsTestSupport.value { manager.jobs.first { !$0.state.isActive } })
+        try #require(job.state == .finished, "\(job.state)")
+        manager.cancelAll()
+        await manager.stopping?.value
+
+        #expect(server.seen.contains("GET /disk.bin"))
+        #expect(!server.seen.contains("GET /announce"))
+    }
+
+    @Test(.enabled(if: DownloadsTestSupport.installed("aria2c")))
+    func theRealAria2cAnnouncesThroughTheGuardAndNeverFollowsARedirectItRefuses() async throws {
+        let world = try DownloadsWorld("e2e-engine")
+        let target = try await LocalHTTPServer.start([:])
+        let tracker = try await LocalHTTPServer.start([
+            "/announce": .init(type: "text/plain", redirect: target.url("/admin"))
+        ])
+        let events = AsyncStream<String>.makeStream()
+        let reached = Task { for await request in target.incoming { events.continuation.yield(request) } }
+        defer { reached.cancel() }
+        let tools = DownloadToolLookup(home: world.scratch.url, environment: [
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "no_proxy": "127.0.0.1", "http_proxy": "http://127.0.0.1:9"
+        ])
+        try FileManager.default.createDirectory(at: world.downloads, withIntermediateDirectories: true)
+        let session = try await Aria2Session.start(
+            tools: tools, downloads: world.downloads,
+            state: world.scratch.url.appending(path: "Torrents", directoryHint: .isDirectory), extra: Self.offline
+        ) { [open = tracker.port] _, port in
+            guard port == open else {
+                events.continuation.yield("refused \(port)")
+                throw PublicWebAddress.Refusal.privateAddress
+            }
+            return ["127.0.0.1"]
+        }
+
+        _ = try await session.add(
+            .magnet("\(Self.magnet)&tr=\(tracker.url("/announce").absoluteString)"), options: [:])
+        var first: String?
+        for await event in events.stream {
+            first = event
+            break
+        }
+        await session.stop()
+
+        #expect(first == "refused \(target.port)")
+        #expect(tracker.seen.contains("GET /announce"))
+        #expect(target.seen.isEmpty)
     }
 
     @Test(.enabled(if: DownloadsTestSupport.installed("aria2c")))

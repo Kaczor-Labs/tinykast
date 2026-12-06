@@ -4,13 +4,17 @@ import UniformTypeIdentifiers
 
 extension TorrentManager.Environment {
     /// The real Mac: aria2c from the user's own install, state in the add-on's private folder.
-    static func live(downloads: @escaping @MainActor () -> URL, state: URL, tools: DownloadToolLookup) -> Self {
+    static func live(
+        downloads: @escaping @MainActor () -> URL, state: URL, tools: DownloadToolLookup,
+        resolve: @escaping PublicWebProxy.Resolve = PublicWebProxy.anyPort
+    ) -> Self {
         let tools = tools.withOwnChildren()
         let inputs = state.appending(path: "active.json")
         return Self(
             downloads: downloads,
             startSession: { folder, extra in
-                try await Aria2Session.start(tools: tools, downloads: folder, state: state, extra: extra)
+                try await Aria2Session.start(
+                    tools: tools, downloads: folder, state: state, extra: extra, resolve: resolve)
             },
             read: { try await TorrentFileReader.read($0) },
             quarantine: TorrentFileReader.quarantine,
