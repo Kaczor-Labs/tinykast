@@ -35,6 +35,7 @@ final class HotKeyManager {
     var onRunAppleShortcut: ((UUID) -> Void)?
     var onExpandSnippet: ((StoredSnippet.ID) -> Void)?
     var onRunExtensionCommand: ((String) -> Void)?
+    var onRunTinykastCommand: ((String) -> Void)?
     /// Names what only the stores know; the fixed catalogs resolve here. Set in `AppCore.start()`.
     var displayName: ((HotKeyAction) -> String?)?
     /// Whether the action's category, feature and item are switched on. Set in `AppCore.start()`.
@@ -293,6 +294,8 @@ final class HotKeyManager {
             index(id, bound: binding != nil, key: boundSnippetKey)
         case .extensionCommand(let entryID):
             index(entryID, bound: binding != nil, key: boundExtensionCommandKey)
+        case .tinykastCommand:
+            break
         case .togglePalette, .dictation, .command, .systemAction, .windowCommand:
             break
         }
@@ -436,6 +439,7 @@ final class HotKeyManager {
         actions += boundAppleShortcutIDs.map { .appleShortcut(id: $0) }
         actions += boundSnippetIDs.map { .snippet(id: $0) }
         actions += boundExtensionCommandEntryIDs.map { .extensionCommand(entryID: $0) }
+        actions += TinykastRegistry.commandActions
         actions += SystemAction.ID.allCases.map { .systemAction(id: $0) }
         actions += WindowCommand.ID.allCases.map { .windowCommand(id: $0) }
         candidateActionsCache = actions
@@ -474,6 +478,8 @@ final class HotKeyManager {
             return displayName?(action) ?? String(localized: "Snippet")
         case .extensionCommand:
             return displayName?(action) ?? String(localized: "Extension Command")
+        case .tinykastCommand(let entryID):
+            return displayName?(action) ?? entryID
         }
     }
 
@@ -532,6 +538,7 @@ final class HotKeyManager {
         case .appleShortcut(let id): onRunAppleShortcut?(id)
         case .snippet(let id): onExpandSnippet?(id)
         case .extensionCommand(let entryID): onRunExtensionCommand?(entryID)
+        case .tinykastCommand(let entryID): onRunTinykastCommand?(entryID)
         }
     }
 

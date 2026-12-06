@@ -1,0 +1,15 @@
+/// Every compiled-in add-on, in Settings order; an add-on joins by adding its type here.
+enum TinykastRegistry {
+    static let addons: [any TinykastAddon.Type] = []
+
+    @MainActor static var commandActions: [HotKeyAction] {
+        addons.flatMap { $0.commands }.map { .tinykastCommand(entryID: $0.id) }
+    }
+
+    /// Empty while no add-on is registered, so Settings shows no empty tab.
+    static var settingsTabs: [SettingsTab] { addons.isEmpty ? [] : [.tinykast] }
+
+    static var searchEntries: [SettingsSearchEntry] {
+        settingsTabs.map { SettingsSearchEntry(pane: $0, keywords: ["add-ons", "addons", "plugins"]) }
+    }
+}

@@ -1,3 +1,7 @@
+> **Tinykast** is a fork of [Tinycast](https://github.com/abue-ammar/tinycast) that adds compiled-in
+> add-ons and installs beside it as `Tinykast.app`. The fork's own guide is
+> [tinykast/README.md](tinykast/README.md); everything below is upstream's README.
+
 <h1 align="center">
   <a href="https://tinycast.dev"><img src="docs/images/icon.png" alt="Tinycast app icon" width="128" height="128"></a><br>
   Tinycast

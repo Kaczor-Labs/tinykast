@@ -1,0 +1,24 @@
+# Upstream files the fork edits, one path per line. tinykast/check-hygiene.sh fails on a change to
+# any other upstream file, so a new hook is a deliberate line here. Keep each hook to a few lines.
+.github/workflows/coauthors.yml
+.github/workflows/release.yml
+.github/workflows/triage.yml
+AGENTS.md
+NOTICE.md
+README.md
+Tests/TinycastTests/Settings/SettingsHistoryTests.swift
+Tinycast.xcodeproj/project.pbxproj
+Tinycast/App/AppCore+SettingsProcess.swift
+Tinycast/App/AppCore.swift
+Tinycast/App/SharedStateMirror.swift
+Tinycast/Features/DeepLinks/Model/DeepLinkConsentPolicy.swift
+Tinycast/Features/HotKeys/Model/HotKeyAction+EntryID.swift
+Tinycast/Features/HotKeys/Model/HotKeyAction.swift
+Tinycast/Features/HotKeys/Service/HotKeyManager.swift
+Tinycast/Features/Launcher/Service/AppIndex.swift
+Tinycast/Features/Launcher/Service/VisibilityStore.swift
+Tinycast/Features/Launcher/UI/LauncherCoordinator.swift
+Tinycast/Features/Settings/SettingsDetailView.swift
+Tinycast/Features/Settings/SettingsSearchCatalog.swift
+Tinycast/Features/Settings/SettingsTab.swift
+project.yml

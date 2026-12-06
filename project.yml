@@ -1,6 +1,6 @@
 name: Tinycast
 options:
-  bundleIdPrefix: com.abueammar.tinycast
+  bundleIdPrefix: app.tinykast
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
@@ -17,18 +17,18 @@ settings:
     # A stable self-signed identity keeps the Accessibility grant across rebuilds. docs/signing.md
     CODE_SIGN_IDENTITY: "Tinycast Self-Signed"
     SWIFT_STRICT_CONCURRENCY: complete
-    TINYCAST_BUNDLE_IDENTIFIER: com.abueammar.tinycast
-    TINYCAST_URL_SCHEME: tinycast
+    TINYCAST_BUNDLE_IDENTIFIER: app.tinykast
+    TINYCAST_URL_SCHEME: tinykast
     # iCloud needs a profile, so only a build that names one swaps in TinycastCloud.entitlements.
     TINYCAST_ENTITLEMENTS: Tinycast/Tinycast.entitlements
     TINYCAST_PROVISIONING_PROFILE: ""
   configs:
     Debug:
-      TINYCAST_BUNDLE_IDENTIFIER: com.abueammar.tinycast.dev
+      TINYCAST_BUNDLE_IDENTIFIER: app.tinykast.dev
       TINYCAST_CLOUDKIT_ENVIRONMENT: Development
       TINYCAST_APS_ENVIRONMENT: development
       # Its own scheme too, so a link never lands in whichever channel macOS happens to pick.
-      TINYCAST_URL_SCHEME: tinycast-dev
+      TINYCAST_URL_SCHEME: tinykast-dev
       DICTATION_EXECUTABLE_NAME: Tinycast Dev Dictation
     Release:
       DICTATION_EXECUTABLE_NAME: Tinycast Dictation
@@ -115,10 +115,11 @@ targets:
           - "@executable_path/../Frameworks"
         # Pinned: Debug's product name and release.yml's PRODUCT_NAME would rename the module.
         PRODUCT_MODULE_NAME: Tinycast
+        PRODUCT_NAME: Tinykast
       configs:
         # Debug is its own channel, so a local build never corrupts the installed app's state.
         Debug:
-          PRODUCT_NAME: Tinycast Dev
+          PRODUCT_NAME: Tinykast Dev
 
   TinycastTests:
     type: bundle.unit-test
@@ -131,6 +132,10 @@ targets:
       - path: Tests/TinycastTests/Fixtures
         type: folder
         buildPhase: resources
+      # Tinykast: the fork's suites sit beside upstream's folder, so a sync never touches them.
+      - path: Tests
+        includes:
+          - "tk-*.swift"
       # Helper-only: the app never links Vision, PDFKit or Core ML.
       - Tinycast/Features/Clipboard/Service/ClipboardTextExtractor.swift
       - Tinycast/Features/Dictation/Helper/DictationTensor.swift
@@ -145,7 +150,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: "$(TINYCAST_BUNDLE_IDENTIFIER).tests"
         GENERATE_INFOPLIST_FILE: YES
         # Explicit: the host is named after Debug's product, not after its target.
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Tinycast Dev.app/Contents/MacOS/Tinycast Dev"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Tinykast Dev.app/Contents/MacOS/Tinykast Dev"
         BUNDLE_LOADER: "$(TEST_HOST)"
 
   ClipboardTextHelper:

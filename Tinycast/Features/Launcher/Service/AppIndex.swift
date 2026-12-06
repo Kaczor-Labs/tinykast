@@ -399,6 +399,7 @@ final class AppIndex {
     private var customQuickActionEntries: [AppEntry] = []
     private var extensionEntries: [AppEntry] = []
     private var meetingEntries: [AppEntry] = []
+    var tinykastEntries: [AppEntry] = [] { didSet { if tinykastEntries != oldValue { publishEntries() } } }
     /// The catalog's commands a disabled feature hides; the Commands slice is recomputed from it.
     private(set) var hiddenCommands: Set<CommandID> = []
     /// Kept out of launcher search by a "Show in launcher" switch, yet still runnable by shortcut.
@@ -705,7 +706,8 @@ final class AppIndex {
                     + Self.systemActionEntries + windowLayoutEntries + windowRoomEntries
                     + windowCommandEntries
                     + customWindowSizeEntries + customCommandEntries + quickActionEntries
-                    + commandEntries)
+                    + commandEntries
+                    + tinykastEntries)
         guard updated != searchEntries else { return }
         searchEntries = updated
         apps = updated.filter(\.isPrimaryInstallation)
@@ -841,7 +843,7 @@ final class AppIndex {
         }
     }
 
-    private static let ownBundlePrefix = "com.abueammar.tinycast"
+    private static let ownBundlePrefix = "app.tinykast"
 
     private func signals(
         for entry: AppEntry, usage: LauncherRankingStore.Snapshot

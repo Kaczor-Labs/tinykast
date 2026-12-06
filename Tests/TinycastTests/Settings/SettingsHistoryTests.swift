@@ -72,8 +72,8 @@ struct SettingsHistoryTests {
 
     @Test func everyPaneAppearsOnceInTheSidebar() {
         let grouped = SettingsSection.allCases.flatMap(\.tabs)
-        #expect(Set(grouped) == Set(SettingsTab.allCases))
-        #expect(grouped.count == SettingsTab.allCases.count)
+        #expect(Set(grouped) == Set(SettingsTab.listed))
+        #expect(grouped.count == SettingsTab.listed.count)
     }
 
     @Test func selectablePaneIDsAreUniqueAndDistinctFromGroupIDs() {
@@ -84,7 +84,7 @@ struct SettingsHistoryTests {
     }
 
     @Test func theSearchCatalogCoversEveryPane() {
-        #expect(Set(SettingsSearchCatalog.entries.map(\.tab)) == Set(SettingsTab.allCases))
+        #expect(Set(SettingsSearchCatalog.entries.map(\.tab)) == Set(SettingsTab.listed))
     }
 
     @Test func searchResultsHaveUniqueIdentities() {

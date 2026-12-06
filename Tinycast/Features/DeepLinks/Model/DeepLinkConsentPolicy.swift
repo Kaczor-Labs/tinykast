@@ -38,6 +38,8 @@ enum DeepLinkConsentPolicy {
             .windowRoom, .customWindowSize, .quicklink, .quickAction, .appleShortcut, .snippet,
             .extensionCommand:
             true
+        case .tinykastCommand:
+            true
         }
     }
 

@@ -94,6 +94,7 @@ final class VisibilityStore {
         case .togglePalette, .dictation, .quickAction, .customCommand, .windowCommand, .customWindowSize,
             .windowLayout, .windowRoom, .quicklink, .appleShortcut, .snippet, .extensionCommand:
             true
+        case .tinykastCommand: true
         }
     }
 }

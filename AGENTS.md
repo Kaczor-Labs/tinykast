@@ -6,6 +6,36 @@ and an emoji picker. It also **runs Raycast extensions** natively, in JavaScript
 SwiftUI + AppKit, running as an accessory with no Dock icon (`LSUIElement`). Zero third-party
 dependencies.
 
+## This repository is Tinykast, a fork
+
+Tinykast is [abue-ammar/tinycast](https://github.com/abue-ammar/tinycast) plus compiled-in add-ons,
+shipped as its own app (`app.tinykast`). Upstream's `main` merges into `custom` every day, so the
+fork's changes stay small enough to merge without a conflict. Every section below this one is
+upstream's and still holds. The fork's own rules, which `tinykast/check-hygiene.sh` checks:
+
+- **Fork code lives in the fork's folders.** Add-on code goes in `Tinycast/Features/Tinykast/`: the
+  host in `Core/`, each add-on in a sibling folder, registered in `TinykastRegistry.swift`.
+  Automation goes in `tinykast/`, suites in `Tests/tk-*.swift`.
+- **An upstream file changes only as a hook**: a line or two that calls into `Features/Tinykast/`,
+  added as its own line rather than edited into an upstream line, in a file that
+  `tinykast/upstream-hooks.txt` lists.
+- **An add-on reaches the app through its `TinykastContext` only**, and reports through the app's
+  own HUD and dialogs (`TinykastFeedback`). The fork adds no notch or floating-pill surface.
+- **`Model/` purity holds in the fork too.** A file under `Features/*/Model/` or
+  `Features/Tinykast/*/Model/` imports neither AppKit nor SwiftUI.
+- **Nothing private is committed**: no personal or internal project names, hostnames, addresses,
+  home paths or tokens. The repository is written to be public.
+- **Work goes to `origin`, against `custom`.** `main` mirrors upstream and takes no commits, and
+  nothing is sent to upstream.
+- **Fork strings use the `Tinykast` table** (`Features/Tinykast/Tinykast.xcstrings`), so
+  `Localizable.xcstrings` stays upstream's.
+- **Upstream's docs are left as upstream wrote them.** Where they name `Tinycast.app`,
+  `Tinycast Dev.app`, `com.abueammar.tinycast` or `tinycast://`, this fork builds `Tinykast.app`,
+  `Tinykast Dev.app`, `app.tinykast` and `tinykast://`; where they say there is no CI and no test
+  script, the fork has both.
+
+The add-on API, the sync and CI are described in [tinykast/README.md](tinykast/README.md).
+
 ## Posture: modern-first, always
 
 **Tinycast supports macOS 26 and later, with macOS 27 strongly preferred.** Swift 6+ with complete

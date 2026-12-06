@@ -45,6 +45,8 @@ extension AppCore {
             .init(
                 observe: { [calcHistory] in _ = calcHistory.entries },
                 reload: { [calcHistory] in calcHistory.reload() })
+        case .tinykast:
+            tinykast.sharedDomain
         }
     }
 
