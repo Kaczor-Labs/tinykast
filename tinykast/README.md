@@ -20,6 +20,7 @@ Screen Recording instead. Every switch starts off.
 | Hide with ⌘M                           | ⌘M hides the front app instead of minimizing its window.                                               |
 | Show Desktop with F3                   | F3 shows the desktop; a second press brings the windows back.                                          |
 | Quit Protection                        | ⌘Q quits only when held or pressed twice. Finder and ⌘W are left alone.                                |
+| Keyboard backlight                     | Toggle Keyboard Backlight turns it off and back to where it was; Set Keyboard Backlight takes 0 to 100. |
 | Mute microphones with F4 and F5        | F4, F5 and the Dictation key mute every input: its mute switch and its volume. Also two commands.      |
 | Stop Apple Music opening on media keys | Quits Apple Music when a media key, not you, opened it; optionally plays Spotify instead.              |
 | Trackpad middle click                  | A three-finger tap or press is a middle click, paused while Three Finger Drag is on.                   |
@@ -44,6 +45,10 @@ Screen Recording instead. Every switch starts off.
 
 An app that shows another computer (a virtual machine or a remote desktop) keeps ⌘M, and gets a
 confirmed ⌘Q as the key itself rather than as a quit request.
+
+The keyboard backlight commands watch nothing: they ask macOS for the level only while one runs, and
+a Mac with no backlit keyboard gets a message in the HUD. The level a toggle restores is the last one
+that was not zero, or 50% when there is none.
 
 Device priority leaves a device you pick by hand alone until the next one connects or disconnects.
 A device the list has never seen is left alone for two seconds, then ranked first if macOS switched

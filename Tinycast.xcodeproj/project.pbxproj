@@ -591,6 +591,7 @@
 		5B90A314CF4801995EA0EE01 /* ExtensionHostBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38765BC6C35D03659655BD2B /* ExtensionHostBridge.swift */; };
 		5BD43DDF7759A9B038EC183A /* EditorMarkdownStyler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B0904FA3D88C5A61876425B /* EditorMarkdownStyler.swift */; };
 		5BF11E6F921BF8ED5CA10878 /* AutoJoinPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A65353481F5F8684CB8A6BC8 /* AutoJoinPolicy.swift */; };
+		5C4B6F86EDB6BB5B26D7D2FA /* KeyboardBacklightEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7D979D9E56E1096CEBF7839 /* KeyboardBacklightEngine.swift */; };
 		5C68E60413561CC082B73F85 /* TailnetStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC88181C7F49F7730A77760 /* TailnetStatus.swift */; };
 		5C801A9043908577FB99A555 /* DialogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32733B27AE0BD75742D1394F /* DialogView.swift */; };
 		5CA4B45552F689689FBAFA21 /* MCPSecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81C6D5C5A9A1D66BF3A77A8E /* MCPSecretStore.swift */; };
@@ -710,6 +711,7 @@
 		6F6C21AA58EC90FD4BEA1F5C /* TorrentMetainfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92D4FC60A15756E53C69DBB8 /* TorrentMetainfo.swift */; };
 		6FD1F3D46B5B1E92E038C658 /* HotKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F727E6A8868053BEA5120206 /* HotKeyTests.swift */; };
 		70AD359F262CAA35E6FEBD44 /* QuitProtectionModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CC37346F813CC62673508A9 /* QuitProtectionModule.swift */; };
+		711272CB43EE7AD0A2461201 /* tk-keyboard-backlight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D1270174ACF94B9DCF8B423 /* tk-keyboard-backlight.swift */; };
 		7157ABC42BCC8458930FEFDC /* AudioPriorityPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13BB01F171042F1CC10FCAAE /* AudioPriorityPolicy.swift */; };
 		7162EA3B62C477FFDB927E5B /* tk-tailnet-folder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A40C83D084B7F1E947C007B /* tk-tailnet-folder.swift */; };
 		718FA56D496E7C5705F3C03B /* CustomCommandTests+Runner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D93F6F9AA8C0C6905B39BF7 /* CustomCommandTests+Runner.swift */; };
@@ -934,6 +936,7 @@
 		9690D6E5275F3DC92C3B11D2 /* SettingsFileKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFAD3CBED74EA031B58266EC /* SettingsFileKey.swift */; };
 		96BC636877D935C5EB20BF7F /* SnippetsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E06AA30E7BA44BC211B667F /* SnippetsScreen.swift */; };
 		9701CDA3AE6D969FB83D6840 /* WebpageRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1555E6C9FCCF6300928EAAC7 /* WebpageRunner.swift */; };
+		973783EECB294B985C537B58 /* KeyboardBacklightModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4D1741927AF61568459BAA2 /* KeyboardBacklightModule.swift */; };
 		9770B43F64F607D93A2DC368 /* EditorRevealPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76FCE143FEFCCD223EE8D3ED /* EditorRevealPolicy.swift */; };
 		978FE09E53A632B1473DC5D3 /* MCPOAuthListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98310BAA8713A12DF56F19D7 /* MCPOAuthListener.swift */; };
 		97D6BF3EADFFC99B44759CED /* TinykastRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8799979F21ECBF26821971FF /* TinykastRegistry.swift */; };
@@ -1335,6 +1338,7 @@
 		D7D64420DB66877CF2DE8153 /* ScreenshotRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7484467608CCA0FB9AE489B5 /* ScreenshotRequest.swift */; };
 		D80E97D9BD8811C02262CD40 /* SnippetsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7247FCB0F2E7D989782BAA /* SnippetsTests.swift */; };
 		D838EC566F52EA69159DE1B7 /* NotesEditorTests+Layout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BE1B678FD4130730A9E7701 /* NotesEditorTests+Layout.swift */; };
+		D8510CD5C93143F901B401A6 /* KeyboardBacklightSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310044CC9256EA8A6C61F461 /* KeyboardBacklightSystem.swift */; };
 		D8623CD4E2AE3FF442F586C4 /* EditorWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9B02C111DEEDD0675A0A94E /* EditorWindowController.swift */; };
 		D86B4B5D21EDBAFFFEF1BC89 /* EditorMarkdownTypography.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16F28A0405D3C79EB5174100 /* EditorMarkdownTypography.swift */; };
 		D8920E269F084AB7F8C25C64 /* GreenMaximizeClick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E0A184F332E4194479D886A /* GreenMaximizeClick.swift */; };
@@ -1460,6 +1464,7 @@
 		EA077323DE71DAF8FE17693C /* CalendarCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FC504A12A2D9CC00B502D9E /* CalendarCoordinator.swift */; };
 		EA11F318540A70F74A263C71 /* PDFSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310F316AA01FA5AFC042E303 /* PDFSurface.swift */; };
 		EA2587800F2CA347788C6F8C /* UninstallScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0508EBDFD6E59370AB2E5B7 /* UninstallScreen.swift */; };
+		EA2D35E5BB3ADEE7A10E6C05 /* KeyboardBacklightAddon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DB0511AD39F2FE7B58341AA /* KeyboardBacklightAddon.swift */; };
 		EA66723D4BA84D0F12646C4C /* tk-spotify-supervisor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CDA8BD2922B15DEAEAE9403 /* tk-spotify-supervisor.swift */; };
 		EA70D04C4A73E7BAF53CCF40 /* MeetingDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4462AB0E866F02397B57EC6 /* MeetingDetails.swift */; };
 		EA89498DA03BDFA3858144BF /* AppActionsMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C045C66BB654E4CB407A673 /* AppActionsMenu.swift */; };
@@ -2002,6 +2007,7 @@
 		301BA9123035D6BFB808F763 /* SnippetKeywordListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetKeywordListener.swift; sourceTree = "<group>"; };
 		30712AF270CDA8D67F6C5E83 /* HyperKeyDiagnostics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HyperKeyDiagnostics.swift; sourceTree = "<group>"; };
 		30BBF211CE6A076EAF8D6C33 /* ExtensionManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionManifest.swift; sourceTree = "<group>"; };
+		310044CC9256EA8A6C61F461 /* KeyboardBacklightSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBacklightSystem.swift; sourceTree = "<group>"; };
 		310F316AA01FA5AFC042E303 /* PDFSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFSurface.swift; sourceTree = "<group>"; };
 		3111655F925234368AA7EE31 /* ExtensionMenuBarSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionMenuBarSnapshot.swift; sourceTree = "<group>"; };
 		3118993CF969EAAE847768EA /* BackupArchiveTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupArchiveTests.swift; sourceTree = "<group>"; };
@@ -2084,6 +2090,7 @@
 		3C504229760FFFFA9D8A7799 /* SettingsHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistory.swift; sourceTree = "<group>"; };
 		3C8C4E3001CC7C40ABF40560 /* TinykastMediaKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinykastMediaKey.swift; sourceTree = "<group>"; };
 		3CCFA4E0390F4110233FB9CD /* CalcTests+Dates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CalcTests+Dates.swift"; sourceTree = "<group>"; };
+		3DB0511AD39F2FE7B58341AA /* KeyboardBacklightAddon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBacklightAddon.swift; sourceTree = "<group>"; };
 		3E16AEF81320A101E384098E /* KeyShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyShortcut.swift; sourceTree = "<group>"; };
 		3E4A7E45F7D1CC5FB8868715 /* SearchScopes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchScopes.swift; sourceTree = "<group>"; };
 		3E81B4C409EBB4D3D0DECD47 /* CalcGrowth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalcGrowth.swift; sourceTree = "<group>"; };
@@ -2578,6 +2585,7 @@
 		8CBD6D8BC6951A482BDF6169 /* SettingsCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsCoordinator.swift; sourceTree = "<group>"; };
 		8CD7591D273A6484DD48018A /* RaycastImportReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaycastImportReader.swift; sourceTree = "<group>"; };
 		8D0371F4748011D45C185444 /* TextTranslator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextTranslator.swift; sourceTree = "<group>"; };
+		8D1270174ACF94B9DCF8B423 /* tk-keyboard-backlight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tk-keyboard-backlight.swift"; sourceTree = "<group>"; };
 		8D7D18BE38D2CD54CE6AB6DC /* ClipboardTextExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardTextExtractor.swift; sourceTree = "<group>"; };
 		8D828A989EED1A0706386F59 /* ChatPresetStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatPresetStore.swift; sourceTree = "<group>"; };
 		8DA2EC0303BFCB1212E69B54 /* AISettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AISettingsView.swift; sourceTree = "<group>"; };
@@ -3035,6 +3043,7 @@
 		D43F1080FB443A1D0616790E /* FavoritesStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FavoritesStore.swift; sourceTree = "<group>"; };
 		D4462AB0E866F02397B57EC6 /* MeetingDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingDetails.swift; sourceTree = "<group>"; };
 		D4BE439C09A3CFDFEFBEEDA2 /* DownloadRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadRunner.swift; sourceTree = "<group>"; };
+		D4D1741927AF61568459BAA2 /* KeyboardBacklightModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBacklightModule.swift; sourceTree = "<group>"; };
 		D558FDBE73563E4292E388DD /* DictationVolumeSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationVolumeSnapshot.swift; sourceTree = "<group>"; };
 		D5867A197B2AE1DD78E539FF /* HyperKeyEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HyperKeyEngineTests.swift; sourceTree = "<group>"; };
 		D5870C37FFC77A9B53CA5764 /* TextDiffEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextDiffEngine.swift; sourceTree = "<group>"; };
@@ -3237,6 +3246,7 @@
 		F727E6A8868053BEA5120206 /* HotKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyTests.swift; sourceTree = "<group>"; };
 		F7420F642776452B469182D0 /* FileSearchResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSearchResult.swift; sourceTree = "<group>"; };
 		F77C33137CB9898374C4BE07 /* MediaArguments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaArguments.swift; sourceTree = "<group>"; };
+		F7D979D9E56E1096CEBF7839 /* KeyboardBacklightEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBacklightEngine.swift; sourceTree = "<group>"; };
 		F7EFE2C8A212D6979C43E9F7 /* RightClick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RightClick.swift; sourceTree = "<group>"; };
 		F81A385A824D02C1466F8BF8 /* CustomWindowSizesSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomWindowSizesSection.swift; sourceTree = "<group>"; };
 		F85C82C66132C7723272E873 /* ExtensionGridGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionGridGeometry.swift; sourceTree = "<group>"; };
@@ -4404,6 +4414,7 @@
 				7F8095AAB7F8BECA125E0D58 /* tk-editor-support.swift */,
 				58A6C47E04B84840C4D70E38 /* tk-editor-watch.swift */,
 				55F86BF393C6DA71513A5074 /* tk-finder-tools.swift */,
+				8D1270174ACF94B9DCF8B423 /* tk-keyboard-backlight.swift */,
 				0C0F382B8E7EFE47E3AC206F /* tk-keyboard.swift */,
 				BDC5BBF2469246FC1486CDC3 /* tk-microphone.swift */,
 				715526F2868C98E9A9626095 /* tk-music-block.swift */,
@@ -4556,6 +4567,15 @@
 				7B711492A6DA473E6DC9646C /* RaycastImportSelection.swift */,
 			);
 			path = Settings;
+			sourceTree = "<group>";
+		};
+		5C9AD34F887DD1A424C05F7A /* Service */ = {
+			isa = PBXGroup;
+			children = (
+				D4D1741927AF61568459BAA2 /* KeyboardBacklightModule.swift */,
+				310044CC9256EA8A6C61F461 /* KeyboardBacklightSystem.swift */,
+			);
+			path = Service;
 			sourceTree = "<group>";
 		};
 		5D40AA3C86B7CBA2F3B5A7AE /* Settings */ = {
@@ -4988,6 +5008,7 @@
 				874238F60FEFC0C290557731 /* FinderTools */,
 				2D2A753173989F8E1D3575C2 /* GreenMaximize */,
 				CC91A083797A1B23B350D40F /* HideCommandM */,
+				A38009F5334391A90D3BB995 /* KeyboardBacklight */,
 				95F19AD5C378E3114DF2EF47 /* Microphone */,
 				7832B87D9260690C36320AEA /* MiddleClick */,
 				941AEF31C759D632FD728F59 /* MusicBlock */,
@@ -5782,6 +5803,16 @@
 				C5941CE8F08FD5986FED12E9 /* QuickActionsSettingsView.swift */,
 			);
 			path = Settings;
+			sourceTree = "<group>";
+		};
+		A38009F5334391A90D3BB995 /* KeyboardBacklight */ = {
+			isa = PBXGroup;
+			children = (
+				E80E37A1AB3AA6690C293AB9 /* Model */,
+				5C9AD34F887DD1A424C05F7A /* Service */,
+				3DB0511AD39F2FE7B58341AA /* KeyboardBacklightAddon.swift */,
+			);
+			path = KeyboardBacklight;
 			sourceTree = "<group>";
 		};
 		A4BE2A27D71EDA81D3336B09 /* UI */ = {
@@ -6721,6 +6752,14 @@
 				C8029D4CE898FB9A481E8FC8 /* DeepLinkTests.swift */,
 			);
 			path = DeepLinks;
+			sourceTree = "<group>";
+		};
+		E80E37A1AB3AA6690C293AB9 /* Model */ = {
+			isa = PBXGroup;
+			children = (
+				F7D979D9E56E1096CEBF7839 /* KeyboardBacklightEngine.swift */,
+			);
+			path = Model;
 			sourceTree = "<group>";
 		};
 		E97AA71EC427088D2EB6CDE6 /* Settings */ = {
@@ -7949,6 +7988,10 @@
 				77B844F1AA3C2E6A5FFA3FAE /* JobOutput.swift in Sources */,
 				8855C67C7EE196E3F9EDE778 /* KeyCapChip.swift in Sources */,
 				AE3144FCC55FADC48955D17A /* KeyShortcut.swift in Sources */,
+				EA2D35E5BB3ADEE7A10E6C05 /* KeyboardBacklightAddon.swift in Sources */,
+				5C4B6F86EDB6BB5B26D7D2FA /* KeyboardBacklightEngine.swift in Sources */,
+				973783EECB294B985C537B58 /* KeyboardBacklightModule.swift in Sources */,
+				D8510CD5C93143F901B401A6 /* KeyboardBacklightSystem.swift in Sources */,
 				A239EDD9C83ED3D8250D2F9F /* KeyboardFocus.swift in Sources */,
 				A8F34B293EDC769BE6C643B9 /* KeyboardRemapper.swift in Sources */,
 				067A064C013F0F66208E7DB1 /* KeychainSecretStore.swift in Sources */,
@@ -8827,6 +8870,7 @@
 				8837E207B2578C5C58557C80 /* tk-editor-support.swift in Sources */,
 				F2683C4203C87FEA045AC1B0 /* tk-editor-watch.swift in Sources */,
 				D576A23DE5BFB581CD492B30 /* tk-finder-tools.swift in Sources */,
+				711272CB43EE7AD0A2461201 /* tk-keyboard-backlight.swift in Sources */,
 				F0AFEC6D1E8BACA8F863D43B /* tk-keyboard.swift in Sources */,
 				F681C1F243FC5018C6663045 /* tk-microphone.swift in Sources */,
 				23B2F9E628756A83A579D3E0 /* tk-music-block.swift in Sources */,

@@ -35,7 +35,7 @@ permissions of each are in the [manual](tinykast/README.md#add-ons).
 
 | Family               | What it does                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Keyboard and windows | ⌘M hides the app, F3 shows the desktop, ⌘Q asks twice, F4 and F5 mute microphones, the green button maximizes, a three-finger tap is a middle click, and media keys stop opening Apple Music. |
+| Keyboard and windows | ⌘M hides the app, F3 shows the desktop, ⌘Q asks twice, F4 and F5 mute microphones, the green button maximizes, a three-finger tap is a middle click, media keys stop opening Apple Music, and commands toggle or set the keyboard backlight. |
 | Audio                | Switches to the highest-ranked connected output and microphone, and sets AirPods and Beats noise control from the launcher. |
 | Finder and clipboard | ⌘X then ⌘V moves files, ⌘V saves a copied image as a file, and commands copy paths, paste plain text, generate a password and AirDrop the selection. |
 | [Downloads](tinykast/README.md#downloads) | Downloads video, audio and transcripts, saves webpages as Markdown, distills links into notes, runs torrents, and can split aria2c across Wi-Fi and a plugged-in iPhone. |
