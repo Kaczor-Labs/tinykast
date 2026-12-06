@@ -8,12 +8,14 @@ struct BitwardenSetup: Sendable {
     let release: @Sendable () -> Void
 }
 
-/// The system side of Bitwarden, injected so a suite can fake `bw`, the folders and the clock.
+/// The system side of Bitwarden, injected so a suite can fake `bw`, the folders, the board and the clock.
 struct BitwardenSystem: Sendable {
     var prepare: @MainActor @Sendable () -> Result<BitwardenSetup, BitwardenErrorCode>
     var now: @Sendable () -> ContinuousClock.Instant
     /// Returns at `deadline`; throws when its task is cancelled.
     var sleep: @Sendable (_ deadline: ContinuousClock.Instant) async throws -> Void
+    var pasteboard: @MainActor @Sendable () -> any SecretPasteboardTarget
+    var notificationCenters: @MainActor @Sendable () -> BitwardenLockMonitor.Centers
 }
 
 extension BitwardenErrorCode: Error {}

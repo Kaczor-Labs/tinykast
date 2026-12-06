@@ -40,6 +40,7 @@ struct BitwardenCLITests {
                     echo go > "$d/started"
                     exec /bin/sleep 30 ;;
                 lock) echo "Your vault is locked." ;;
+                get) printf '{"login":{"username":"fixture.user","password":"fixture-password-one"}}' ;;
                 esac
                 """.write(to: script, atomically: true, encoding: .utf8)
             try mode.write(to: dir.appending(path: "mode"), atomically: true, encoding: .utf8)
@@ -285,7 +286,8 @@ struct BitwardenCLITests {
         try Self.executable(tools.appending(path: "-i"), "#!/bin/sh\n")
         let script = scratch.url.appending(path: "bw")
         for line in ["#!/usr/bin/env FOO=bar fakenode", "#!/usr/bin/env -i fakenode", "#!/usr/bin/env -u X fakenode",
-                     "#!/usr/bin/env", "#!/usr/bin/env -S"] {
+                     "#!/usr/bin/env", "#!/usr/bin/env -S", "#!/usr/bin/env -- -S fakenode",
+                     "#!/usr/bin/env -S -S fakenode"] {
             try Self.executable(script, line + "\n")
             #expect(throws: BitwardenErrorCode.binaryUnsafe, "\(line)") {
                 try BitwardenBinary.resolve(candidates: [script.path(percentEncoded: false)], owner: getuid(),
@@ -316,5 +318,22 @@ struct BitwardenCLITests {
             try await fake.cli.run(.unlock, session: nil, input: wiped)
         }
         #expect(fake.text("argv.log") == "unlock --raw --nointeraction --passwordfile /dev/fd/0\n")
+    }
+
+    @Test func fetchesPutOnlyTheUUIDInArgvAndTheSessionInTheEnvironment() async throws {
+        let fake = try FakeCLI("get")
+        let id = "0E9C5A3C-0D41-4F3E-9E8A-111111111111"
+        let item = try #require(BitwardenCommand.getItem(id))
+        let data = try await fake.cli.run(item, session: Self.session, input: nil)
+        #expect(BitwardenSecretReader.field(.password, from: data) == "fixture-password-one")
+        _ = try await fake.cli.run(try #require(BitwardenCommand.getTotp(id)), session: Self.session, input: nil)
+
+        let lower = id.lowercased()
+        #expect(fake.text("argv.log") == "get item \(lower)\nget totp \(lower)\n")
+        #expect(fake.environment("get")["BW_SESSION"] == Self.session)
+        let appData = fake.scratch.url.appending(path: "appdata")
+        let files = FileManager.default.enumerator(at: appData, includingPropertiesForKeys: nil)?.allObjects ?? []
+        #expect(files.isEmpty)
+        #expect(!fake.text("argv.log").contains("fixture") && !fake.text("argv.log").contains(Self.session))
     }
 }

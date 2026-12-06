@@ -317,4 +317,49 @@ struct BitwardenModelTests {
         queue.withdraw(gone)
         #expect(queue.finish(running) == kept)
     }
+
+    // MARK: PR 2: wake, fetches, one field
+
+    @Test func wakeRelocksOnlyAnUnconfirmedLockAndChecksTheLimitsFirst() {
+        var state = State()
+        _ = state.handle(.start, now: Self.t0)
+        _ = state.handle(.lockFinished(generation: 1, ok: false), now: Self.t0)
+        _ = state.handle(.probed(generation: 1, nil), now: Self.t0)
+        #expect(state.handle(.woke, now: Self.t0) == [.lockCLI(generation: 1)])
+        _ = state.handle(.lockFinished(generation: 1, ok: true), now: Self.t0)
+        #expect(state.handle(.woke, now: Self.t0).isEmpty)
+
+        var open = Self.unlocked(policy: BitwardenLockPolicy(idle: .seconds(60), maxAge: .seconds(600)))
+        #expect(open.handle(.woke, now: Self.t0 + .seconds(30)).isEmpty)
+        let effects = open.handle(.woke, now: Self.t0 + .seconds(61))
+        #expect(effects.first == .wipe && open.phase == .locked)
+    }
+
+    @Test func getTotpTakesAUUIDAndTheSessionAndLoginIsQuotedForTheShell() throws {
+        let command = try #require(BitwardenCommand.getTotp("0E9C5A3C-0D41-4F3E-9E8A-111111111111"))
+        #expect(command.arguments == ["get", "totp", "0e9c5a3c-0d41-4f3e-9e8a-111111111111"])
+        #expect(command.environment(appData: "/d", home: "/h", session: Self.session)["BW_SESSION"] == Self.session)
+        #expect(BitwardenCommand.getTotp("Example Mail") == nil)
+        #expect(BitwardenCommand.loginLine(appData: "/a b/it's") == "BITWARDENCLI_APPDATA_DIR='/a b/it'\\''s' bw login")
+    }
+
+    @Test func theSecretReaderReturnsOnlyTheFieldAskedFor() {
+        let item = Data("""
+            {"id":"x","notes":"fixture-note-secret","login":{"username":"fixture.user",
+             "password":"fixture-password-one","totp":"otpauth://totp/x?secret=FIXTURESEEDAAAAA"}}
+            """.utf8)
+        #expect(BitwardenSecretReader.field(.password, from: item) == "fixture-password-one")
+        #expect(BitwardenSecretReader.field(.username, from: item) == "fixture.user")
+        #expect(BitwardenSecretReader.field(.totp, from: item)?.hasPrefix("otpauth://") == true)
+        #expect(BitwardenSecretReader.field(.password, from: Data(#"{"login":{"password":""}}"#.utf8)) == nil)
+        #expect(BitwardenSecretReader.field(.password, from: Data(#"{"login":null}"#.utf8)) == nil)
+        #expect(BitwardenSecretReader.field(.password, from: Data("{".utf8)) == nil)
+
+        var data = item
+        BitwardenSecretReader.wipe(&data)
+        #expect(data.isEmpty)
+        #expect(BitwardenSecretReader.code(from: Data("123456\n".utf8)) == "123456")
+        #expect(BitwardenSecretReader.code(from: Data("YRGQJ".utf8)) == "YRGQJ")
+        #expect(BitwardenSecretReader.code(from: Data("not a code".utf8)) == nil)
+    }
 }

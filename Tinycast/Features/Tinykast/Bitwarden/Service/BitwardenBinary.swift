@@ -31,7 +31,8 @@ struct BitwardenBinary: Sendable, Equatable {
         }
         var interpreter = words.removeFirst()
         if interpreter == "/usr/bin/env" {
-            while let flag = words.first, flag == "-S" || flag == "--" { words.removeFirst() }
+            if words.first == "-S" { words.removeFirst() }
+            if words.first == "--" { words.removeFirst() }
             guard let name = words.first, !name.hasPrefix("-"), !name.contains("="), !name.contains("/") else {
                 throw .binaryUnsafe
             }

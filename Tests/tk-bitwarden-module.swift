@@ -43,6 +43,7 @@ private final class FakeBitwarden: BitwardenBackend {
 
     struct Call: Sendable, Equatable {
         let name: String
+        let arguments: [String]
         let session: String?
         let input: [UInt8]?
     }
@@ -57,7 +58,8 @@ private final class FakeBitwarden: BitwardenBackend {
             "unlock": .reply(Data(BitwardenModuleTests.session.utf8)),
             "lock": .reply(Data()),
             "sync": .reply(Data()),
-            "list": .reply(BitwardenModelTests.vault)
+            "list": .reply(BitwardenModelTests.vault),
+            "get item": .reply(BitwardenModuleTests.item)
         ]
         all.merge(behaviours) { $1 }
         state.withLock { $0.behaviours = all }
@@ -69,10 +71,11 @@ private final class FakeBitwarden: BitwardenBackend {
     func set(_ name: String, _ behaviour: Behaviour) { state.withLock { $0.behaviours[name] = behaviour } }
 
     func run(_ command: BitwardenCommand, session: String?, input: BitwardenPasswordLine?) async throws -> Data {
-        let name = command.arguments[0]
+        let arguments = command.arguments
+        let name = arguments[0] == "get" ? arguments.prefix(2).joined(separator: " ") : arguments[0]
         let bytes = try input?.withBytes { $0 }
         let behaviour = state.withLock { state in
-            state.calls.append(Call(name: name, session: session, input: bytes))
+            state.calls.append(Call(name: name, arguments: arguments, session: session, input: bytes))
             return state.behaviours[name] ?? .reply(Data())
         }
         signals.open("started:\(name)")
@@ -125,6 +128,17 @@ private final class FakeTime: Sendable {
 @Suite(.timeLimit(.minutes(1)))
 struct BitwardenModuleTests {
     nonisolated static let session = "c2Vzc2lvbktleUZpeHR1cmVBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWjAxMjM0NTY3"
+    nonisolated static let repromptSession = "UmVwcm9tcHRTZXNzaW9uRml4dHVyZTAxMjM0NTY3ODlhYmNkZWY"
+    nonisolated static let mail = "0e9c5a3c-0d41-4f3e-9e8a-111111111111"
+    nonisolated static let bank = "0e9c5a3c-0d41-4f3e-9e8a-222222222222"
+    nonisolated static let seed = "otpauth://totp/x?secret=FIXTURESEEDAAAAA"
+    nonisolated static func item(totp: String = seed) -> Data {
+        Data("""
+            {"id":"\(mail)","type":1,"name":"Example Mail","notes":"fixture-note-secret",
+             "login":{"username":"fixture.user","password":"fixture-password-one","totp":"\(totp)"}}
+            """.utf8)
+    }
+    nonisolated static var item: Data { item() }
 
     private let scratch: ScratchDefaults
     private let folder: ScratchDirectory
@@ -132,6 +146,10 @@ struct BitwardenModuleTests {
     private let time = FakeTime()
     private let context: TinykastContext
     private let module: BitwardenModule
+    private let board = BitwardenFakeBoard()
+    private let hooks = BitwardenHookLog()
+    private let workspace = NotificationCenter()
+    private let distributed = NotificationCenter()
 
     init() throws { try self.init([:], setup: nil) }
 
@@ -139,13 +157,21 @@ struct BitwardenModuleTests {
         scratch = try ScratchDefaults("tinykast-bitwarden")
         folder = try ScratchDirectory("bitwarden-module")
         backend = FakeBitwarden(behaviours)
+        let hooks = hooks
+        var feedback = TinykastFeedback()
+        feedback.message = { text, _ in hooks.lines.append("message:\(text)") }
+        var services = TinykastServices()
+        services.prepareClipboardWrite = { hooks.lines.append("prepare") }
+        services.didWriteClipboard = { hooks.lines.append("did:\($0)") }
         context = TinykastContext(
             switchStore: TinykastSwitchStore(defaults: scratch.defaults, switches: BitwardenAddon.switches),
-            values: TinykastValueStore(defaults: scratch.defaults), feedback: TinykastFeedback(), hub: .unavailable,
-            now: { Date(timeIntervalSince1970: 1000) }, onTapsChanged: {}, onCommandsChanged: {})
+            values: TinykastValueStore(defaults: scratch.defaults), feedback: feedback, services: services,
+            hub: .unavailable, now: { Date(timeIntervalSince1970: 1000) }, onTapsChanged: {}, onCommandsChanged: {})
         let backend = backend
         let time = time
         let appData = folder.url
+        let board = board
+        let centers = BitwardenLockMonitor.Centers(workspace: workspace, distributed: distributed)
         module = BitwardenModule(
             context: context,
             system: BitwardenSystem(
@@ -156,7 +182,9 @@ struct BitwardenModuleTests {
                     })
                 },
                 now: { time.now },
-                sleep: { _ in try await time.sleep() }),
+                sleep: { _ in try await time.sleep() },
+                pasteboard: { board },
+                notificationCenters: { centers }),
             policy: BitwardenLockPolicy(idle: .seconds(300), maxAge: .seconds(3600)))
     }
 
@@ -312,5 +340,270 @@ struct BitwardenModuleTests {
         #expect(window.sharingType != .none)
         window.contentView?.addSubview(BitwardenWindowGuardView())
         #expect(window.sharingType == .none)
+    }
+
+    private func copied(_ field: BitwardenField, _ id: String = mail) async {
+        let writes = board.log.filter { $0 == "write" }.count
+        module.copy(field, itemID: id)
+        await until { board.log.filter { $0 == "write" }.count > writes }
+    }
+
+    // MARK: Copy and auto-clear (M2, M3)
+
+    @Test func aPasswordIsFetchedOnDemandCopiedConcealedAndClearedAtTheDeadline() async {
+        await unlocked()
+        await time.signals.wait("slept-1")
+        await copied(.password)
+
+        let get = backend.calls.last
+        #expect(get?.arguments == ["get", "item", Self.mail] && get?.session == Self.session)
+        #expect(board.string == "fixture-password-one")
+        #expect(board.log == ["prepare:currentHostOnly", "write"])
+        #expect(Set(board.contents.keys).isSuperset(of: SecretPasteboard.markers.map(\.rawValue)))
+        #expect(hooks.lines.prefix(2) == ["prepare", "did:\(board.changeCount)"])
+        #expect(!hooks.lines.contains { $0.contains("fixture-password") })
+
+        await time.signals.wait("slept-2")
+        time.advance(.seconds(20))
+        time.signals.open("fire-2")
+        await until { board.log.last == "clear" }
+        #expect(board.string == nil && module.state.phase == .unlocked)
+    }
+
+    @Test func aNewerCopyByAnotherAppIsNeverCleared() async {
+        await unlocked()
+        await time.signals.wait("slept-1")
+        await copied(.password)
+        await time.signals.wait("slept-2")
+        board.anotherAppCopies()
+        time.advance(.seconds(20))
+        time.signals.open("fire-2")
+        module.lock()
+        #expect(!board.log.contains("clear") && board.string == "someone else")
+    }
+
+    @Test func aLockClearsOurCopyAtOnceWhenTheDelayIsNever() async {
+        context.values.set(ClipboardClearPolicy.never, for: ClipboardClearPolicy.settingKey)
+        await unlocked()
+        await copied(.password)
+        module.lock()
+        #expect(board.log.last == "clear")
+    }
+
+    @Test func theUsernameComesFromTheIndexWithoutAFetch() async {
+        await unlocked()
+        let calls = backend.calls.count
+        await copied(.username)
+        #expect(board.string == "fixture.user" && backend.calls.count == calls)
+    }
+
+    @Test func aFetchPastTheMaxAgeLocksInsteadOfFetching() async {
+        await unlocked()
+        time.advance(.seconds(3601))
+        module.copy(.password, itemID: Self.mail)
+        #expect(module.state.phase == .locked && module.indexCount == 0)
+        #expect(!backend.names.contains("get item"))
+        await until { !module.state.lockPending }
+    }
+
+    @Test func aSecretThatArrivesAfterALockIsDroppedUnread() async throws {
+        let suite = try BitwardenModuleTests(["get item": .late(Self.item)])
+        await suite.unlocked()
+        suite.module.copy(.password, itemID: Self.mail)
+        await suite.backend.signals.wait("started:get item")
+        suite.module.lock()
+        suite.backend.signals.open("release:get item")
+        await suite.until { !suite.module.state.lockPending }
+        #expect(!suite.board.log.contains("write"))
+    }
+
+    // MARK: TOTP
+
+    @Test func aShownCodeIsMadeFromTheSeedInRAMAndDroppedOnSelectionChangeAndClose() async throws {
+        await unlocked()
+        module.showCode(itemID: Self.mail)
+        await until { module.codeItemID == Self.mail }
+        let uri = try #require(OTPAuthURI.parse(Self.seed))
+        let at = Date(timeIntervalSince1970: 1000)
+        #expect(module.codeReading(at: at) == BitwardenCodeReading(
+            code: TOTPGenerator.code(uri, at: at), remaining: TOTPGenerator.remaining(period: 30, at: at)))
+
+        let calls = backend.calls.count
+        await copied(.totp)
+        #expect(board.string == TOTPGenerator.code(uri, at: at) && backend.calls.count == calls)
+
+        module.selection = "0e9c5a3c-0d41-4f3e-9e8a-333333333333"
+        #expect(module.codeItemID == nil && module.codeReading(at: at) == nil)
+        module.selection = Self.mail
+        module.showCode(itemID: Self.mail)
+        await until { module.codeItemID == Self.mail }
+        module.pickerClosed()
+        #expect(module.codeItemID == nil && module.codeReading(at: at) == nil)
+    }
+
+    @Test func aSeedTheParserCannotReadFallsBackToBwGetTotp() async throws {
+        let suite = try BitwardenModuleTests([
+            "get item": .reply(Self.item(totp: "fixture-unknown-format:abc")), "get totp": .reply(Data("123456\n".utf8))
+        ])
+        await suite.unlocked()
+        await suite.copied(.totp)
+        #expect(suite.backend.names.suffix(2) == ["get item", "get totp"])
+        #expect(suite.backend.calls.last?.arguments == ["get", "totp", Self.mail])
+        #expect(suite.board.string == "123456")
+    }
+
+    // MARK: Reprompt
+
+    @Test func aRepromptItemAsksForThePasswordAgainOnStandardInputBeforeAnyFetch() async throws {
+        await unlocked()
+        module.copy(.password, itemID: Self.bank)
+        #expect(module.reprompt == BitwardenRequest(itemID: Self.bank, action: .copy(.password)))
+        #expect(!backend.names.contains("get item"))
+
+        module.confirmReprompt(password: "two\nlines")
+        #expect(module.repromptError == .invalidPassword)
+
+        backend.set("unlock", .fail(.wrongPassword))
+        module.confirmReprompt(password: "wrong-password")
+        await until { module.repromptError == .wrongPassword }
+        #expect(!backend.names.contains("get item") && module.state.phase == .unlocked)
+
+        backend.set("unlock", .reply(Data(Self.repromptSession.utf8)))
+        module.confirmReprompt(password: "right-password")
+        await until { board.log.contains("write") }
+        let unlock = try #require(backend.calls.last { $0.name == "unlock" })
+        #expect(unlock.input == Array("right-password\n".utf8) && unlock.session == nil)
+        #expect(backend.calls.last?.name == "get item")
+        #expect(backend.calls.last?.session == Self.repromptSession)
+        #expect(module.reprompt == nil)
+    }
+
+    // MARK: System lock hooks (M7)
+
+    @Test func sleepWipesEverythingInsideTheCallbackBeforeBwLockReturns() async {
+        await unlocked()
+        module.showCode(itemID: Self.mail)
+        await until { module.codeItemID == Self.mail }
+        await copied(.password)
+        backend.set("lock", .late(Data()))
+        let locks = backend.names.filter { $0 == "lock" }.count
+
+        workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+
+        #expect(module.state.phase == .locked && module.state.lockPending)
+        #expect(module.indexCount == 0 && module.results.isEmpty && module.selection == nil)
+        #expect(module.codeItemID == nil && module.codeReading(at: Date(timeIntervalSince1970: 1000)) == nil)
+        #expect(board.log.last == "clear")
+        #expect(backend.names.filter { $0 == "lock" }.count == locks)
+        backend.signals.open("release:lock")
+        await until { !module.state.lockPending }
+    }
+
+    @Test(arguments: [
+        (true, NSWorkspace.screensDidSleepNotification), (true, NSWorkspace.sessionDidResignActiveNotification),
+        (false, Notification.Name("com.apple.screenIsLocked")),
+        (false, Notification.Name("com.apple.screensaver.didstart"))
+    ])
+    func everyHardLockSourceLocksAtOnce(_ fromWorkspace: Bool, _ name: Notification.Name) async {
+        await unlocked()
+        (fromWorkspace ? workspace : distributed).post(name: name, object: nil)
+        #expect(module.state.phase == .locked && module.indexCount == 0)
+        await until { !module.state.lockPending }
+    }
+
+    @Test func wakeAfterAnUnconfirmedLockRunsBwLockAgainBeforeAnythingElse() async {
+        await unlocked()
+        backend.set("lock", .fail(.timedOut))
+        let locks = backend.names.filter { $0 == "lock" }.count
+        workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+        await until { module.state.lockPending && backend.names.filter { $0 == "lock" }.count > locks }
+        let calls = backend.calls.count
+        backend.set("lock", .reply(Data()))
+
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+
+        await until { !module.state.lockPending }
+        #expect(backend.names.dropFirst(calls).first == "lock")
+    }
+
+    @Test func wakePastTheIdleLimitLocksAtOnce() async {
+        await unlocked()
+        time.advance(.seconds(301))
+        workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+        #expect(module.state.phase == .locked && module.indexCount == 0)
+        await until { !module.state.lockPending }
+    }
+
+    @Test func switchingOffStopsListeningToTheSystem() async {
+        await unlocked()
+        module.stop()
+        await until { !module.state.lockPending }
+        let calls = backend.calls.count
+        workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
+        #expect(backend.calls.count == calls)
+    }
+
+    @Test func closingThePickerWindowTellsTheModule() async {
+        await unlocked()
+        module.showCode(itemID: Self.mail)
+        await until { module.codeItemID == Self.mail }
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 10, height: 10), styleMask: [.titled],
+                              backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let guardView = BitwardenWindowGuardView()
+        guardView.onClose = { [module] in module.pickerClosed() }
+        window.contentView?.addSubview(guardView)
+        window.close()
+        #expect(module.codeItemID == nil)
+    }
+
+    // MARK: Leftovers and Settings (M4, M6)
+
+    @Test func aFullCycleLeavesNoSecretInFilesValuesOrMessages() async throws {
+        await unlocked()
+        module.showCode(itemID: Self.mail)
+        await until { module.codeItemID == Self.mail }
+        await copied(.password)
+        module.lock()
+        await until { !module.state.lockPending }
+
+        var text = hooks.lines.joined(separator: "\n")
+        text += scratch.defaults.dictionaryRepresentation().filter { $0.key.hasPrefix("bitwarden.") }
+            .map { "\($0.key)=\($0.value)" }.joined(separator: "\n")
+        let files = FileManager.default.enumerator(at: folder.url, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL } ?? []
+        for file in files { text += (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
+        for leak in BitwardenModelTests.secrets + ["Example Mail", "fixture-account", Self.session] {
+            #expect(!text.contains(leak), "\(leak)")
+        }
+    }
+
+    @Test func settingsReadOnlyThePublishedStatusKeys() async throws {
+        await started()
+        var asked: [String] = []
+        let status = BitwardenStatus { key in
+            asked.append(key)
+            return context.values.string(key)
+        }
+        #expect(status?.state == .locked && status?.bwVersion == "2025.1.3")
+        #expect(Set(asked) == [
+            BitwardenStatus.stateKey, BitwardenStatus.versionKey, BitwardenStatus.lastErrorKey,
+            BitwardenStatus.updatedAtKey
+        ])
+        #expect(BitwardenStatus { [BitwardenStatus.stateKey: "open"][$0] } == nil)
+        #expect(BitwardenSettingsRows.label(.unconfigured) == BitwardenSettingsRows.label(nil))
+        let support = URL(filePath: "/tmp/it's", directoryHint: .isDirectory)
+        #expect(BitwardenSettingsRows.loginLine(applicationSupport: support)
+            == "BITWARDENCLI_APPDATA_DIR='/tmp/it'\\''s/Bitwarden/bw/' bw login")
+    }
+
+    @Test func noSettingsBackupSyncOrSettingsFileKeyCarriesBitwarden() {
+        var names = Mirror(reflecting: SettingsBackup()).children.compactMap(\.label)
+        names += Mirror(reflecting: SettingsBackup.SettingsData()).children.compactMap(\.label)
+        names += SettingsFileKey.allCases.map(\.rawValue) + SyncSourceID.allCases.map(\.rawValue)
+        names += BackupCategory.allCases.map(\.descriptor.subpath)
+        names += Array(SettingsBackupCoverage.mirrored.keys)
+        #expect(names.count > 50)
+        #expect(!names.contains { $0.localizedCaseInsensitiveContains("bitwarden") })
     }
 }

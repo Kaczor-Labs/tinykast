@@ -13,10 +13,16 @@ enum PlainPastePolicy {
         "com.apple.pasteboard.promised-file-url",
     ]
 
+    /// `ClipboardManager.sensitiveTypes` as raw strings: a secret goes out as a normal paste, never rewritten.
+    static let sensitiveTypes: Set<String> = [
+        "org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "com.apple.is-sensitive",
+    ]
+
     /// The clipboard's text without formatting, or nil when a normal paste should carry it instead.
     static func text(
         types: [String], string: () -> String?, rtf: () -> String?, rtfd: () -> String?, html: () -> String?
     ) -> String? {
+        guard !types.contains(where: sensitiveTypes.contains) else { return nil }
         guard !types.contains(where: { fileTypes.contains($0) || conforms($0, to: [.fileURL]) }) else { return nil }
         if types.contains(where: { conforms($0, to: [.image, .movie, .video, .audio, .pdf]) }) {
             // Cells, slides and documents carry a picture of themselves; a lone picture names only its link.

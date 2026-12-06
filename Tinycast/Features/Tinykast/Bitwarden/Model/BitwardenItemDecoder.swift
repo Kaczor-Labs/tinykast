@@ -80,3 +80,64 @@ enum BitwardenReply {
         }
     }
 }
+
+/// The one field a copy asked for; never more than one leaves a fetched item.
+enum BitwardenField: String, Sendable, Equatable, CaseIterable {
+    case username, password, totp
+}
+
+/// `bw get item` JSON down to one field; the rest of the item is never decoded into a string.
+enum BitwardenSecretReader {
+    private static let fieldKey = CodingUserInfoKey(rawValue: "bitwarden.field")!
+
+    static func field(_ field: BitwardenField, from data: Data) -> String? {
+        let decoder = JSONDecoder()
+        decoder.userInfo[fieldKey] = field
+        guard let value = try? decoder.decode(Item.self, from: data).value, !value.isEmpty else { return nil }
+        return value
+    }
+
+    /// Zeroes `bw`'s whole answer once the field is out of it.
+    static func wipe(_ data: inout Data) {
+        data.withUnsafeMutableBytes { buffer in
+            guard let base = buffer.baseAddress else { return }
+            _ = memset_s(base, buffer.count, 0, buffer.count)
+        }
+        data.removeAll()
+    }
+
+    /// A code from `bw get totp`: digits or Steam letters, short, nothing else.
+    static func code(from data: Data) -> String? {
+        guard data.count <= 64 else { return nil }
+        let code = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard (5...10).contains(code.count), code.allSatisfy({ $0.isASCII && ($0.isNumber || $0.isUppercase) })
+        else { return nil }
+        return code
+    }
+
+    private struct Item: Decodable {
+        let value: String?
+
+        private enum Keys: String, CodingKey { case login }
+        private struct FieldKey: CodingKey {
+            let stringValue: String
+            var intValue: Int? { nil }
+            init(stringValue: String) { self.stringValue = stringValue }
+            init?(intValue: Int) { nil }
+        }
+
+        init(from decoder: any Decoder) throws {
+            guard let field = decoder.userInfo[BitwardenSecretReader.fieldKey] as? BitwardenField else {
+                value = nil
+                return
+            }
+            let item = try decoder.container(keyedBy: Keys.self)
+            guard item.contains(.login), try !item.decodeNil(forKey: .login) else {
+                value = nil
+                return
+            }
+            let login = try item.nestedContainer(keyedBy: FieldKey.self, forKey: .login)
+            value = try login.decodeIfPresent(String.self, forKey: FieldKey(stringValue: field.rawValue))
+        }
+    }
+}

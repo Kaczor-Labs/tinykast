@@ -16,7 +16,7 @@ struct BitwardenDataDirectory: Sendable, Equatable {
             throw .dataDirectoryUnsafe
         }
         var root = base.appending(path: "Bitwarden", directoryHint: .isDirectory)
-        let appData = root.appending(path: "bw", directoryHint: .isDirectory)
+        let appData = appData(in: base)
         try ensurePrivate(root, owner: owner)
         try ensurePrivate(appData, owner: owner)
         var values = URLResourceValues()
@@ -27,6 +27,11 @@ struct BitwardenDataDirectory: Sendable, Equatable {
             throw .dataDirectoryUnsafe
         }
         return BitwardenDataDirectory(root: root, appData: appData)
+    }
+
+    /// The folder's path alone, for the Settings process, which never creates or opens it.
+    static func appData(in base: URL) -> URL {
+        base.appending(path: "Bitwarden", directoryHint: .isDirectory).appending(path: "bw", directoryHint: .isDirectory)
     }
 
     /// A real folder of the user's with no group or world bits, checked without following a link.

@@ -128,6 +128,7 @@
 		14338186E4CC80C2FB899C4C /* RoomHUDView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 771F45F45ADD7CD352853B61 /* RoomHUDView.swift */; };
 		145481F375F2AB71B9113D75 /* ClipboardSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40CD3F079692853A502B6D98 /* ClipboardSyncTests.swift */; };
 		14560A878302CD7AB4CE70A8 /* CaptureSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08D47144A938A5F26C2DF313 /* CaptureSelection.swift */; };
+		145D785C4E11B1081619B304 /* SecretPasteboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C64241853665A6B95E03611 /* SecretPasteboard.swift */; };
 		14B8CD0FEAEA0D263A2EB7ED /* PlanUsageSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6DD50AAD52990BD6B69CB69 /* PlanUsageSection.swift */; };
 		14C9EC03DF69BF2D041A85EE /* OpenCodeCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8C29F5BF2803CD9F24353DB /* OpenCodeCatalogTests.swift */; };
 		14D056C9DA105D9D89A9691E /* HealthTicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFB023D167225228757CC4B2 /* HealthTicker.swift */; };
@@ -203,6 +204,7 @@
 		2136E77754FD2B6B7AA81881 /* TorrentJob.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9022791E4F2400718BD3EBC4 /* TorrentJob.swift */; };
 		21553B3E464D3941CB7FD789 /* AnnotationGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B2E3658B8F80CCDC2CE5F55 /* AnnotationGeometry.swift */; };
 		21812A1B54A4DFDC88604C16 /* ReleaseChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 198E4EC8AECAAD0D90C4BA50 /* ReleaseChannel.swift */; };
+		21AFACCEDB432ACAAED0F138 /* BitwardenLockMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6401E52BB1546B7B648DB20A /* BitwardenLockMonitor.swift */; };
 		21B5E3686649F57D7441309E /* DownloadState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E90C2B2DC4869A831D7ADEF /* DownloadState.swift */; };
 		21BE9F851545028D9A8F7F82 /* AIChatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F379783182DAF3471E25196C /* AIChatTests.swift */; };
 		21D1CE06CE98610F70DE693E /* EditorSettleRule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32F3DA0FD6D44F3E1FA8544A /* EditorSettleRule.swift */; };
@@ -503,6 +505,7 @@
 		4EBFBA1CC7DA9B22C396DBEC /* CommandArgumentsRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1590A8769EF787763DE189B7 /* CommandArgumentsRow.swift */; };
 		4EEC56396DE945698C5553AE /* DictionaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9FA7209CE4BF38099966FCD /* DictionaryTests.swift */; };
 		4F231B3551269815753B8C4C /* BackupCategory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DA4145CFBB855DF1699C744 /* BackupCategory.swift */; };
+		4F30531941C53254229FF2B2 /* ClipboardClearPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E908C60A17A50D9AE870639 /* ClipboardClearPolicy.swift */; };
 		4F414AF627B9CC532BA3C9D4 /* LocalizedResourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4760AFCD65973FBA30DD8AB /* LocalizedResourceTests.swift */; };
 		4F938D799099931DDA1D1876 /* SectionHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACC8371BCD366F2549E0B01B /* SectionHeader.swift */; };
 		4FDB402990F0238914B1CB8C /* AppearanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9729579F3C1422C5D9C8F974 /* AppearanceTests.swift */; };
@@ -824,6 +827,7 @@
 		8189768C7B9ABBA2C5E087C6 /* SoloistEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F7872C3ACFF6DE7559917F /* SoloistEvent.swift */; };
 		8192BDB037D3CF350F9C1277 /* FileSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C29B015F515BF2327B5873E /* FileSearchTests.swift */; };
 		8193B7BA1A0F98173078A1D0 /* AIChatSurfacesState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C94312FFD26A2581BB691F9E /* AIChatSurfacesState.swift */; };
+		81AAB92A99A06FFDBD6D6A10 /* tk-bitwarden-totp.swift in Sources */ = {isa = PBXBuildFile; fileRef = D88E361BCE55951C2CE3255F /* tk-bitwarden-totp.swift */; };
 		81E0019B74B8732FD238EEDB /* EditorSwitcherList.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBEEA408BF77D15BC2366841 /* EditorSwitcherList.swift */; };
 		81F6E15A94BBF450FAEFA85E /* RaycastTests+Clipboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35C057E527D83021BF23771E /* RaycastTests+Clipboard.swift */; };
 		821FEEC6D57CA8D81FAD10DE /* WindowLayoutCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BE58163F028AC3AD537AAC3 /* WindowLayoutCoordinator.swift */; };
@@ -1023,6 +1027,7 @@
 		A0FD8FA655C92D64380E6821 /* SettingsProcessController.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEFB611682C13EF59CEA7C8D /* SettingsProcessController.swift */; };
 		A11EB7D1852FB3D56DDBE7C3 /* SystemActionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 296F67E23BF91CFBC6D66385 /* SystemActionCoordinator.swift */; };
 		A190EE16B2357CDC02A98F09 /* DownloadsAddon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8EE54945FC95848C93E08D1F /* DownloadsAddon.swift */; };
+		A1EB49F3FE872F8E6B45B701 /* OTPAuthURI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 742C49D15E70F2D1A8C91241 /* OTPAuthURI.swift */; };
 		A1F267E9D9914DB60DEEE0AD /* DoubleTapDetector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83C54F3A609CD1C2CDF304FB /* DoubleTapDetector.swift */; };
 		A21072A2D3168E928200E7DE /* EditorViewMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E23B311391343676E551A8E7 /* EditorViewMode.swift */; };
 		A239EDD9C83ED3D8250D2F9F /* KeyboardFocus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9905A21DC8D37323B614F60C /* KeyboardFocus.swift */; };
@@ -1388,6 +1393,7 @@
 		DD0A7B02D15113A3D8712413 /* ExtensionListKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA90C7C0B97C4745B8F94C4B /* ExtensionListKey.swift */; };
 		DD0DE9D16B0BAA8126EE9DB6 /* SettingsAnchor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C41B7D28CD2AF8AD14DA6FC3 /* SettingsAnchor.swift */; };
 		DD25D0E22E5729CF612FA1AE /* WindowDragHandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F1545635C1E94D5E7DFECF1 /* WindowDragHandle.swift */; };
+		DD8D1A4AE7DD14C05C72FA25 /* BitwardenSettingsRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = F30E8A06B364DA31917B3810 /* BitwardenSettingsRows.swift */; };
 		DDAC13CAC13105C7D7CE6906 /* EditorLineEnding.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC936D5D9561233D1EC0DEF8 /* EditorLineEnding.swift */; };
 		DDEF57B5A441C484FA4EC485 /* DeviceSyncSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F5C8D3334F59DE84A2E86F6 /* DeviceSyncSource.swift */; };
 		DDFA439EA7942183414375DC /* AppPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6A96350EBE68EC79497FA2D /* AppPaths.swift */; };
@@ -1409,6 +1415,7 @@
 		E0323486BD6734D75B123D65 /* TinykastSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B715BBA53DE7FE3C7250F9A0 /* TinykastSettingsView.swift */; };
 		E039B42FD54DF25A33EBEF42 /* QuicklinkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D8CD8DB350AF39458717A3 /* QuicklinkTests.swift */; };
 		E05C3CCF0B9F4D474C1A8BF3 /* Fixtures in Resources */ = {isa = PBXBuildFile; fileRef = E6373F8D244C980546046F95 /* Fixtures */; };
+		E05C4AA13763394747670D1A /* tk-bitwarden-pasteboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B5E639FA5521FD6AEB22945 /* tk-bitwarden-pasteboard.swift */; };
 		E063F3B9EDDB450629AC2C92 /* WindowCommandTests+Memory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EDB8A4E7F082AB66C6E22FE /* WindowCommandTests+Memory.swift */; };
 		E06AA23D307A8FBA62C950BA /* MCPOAuthRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19E96BEA3A5436619297675B /* MCPOAuthRequest.swift */; };
 		E078243555477EA5F02C9119 /* MenuSearchTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DFF1EF5B5DA85F78C040BD1 /* MenuSearchTarget.swift */; };
@@ -1520,6 +1527,7 @@
 		ED84E9160C68AAC9445643C5 /* CalloutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD23A3C4650A0FF5D6B638F3 /* CalloutTests.swift */; };
 		EDD7861202ECC1B0FA3B278E /* FileSearchResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7420F642776452B469182D0 /* FileSearchResult.swift */; };
 		EE1AD3DE4C563BA196F1C794 /* CaptureEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75C5EC3B131AD0419E89993F /* CaptureEditorView.swift */; };
+		EE1E5AF1BC13194263813464 /* TOTPGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ADC47CA928637DAC5704172 /* TOTPGenerator.swift */; };
 		EE415F9B23869EC42C855E13 /* CalcTests+NumberFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97417CCF63932E89CFEFBEDC /* CalcTests+NumberFormat.swift */; };
 		EE6A9E899566ACCB8258D901 /* WindowManagementSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0A6DDC1C30A6E2C6DF7E7D /* WindowManagementSettingsView.swift */; };
 		EEB7F6A6AC8B53FDD607ED03 /* AIConversationOpenPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67CEAD8FAB5CD097D8F1C851 /* AIConversationOpenPolicy.swift */; };
@@ -1900,6 +1908,7 @@
 		1AE2E6E2DA3A42B911CEFB68 /* FileIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileIndexTests.swift; sourceTree = "<group>"; };
 		1AE6A34F46D8970090CA0489 /* DictationMel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationMel.swift; sourceTree = "<group>"; };
 		1B3FF0B9A84664AF1196286F /* SmallCommandsFailure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmallCommandsFailure.swift; sourceTree = "<group>"; };
+		1B5E639FA5521FD6AEB22945 /* tk-bitwarden-pasteboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tk-bitwarden-pasteboard.swift"; sourceTree = "<group>"; };
 		1B8216130B00B5BC907EAC8C /* SnippetsTests+Watching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SnippetsTests+Watching.swift"; sourceTree = "<group>"; };
 		1B865FF16D3C395A8D509B94 /* QuicklinkLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuicklinkLauncher.swift; sourceTree = "<group>"; };
 		1C66C286F94850229DE1D4CA /* MiddleClickModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MiddleClickModule.swift; sourceTree = "<group>"; };
@@ -2116,6 +2125,7 @@
 		3C021D578082B4FE98D27CAC /* SpaceSwitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceSwitcher.swift; sourceTree = "<group>"; };
 		3C19FA1B6AC69363B4ABD52E /* ColorPickerFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorPickerFormat.swift; sourceTree = "<group>"; };
 		3C504229760FFFFA9D8A7799 /* SettingsHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHistory.swift; sourceTree = "<group>"; };
+		3C64241853665A6B95E03611 /* SecretPasteboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecretPasteboard.swift; sourceTree = "<group>"; };
 		3C8C4E3001CC7C40ABF40560 /* TinykastMediaKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinykastMediaKey.swift; sourceTree = "<group>"; };
 		3CCFA4E0390F4110233FB9CD /* CalcTests+Dates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CalcTests+Dates.swift"; sourceTree = "<group>"; };
 		3DB0511AD39F2FE7B58341AA /* KeyboardBacklightAddon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBacklightAddon.swift; sourceTree = "<group>"; };
@@ -2374,6 +2384,7 @@
 		639F73227BB0A4B9CD889D81 /* CalcUnitExpression.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalcUnitExpression.swift; sourceTree = "<group>"; };
 		63AEA7984BF00BEDCB7F8EEE /* SystemActionFailure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemActionFailure.swift; sourceTree = "<group>"; };
 		63E3B7CDDB6A9D790548648B /* ReleaseArchitecture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseArchitecture.swift; sourceTree = "<group>"; };
+		6401E52BB1546B7B648DB20A /* BitwardenLockMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitwardenLockMonitor.swift; sourceTree = "<group>"; };
 		6420FE45699DC3E53907CAE3 /* AIInstructions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIInstructions.swift; sourceTree = "<group>"; };
 		646C6A2B88AD6F7E934312D6 /* AnnotationText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnnotationText.swift; sourceTree = "<group>"; };
 		648F0F43FEEE537F6451756B /* SelectionReveal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectionReveal.swift; sourceTree = "<group>"; };
@@ -2431,6 +2442,7 @@
 		6E042EEE6E6A8AB5F58390AE /* UninstallTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UninstallTests.swift; sourceTree = "<group>"; };
 		6E06AA30E7BA44BC211B667F /* SnippetsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnippetsScreen.swift; sourceTree = "<group>"; };
 		6E4791C9775FD21BE93F5E69 /* AIProviderTests+Streams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIProviderTests+Streams.swift"; sourceTree = "<group>"; };
+		6E908C60A17A50D9AE870639 /* ClipboardClearPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardClearPolicy.swift; sourceTree = "<group>"; };
 		6EBB9959DB6CA493D241080C /* AIAttachmentPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIAttachmentPolicy.swift; sourceTree = "<group>"; };
 		6EC577B20FF254C5D384F039 /* CalcText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalcText.swift; sourceTree = "<group>"; };
 		6F2CBDE3042FDA4FCA561857 /* MCPComposerAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPComposerAddress.swift; sourceTree = "<group>"; };
@@ -2464,6 +2476,7 @@
 		73E25B87C692D5FEE1FBF994 /* PanelTransition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelTransition.swift; sourceTree = "<group>"; };
 		741FA289335C5264BCBBE17C /* RoomStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomStore.swift; sourceTree = "<group>"; };
 		74284B4E771DA0B2869C914E /* RaycastRuntime.generated.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = RaycastRuntime.generated.js; sourceTree = "<group>"; };
+		742C49D15E70F2D1A8C91241 /* OTPAuthURI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OTPAuthURI.swift; sourceTree = "<group>"; };
 		743515F506189CD2F7348226 /* CaptureEditorSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureEditorSession.swift; sourceTree = "<group>"; };
 		7484467608CCA0FB9AE489B5 /* ScreenshotRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotRequest.swift; sourceTree = "<group>"; };
 		7486AEEB210EA4651E6F4B73 /* ScreenshotExclusion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotExclusion.swift; sourceTree = "<group>"; };
@@ -2507,6 +2520,7 @@
 		7A660CA7A22E900E0EE2B90F /* ExtensionDeepLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtensionDeepLink.swift; sourceTree = "<group>"; };
 		7AA4C60B80B9D8961E228C7E /* LauncherFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LauncherFileTests.swift; sourceTree = "<group>"; };
 		7AADCB9601B7B1BD7B1E5F4A /* SyncFileName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncFileName.swift; sourceTree = "<group>"; };
+		7ADC47CA928637DAC5704172 /* TOTPGenerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TOTPGenerator.swift; sourceTree = "<group>"; };
 		7AE13927E9AC55E4E1BEA940 /* DownloadsList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsList.swift; sourceTree = "<group>"; };
 		7B42664C60B760276FBAAD61 /* EmojiSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiSettingsView.swift; sourceTree = "<group>"; };
 		7B711492A6DA473E6DC9646C /* RaycastImportSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RaycastImportSelection.swift; sourceTree = "<group>"; };
@@ -3100,6 +3114,7 @@
 		D76F6F17D811F8730A7A772C /* RecordingCaptureLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingCaptureLifecycle.swift; sourceTree = "<group>"; };
 		D7FCA9FA81B1CF8B8C37E48A /* BackupApplier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupApplier.swift; sourceTree = "<group>"; };
 		D817AF0E23DDCC95147B5AFB /* InstalledAIStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledAIStream.swift; sourceTree = "<group>"; };
+		D88E361BCE55951C2CE3255F /* tk-bitwarden-totp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tk-bitwarden-totp.swift"; sourceTree = "<group>"; };
 		D8B10DA3A9B1CBD9A03F3DE5 /* NoteDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteDocument.swift; sourceTree = "<group>"; };
 		D8CE3A190748B0773B7E282C /* ClipboardTests+Classification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ClipboardTests+Classification.swift"; sourceTree = "<group>"; };
 		D8DAA9518A3738174E33DC77 /* CloudSyncCategoryRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncCategoryRow.swift; sourceTree = "<group>"; };
@@ -3261,6 +3276,7 @@
 		F2AD646E0B435C18D8BFFEB9 /* DownloadsModule+List.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DownloadsModule+List.swift"; sourceTree = "<group>"; };
 		F303494ECEE66AB454263A58 /* DownloadsWebRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsWebRules.swift; sourceTree = "<group>"; };
 		F303E7378999F657F831EFBA /* OpenCodeCatalogService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeCatalogService.swift; sourceTree = "<group>"; };
+		F30E8A06B364DA31917B3810 /* BitwardenSettingsRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BitwardenSettingsRows.swift; sourceTree = "<group>"; };
 		F31FB61E6F6969851D3874FA /* CodexMCPLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexMCPLaunch.swift; sourceTree = "<group>"; };
 		F32F009CFDC474E23ED7F96C /* tk-downloads-e2e-engine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "tk-downloads-e2e-engine.swift"; sourceTree = "<group>"; };
 		F379783182DAF3471E25196C /* AIChatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIChatTests.swift; sourceTree = "<group>"; };
@@ -4442,6 +4458,8 @@
 				251D4BDF40E2C585C16CB227 /* tk-bitwarden-cli.swift */,
 				9B13F8CFF17AD4177630378E /* tk-bitwarden-model.swift */,
 				0210EC4D73A2654427483DDE /* tk-bitwarden-module.swift */,
+				1B5E639FA5521FD6AEB22945 /* tk-bitwarden-pasteboard.swift */,
+				D88E361BCE55951C2CE3255F /* tk-bitwarden-totp.swift */,
 				E6EB13CE188DAF5C3B69CFC5 /* tk-capture-annotation.swift */,
 				682F4DD3F2183F2AEAD4690B /* tk-capture-hud.swift */,
 				2BE9A21E57E96A7EB4E06F02 /* tk-capture-recording.swift */,
@@ -4822,6 +4840,7 @@
 			children = (
 				F4E9DE6DE2F7174A21C72E1F /* Model */,
 				E95F6000435C6BBF14BC1F96 /* Service */,
+				69103F3855D9313FA110DDD8 /* Settings */,
 				4048C552677DF89E4E7372C4 /* UI */,
 				8896D77A5591B54AC29D7C53 /* BitwardenAddon.swift */,
 			);
@@ -4856,6 +4875,14 @@
 				D12B6DA85F6437FDCF44EB7F /* DownloadsWindowView.swift */,
 			);
 			path = UI;
+			sourceTree = "<group>";
+		};
+		69103F3855D9313FA110DDD8 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				F30E8A06B364DA31917B3810 /* BitwardenSettingsRows.swift */,
+			);
+			path = Settings;
 			sourceTree = "<group>";
 		};
 		6916A1C38485BD0DDCC10E29 /* Service */ = {
@@ -6528,6 +6555,7 @@
 				980E0480CD57CD83D7D3C59B /* AppEntry+TinykastCommand.swift */,
 				83482D21D61179260DB3CA95 /* ChildProcess.swift */,
 				1A6F03BDFF4084E85E0C5AA2 /* DownloadToolLookup.swift */,
+				3C64241853665A6B95E03611 /* SecretPasteboard.swift */,
 				BC186D60210C751B8B199653 /* TinykastAddon.swift */,
 				EE01C9ACB597DE0BB75489FA /* TinykastCommand.swift */,
 				2C698BE276CB184E24AFF25F /* TinykastContext.swift */,
@@ -6838,6 +6866,7 @@
 				A13D033CA8402DF87762294F /* BitwardenCallRunner.swift */,
 				3880A747C80964FCCF971E04 /* BitwardenCLI.swift */,
 				B82EF81D5B756E2992785593 /* BitwardenDataDirectory.swift */,
+				6401E52BB1546B7B648DB20A /* BitwardenLockMonitor.swift */,
 				A9A0022D30197934C10FF580 /* BitwardenModule.swift */,
 				F48A3B44FCC5715E4E879AB6 /* BitwardenSystem.swift */,
 				DCB263305A70E15ABC0ADD68 /* BitwardenSystem+Live.swift */,
@@ -7036,6 +7065,9 @@
 				0C63D38FA7D064EE92439FD9 /* BitwardenMatcher.swift */,
 				4E4ADAB65947703DCBB9BE2B /* BitwardenState.swift */,
 				9371E5A53B5F2DBD300D4E97 /* BitwardenStatus.swift */,
+				6E908C60A17A50D9AE870639 /* ClipboardClearPolicy.swift */,
+				742C49D15E70F2D1A8C91241 /* OTPAuthURI.swift */,
+				7ADC47CA928637DAC5704172 /* TOTPGenerator.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -7555,11 +7587,13 @@
 				5DCD225A703C0E3A9777CDA4 /* BitwardenDataDirectory.swift in Sources */,
 				1B4AB2533F2B0E906F622448 /* BitwardenItemDecoder.swift in Sources */,
 				28BB7D0DF6DD08AE7A499B84 /* BitwardenItemSummary.swift in Sources */,
+				21AFACCEDB432ACAAED0F138 /* BitwardenLockMonitor.swift in Sources */,
 				813068D743AAE6231BCE380E /* BitwardenLockPolicy.swift in Sources */,
 				22EF98A5B6C7014EF2684DDF /* BitwardenMatcher.swift in Sources */,
 				1C9D12D304A4D4597251F4A9 /* BitwardenModule.swift in Sources */,
 				067F606E5BFC45AF58DE21B5 /* BitwardenPicker.swift in Sources */,
 				797FEBC952E9011FA89EBF23 /* BitwardenPickerView.swift in Sources */,
+				DD8D1A4AE7DD14C05C72FA25 /* BitwardenSettingsRows.swift in Sources */,
 				F2DF73E5A22AC7B9833F3483 /* BitwardenState.swift in Sources */,
 				9F0E44FB8AD3B80864479EF6 /* BitwardenStatus.swift in Sources */,
 				8030DB84B02AB4DBD75E3691 /* BitwardenSystem+Live.swift in Sources */,
@@ -7698,6 +7732,7 @@
 				C1236C0EB496068BFC0DB18C /* ClaudeMCPLaunch.swift in Sources */,
 				4E1BFE20BD4308D1EF05A5F2 /* ClipDrag.swift in Sources */,
 				383A577E1A70AF702C474B0F /* ClipDragPayload.swift in Sources */,
+				4F30531941C53254229FF2B2 /* ClipboardClearPolicy.swift in Sources */,
 				A320745F576C5915217DF113 /* ClipboardCoordinator.swift in Sources */,
 				6D671A452C1A80946D49E69B /* ClipboardEditField.swift in Sources */,
 				73F72F39AC618D9C8D66A2F9 /* ClipboardEditRunner.swift in Sources */,
@@ -8270,6 +8305,7 @@
 				E8AD3FBDA8B150790643A2F5 /* NotesView.swift in Sources */,
 				68F25E0E441706E9F591B302 /* NotesWindowController.swift in Sources */,
 				613827876C48EF88F2162C10 /* NotificationToken.swift in Sources */,
+				A1EB49F3FE872F8E6B45B701 /* OTPAuthURI.swift in Sources */,
 				FBB8910B62F2DE8A99017132 /* ObjCDispatch.swift in Sources */,
 				E6E8E3E2ECD0CD9A982115F3 /* OnboardingCoordinator.swift in Sources */,
 				2BBA1C33B89A2179A17E495C /* OnboardingFeatureCarousel.swift in Sources */,
@@ -8488,6 +8524,7 @@
 				5770FB1A3FD29E27C25C944E /* SearchRelevance.swift in Sources */,
 				464F93E1F16A3242396F32F9 /* SearchScopes.swift in Sources */,
 				CEE0B612FFDB0AFFEF23A8A1 /* SearchScopesSection.swift in Sources */,
+				145D785C4E11B1081619B304 /* SecretPasteboard.swift in Sources */,
 				4F938D799099931DDA1D1876 /* SectionHeader.swift in Sources */,
 				76BBF21D03A4989B08BC865E /* SecureInputMonitor.swift in Sources */,
 				CFBD94098A1F79035DD53ED4 /* SelectionFollowing.swift in Sources */,
@@ -8610,6 +8647,7 @@
 				E7DDE3AC01C0C5DA843C6844 /* SystemLanguages.swift in Sources */,
 				A41185C975CBF97A8C6EAC19 /* SystemPromptEditor.swift in Sources */,
 				410F1B5FFAA44378AC9EC2DB /* SystemSettingsSettingsView.swift in Sources */,
+				EE1E5AF1BC13194263813464 /* TOTPGenerator.swift in Sources */,
 				4C3AF5F40D8FF1AAE49ACB3A /* TailnetAddon.swift in Sources */,
 				9DF1B4903942AF74989967E1 /* TailnetArguments.swift in Sources */,
 				CC7D82B795EA07043993A79F /* TailnetFailure.swift in Sources */,
@@ -8961,6 +8999,8 @@
 				EBA075CE4BB23836352A9F3A /* tk-bitwarden-cli.swift in Sources */,
 				9A3F85BA1363BD8D4784855D /* tk-bitwarden-model.swift in Sources */,
 				80A627506C743CF37EDB5332 /* tk-bitwarden-module.swift in Sources */,
+				E05C4AA13763394747670D1A /* tk-bitwarden-pasteboard.swift in Sources */,
+				81AAB92A99A06FFDBD6D6A10 /* tk-bitwarden-totp.swift in Sources */,
 				2BE371A07A999EBB3EA21E33 /* tk-capture-annotation.swift in Sources */,
 				ED1A1DC57C775CBAA656A251 /* tk-capture-hud.swift in Sources */,
 				2433481F4288E396BE9E6039 /* tk-capture-recording.swift in Sources */,

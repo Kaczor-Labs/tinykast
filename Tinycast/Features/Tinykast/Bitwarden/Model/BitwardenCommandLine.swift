@@ -9,6 +9,7 @@ enum BitwardenCommand: Sendable, Equatable {
     case sync
     case listItems
     case getItem(id: String)
+    case getTotp(id: String)
 
     /// The fixed `PATH` every child gets, also the one an `env` shebang is resolved against.
     static let searchPath = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
@@ -26,13 +27,14 @@ enum BitwardenCommand: Sendable, Equatable {
         case .sync: ["sync"]
         case .listItems: ["list", "items"]
         case .getItem(let id): ["get", "item", id]
+        case .getTotp(let id): ["get", "totp", id]
         }
     }
 
     /// `lock` needs no session: it clears the protected key without reading `BW_SESSION`.
     var needsSession: Bool {
         switch self {
-        case .sync, .listItems, .getItem: true
+        case .sync, .listItems, .getItem, .getTotp: true
         case .version, .status, .unlock, .lock: false
         }
     }
@@ -41,6 +43,16 @@ enum BitwardenCommand: Sendable, Equatable {
     static func getItem(_ raw: String) -> BitwardenCommand? {
         guard let uuid = UUID(uuidString: raw) else { return nil }
         return .getItem(id: uuid.uuidString.lowercased())
+    }
+
+    static func getTotp(_ raw: String) -> BitwardenCommand? {
+        guard let uuid = UUID(uuidString: raw) else { return nil }
+        return .getTotp(id: uuid.uuidString.lowercased())
+    }
+
+    /// The Terminal line that logs `bw` in against the add-on's own folder, quoted for a POSIX shell.
+    static func loginLine(appData: String) -> String {
+        "BITWARDENCLI_APPDATA_DIR='" + appData.replacingOccurrences(of: "'", with: "'\\''") + "' bw login"
     }
 
     func environment(appData: String, home: String, session: String?) -> [String: String] {
@@ -66,7 +78,10 @@ enum BitwardenPassword {
 
     /// `bw` reads one line: an empty one hangs it and a line break would cut the password short.
     static func line(_ password: String) throws(Rejected) -> [UInt8] {
-        var bytes = Array(password.utf8)
+        var bytes: [UInt8] = []
+        // Room for the line break up front, so appending it leaves no unwiped smaller buffer behind.
+        bytes.reserveCapacity(password.utf8.count + 1)
+        bytes.append(contentsOf: password.utf8)
         guard !bytes.isEmpty else { throw .empty }
         guard !bytes.contains(where: { $0 == 0x0A || $0 == 0x0D || $0 == 0x00 }) else {
             wipe(&bytes)

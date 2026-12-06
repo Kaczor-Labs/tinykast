@@ -9,23 +9,9 @@ struct SmallCommandsSystem: Sendable {
     let makeAirDrop: @MainActor @Sendable () -> AirDropService
 }
 
-/// Pasteboard markers for a secret: never stored, and gone from history as soon as it is replaced.
-enum SecretPasteboard {
-    static let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
-    static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
-
-    @MainActor
-    static func write(_ text: String, to pasteboard: NSPasteboard) -> Bool {
-        pasteboard.clearContents()
-        pasteboard.declareTypes([.string, concealedType, transientType], owner: nil)
-        return pasteboard.setString(text, forType: .string) && pasteboard.setData(Data(), forType: concealedType)
-            && pasteboard.setData(Data(), forType: transientType)
-    }
-}
-
 extension SmallCommandsSystem {
     static let live = SmallCommandsSystem(
-        copySecret: { SecretPasteboard.write($0, to: .general) },
+        copySecret: { SecretPasteboard.write($0, to: NSPasteboard.general) },
         randomBytes: { count in
             var bytes = [UInt8](repeating: 0, count: count)
             guard SecRandomCopyBytes(kSecRandomDefault, count, &bytes) == errSecSuccess else {

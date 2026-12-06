@@ -33,6 +33,8 @@ struct BitwardenState: Sendable, Equatable {
         case tick
         case lock(BitwardenLockReason)
         case lockFinished(generation: Int, ok: Bool)
+        /// The Mac woke: limits are checked again and an unconfirmed `bw lock` runs before anything else.
+        case woke
     }
 
     enum Effect: Sendable, Equatable {
@@ -144,6 +146,10 @@ struct BitwardenState: Sendable, Equatable {
             guard stamp == generation else { return [] }
             lockPending = !ok
             return []
+        case .woke:
+            if let reason = expired(now) { return lock(reason) }
+            guard lockPending, phase == .locked else { return [] }
+            return [.lockCLI(generation: generation)]
         }
     }
 
