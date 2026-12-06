@@ -4,11 +4,30 @@ import Synchronization
 
 @MainActor
 final class GreenMaximizeModule: TinykastModule {
+    /// What the module reads from the system; a suite swaps in its own.
+    struct Environment {
+        typealias Focused = @Sendable (pid_t, AXUIElement?, AXObserverCallback, UInt) -> GreenMaximizeRefresh.Result?
+        var notifications = NSWorkspace.shared.notificationCenter
+        var frontmost: @MainActor () -> (pid: pid_t, bundleID: String?)? = {
+            NSWorkspace.shared.frontmostApplication.map { ($0.processIdentifier, $0.bundleIdentifier) }
+        }
+        var bundleID: @MainActor (pid_t) -> String? = { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+        var mouse: @MainActor () -> CGPoint = {
+            let mouse = NSEvent.mouseLocation
+            return CGPoint(x: mouse.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - mouse.y)
+        }
+        var windows: @Sendable () -> [GreenMaximizeClick.Window] = GreenMaximizeRefresh.windows
+        var focused: Focused = { GreenMaximizeRefresh.read(pid: $0, observed: $1, callback: $2, context: $3) }
+        var underPointer: @Sendable (CGPoint) -> (pid_t, GreenMaximizeRefresh.Result)? =
+            GreenMaximizeRefresh.underPointer
+        var refreshQueue = DispatchQueue(label: "tinykast.green-maximize.refresh")
+        var pointerQueue = DispatchQueue(label: "tinykast.green-maximize.pointer")
+    }
+
     private struct Snapshot: Sendable {
         let rect: CGRect
         let pid: pid_t
         let bundleID: String
-        let date: TimeInterval
         let generation: UUID
         let target: GreenMaximizeRefresh.Result
     }
@@ -26,6 +45,7 @@ final class GreenMaximizeModule: TinykastModule {
     }
 
     private let context: TinykastContext
+    private let environment: Environment
     private let shared = SharedState()
     private var subscription: UUID?
     private var valuesToken: UUID?
@@ -36,11 +56,7 @@ final class GreenMaximizeModule: TinykastModule {
     private var memory: GreenMaximizeEngine.Memory?
     private var memoryWindow: AXUIElement?
     private var generation = UUID()
-    /// Runs only while the pointer rests in a traffic-light corner, where a snapshot must stay fresh.
-    private var hoverTimer: Timer?
     private var exclusions: Set<String> = []
-    private let refreshQueue = DispatchQueue(label: "tinykast.green-maximize.refresh")
-    private let pointerQueue = DispatchQueue(label: "tinykast.green-maximize.pointer")
     private var refreshID: UUID?
     private var refreshAgain = false
     private var pointerID: UUID?
@@ -52,13 +68,14 @@ final class GreenMaximizeModule: TinykastModule {
         MainActor.assumeIsolated { owner.refresh() }
     }
 
-    init(context: TinykastContext) {
+    init(context: TinykastContext, environment: Environment = Environment()) {
         self.context = context
+        self.environment = environment
     }
 
     func start() {
         guard subscription == nil else { return }
-        let workspace = NSWorkspace.shared.notificationCenter
+        let workspace = environment.notifications
         observers = [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification]
             .map { name in
                 NotificationToken(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -69,7 +86,7 @@ final class GreenMaximizeModule: TinykastModule {
         subscription = context.subscribe(TinykastTap(
             switchID: GreenMaximizeAddon.switchID,
             mask: TinykastTapPolicy.mask(for: [.leftMouseDown, .leftMouseUp, .mouseMoved, .leftMouseDragged]),
-            handler: .synchronous { [shared, weak self] type, event in
+            handler: .synchronous { [shared, windows = environment.windows, weak self] type, event in
                 let point = event.location
                 if type == .mouseMoved || type == .leftMouseUp {
                     // A drag that ends may have moved a window, so its corner is located again.
@@ -80,25 +97,36 @@ final class GreenMaximizeModule: TinykastModule {
                     }
                     if changed { DispatchQueue.main.async { [weak self] in self?.refreshPointer(point) } }
                 }
-                let (swallow, snapshot) = shared.value.withLock { value -> (Bool, Snapshot?) in
-                    let kind: GreenMaximizeClick.Event =
-                        switch type {
-                        case .leftMouseDown: .down
-                        case .leftMouseUp: .up
-                        case .leftMouseDragged: .drag
-                        default: .move
-                        }
-                    let snapshot = GreenMaximizeClick.target(pointer: value.pointerSnapshot, frontmost: value.snapshot) {
-                        GreenMaximizeClick.intercept(
-                            point: point, rect: $0.rect, age: ProcessInfo.processInfo.systemUptime - $0.date,
-                            option: event.flags.contains(.maskAlternate), bundleID: $0.bundleID,
-                            exclusions: value.exclusions)
+                let kind: GreenMaximizeClick.Event =
+                    switch type {
+                    case .leftMouseDown: .down
+                    case .leftMouseUp: .up
+                    case .leftMouseDragged: .drag
+                    default: .move
                     }
-                    let decision = value.click.decide(kind, hit: snapshot != nil)
-                    return (decision.swallow, decision.maximize ? snapshot : nil)
+                var snapshot: Snapshot?
+                if kind == .down || kind == .move {
+                    let (pointer, frontmost, exclusions) = shared.value.withLock {
+                        ($0.pointerSnapshot, $0.snapshot, $0.exclusions)
+                    }
+                    var onScreen: [GreenMaximizeClick.Window]?
+                    snapshot = GreenMaximizeClick.target(pointer: pointer, frontmost: frontmost) {
+                        guard
+                            GreenMaximizeClick.intercept(
+                                point: point, rect: $0.rect, option: event.flags.contains(.maskAlternate),
+                                bundleID: $0.bundleID, exclusions: exclusions)
+                        else { return false }
+                        let list = onScreen ?? windows()
+                        onScreen = list
+                        return GreenMaximizeClick.unobstructed(
+                            point: point, pid: $0.pid, frame: $0.target.frame, windows: list)
+                    }
                 }
-                if let snapshot { DispatchQueue.main.async { [weak self] in self?.maximize(snapshot) } }
-                return swallow ? .swallow : .pass
+                let decision = shared.value.withLock { $0.click.decide(kind, hit: snapshot != nil) }
+                if decision.maximize, let snapshot {
+                    DispatchQueue.main.async { [weak self] in self?.maximize(snapshot) }
+                }
+                return decision.swallow ? .swallow : .pass
             },
             reset: { [shared] in shared.value.withLock { $0.click = GreenMaximizeClick.Session() } }))
         refresh()
@@ -112,8 +140,6 @@ final class GreenMaximizeModule: TinykastModule {
         valuesToken = nil
         shared.value.withLock { $0 = TapState() }
         observers = []
-        hoverTimer?.invalidate()
-        hoverTimer = nil
         clearObserver()
         window = nil
         memory = nil
@@ -135,32 +161,31 @@ final class GreenMaximizeModule: TinykastModule {
 
     private func refresh() {
         guard subscription != nil else { return }
-        let mouse = NSEvent.mouseLocation
-        refreshPointer(CGPoint(x: mouse.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - mouse.y))
+        refreshPointer(environment.mouse())
         guard refreshID == nil else {
             refreshAgain = true
             return
         }
         exclusions = GreenMaximizeAddon.exclusions(in: context.values)
         shared.value.withLock { $0.exclusions = exclusions }
-        guard context.isAccessibilityTrusted, let app = NSWorkspace.shared.frontmostApplication,
-            let bundleID = app.bundleIdentifier, !exclusions.contains(bundleID)
+        guard context.isAccessibilityTrusted, let app = environment.frontmost(),
+            let bundleID = app.bundleID, !exclusions.contains(bundleID)
         else {
             shared.value.withLock { $0.snapshot = nil }
             return
         }
         let id = UUID()
         refreshID = id
-        let pid = app.processIdentifier
+        let pid = app.pid
         let observed = observer != nil && observedPID == pid ? window : nil
         let owner = UInt(bitPattern: Unmanaged.passUnretained(self).toOpaque())
-        refreshQueue.async { [weak self, observed = observed.map(Handle.init)] in
-            let result = GreenMaximizeRefresh.read(
-                pid: pid, observed: observed?.element, callback: Self.observerCallback, context: owner)
+        let focused = environment.focused
+        environment.refreshQueue.async { [weak self, observed = observed.map(Handle.init)] in
+            let result = focused(pid, observed?.element, Self.observerCallback, owner)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.refreshID == id else { return }
                 self.refreshID = nil
-                if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid {
+                if self.environment.frontmost()?.pid == pid {
                     self.publish(result, pid: pid, bundleID: bundleID)
                 } else {
                     self.shared.value.withLock { $0.snapshot = nil }
@@ -192,14 +217,12 @@ final class GreenMaximizeModule: TinykastModule {
             CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(newObserver), .commonModes)
         }
         let snapshot = Snapshot(
-            rect: result.rect, pid: pid, bundleID: bundleID, date: result.date, generation: generation, target: result)
+            rect: result.rect, pid: pid, bundleID: bundleID, generation: generation, target: result)
         shared.value.withLock { $0.snapshot = snapshot }
     }
 
     private func maximize(_ snapshot: Snapshot) {
-        guard subscription != nil, snapshot.generation == generation,
-            ProcessInfo.processInfo.systemUptime - snapshot.date < GreenMaximizeClick.snapshotLifetime,
-            !exclusions.contains(snapshot.bundleID)
+        guard subscription != nil, snapshot.generation == generation, !exclusions.contains(snapshot.bundleID)
         else { return }
         let window = snapshot.target.window
         guard !AXWindowAccess.isFullScreen(window), let current = AXWindowAccess.frame(of: window) else { return }
@@ -238,33 +261,25 @@ final class GreenMaximizeModule: TinykastModule {
         if changed { pointerID = nil }
         guard inside else {
             shared.value.withLock { $0.pointerSnapshot = nil }
-            hoverTimer?.invalidate()
-            hoverTimer = nil
             return
-        }
-        if hoverTimer == nil {
-            hoverTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
-            }
-            refresh()
         }
         guard pointerID == nil, context.isAccessibilityTrusted else { return }
         let id = UUID()
         pointerID = id
-        pointerQueue.async { [weak self] in
-            let result = GreenMaximizeRefresh.underPointer(point)
+        environment.pointerQueue.async { [weak self, underPointer = environment.underPointer] in
+            let result = underPointer(point)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.pointerID == id else { return }
                 self.pointerID = nil
                 var snapshot: Snapshot?
                 let stillInside = self.shared.value.withLock { $0.pointerGate.zone != nil }
                 if stillInside, self.pointerPoint == point, let (pid, result) = result,
-                    let bundleID = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+                    let bundleID = self.environment.bundleID(pid),
                     !self.exclusions.contains(bundleID)
                 {
                     snapshot = Snapshot(
-                        rect: result.rect, pid: pid, bundleID: bundleID, date: result.date,
-                        generation: self.generation, target: result)
+                        rect: result.rect, pid: pid, bundleID: bundleID, generation: self.generation,
+                        target: result)
                 }
                 self.shared.value.withLock { $0.pointerSnapshot = snapshot }
                 if let latest = self.pointerPoint, latest != point { self.refreshPointer(latest) }
@@ -273,15 +288,8 @@ final class GreenMaximizeModule: TinykastModule {
     }
 
     private func refreshPointerZones(at point: CGPoint) -> (inside: Bool, changed: Bool) {
-        let windows =
-            CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] ?? []
-        let zones = windows.compactMap { info -> CGRect? in
-            guard let layer = info[kCGWindowLayer as String] as? Int,
-                let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-                let rect = CGRect(dictionaryRepresentation: bounds)
-            else { return nil }
-            return GreenMaximizeClick.PointerGate.zone(bounds: rect, layer: layer)
+        let zones = environment.windows().compactMap {
+            GreenMaximizeClick.PointerGate.zone(bounds: $0.bounds, layer: $0.layer)
         }
         return shared.value.withLock { value in
             let changed = value.pointerGate.replace(zones: zones, at: point)

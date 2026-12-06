@@ -26,7 +26,7 @@ struct GreenMaximizeEngine: Sendable {
             && frame.width > 0 && frame.height > 0
     }
 
-    private static func matches(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
+    static func matches(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
         abs(lhs.minX - rhs.minX) <= 2 && abs(lhs.minY - rhs.minY) <= 2 && abs(lhs.width - rhs.width) <= 2
             && abs(lhs.height - rhs.height) <= 2
     }

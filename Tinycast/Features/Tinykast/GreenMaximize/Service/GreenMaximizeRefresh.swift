@@ -8,7 +8,7 @@ enum GreenMaximizeRefresh {
         let window: AXUIElement
         let observer: AXObserver?
         let rect: CGRect
-        let date: TimeInterval
+        let frame: CGRect
     }
 
     static let timeout: Float = 0.1
@@ -16,13 +16,12 @@ enum GreenMaximizeRefresh {
     static func read(
         pid: pid_t, observed: AXUIElement?, callback: AXObserverCallback, context: UInt, target: AXUIElement? = nil
     ) -> Result? {
-        let date = ProcessInfo.processInfo.systemUptime
         let application = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(application, timeout)
         guard let window = target ?? element(application, kAXFocusedWindowAttribute) else { return nil }
         AXUIElementSetMessagingTimeout(window, timeout)
         guard value(window, kAXRoleAttribute) as? String == kAXWindowRole,
-            value(window, kAXMinimizedAttribute) as? Bool != true, frame(window) != nil,
+            value(window, kAXMinimizedAttribute) as? Bool != true, let windowFrame = frame(window),
             value(window, "AXFullScreen") as? Bool != true
         else { return nil }
         var settable = DarwinBoolean(false)
@@ -46,7 +45,7 @@ enum GreenMaximizeRefresh {
             }
             return observer
         }
-        return Result(window: window, observer: observer, rect: rect, date: date)
+        return Result(window: window, observer: observer, rect: rect, frame: windowFrame)
     }
 
     static func underPointer(_ point: CGPoint) -> (pid_t, Result)? {
@@ -67,6 +66,21 @@ enum GreenMaximizeRefresh {
             let result = read(pid: pid, observed: nil, callback: { _, _, _, _ in }, context: 0, target: window)
         else { return nil }
         return (pid, result)
+    }
+
+    static func windows() -> [GreenMaximizeClick.Window] {
+        let list =
+            CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        return list.compactMap { info in
+            guard let pid = info[kCGWindowOwnerPID as String] as? Int32,
+                let layer = info[kCGWindowLayer as String] as? Int,
+                let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                let rect = CGRect(dictionaryRepresentation: bounds)
+            else { return nil }
+            return GreenMaximizeClick.Window(
+                pid: pid, layer: layer, bounds: rect, alpha: info[kCGWindowAlpha as String] as? Double ?? 1)
+        }
     }
 
     /// Accessibility compares by value, so the element built from an element's own pid names it.
