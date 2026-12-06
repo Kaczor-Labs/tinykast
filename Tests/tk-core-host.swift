@@ -42,6 +42,13 @@ struct TinykastHostTests {
         ]
     }
 
+    private enum ClaimAddon: TinykastAddon {
+        static let title = "Claim"
+        static let switches = [TinykastSwitch(id: "claim.main", title: "Claimed Files")]
+
+        static func switchID(opening url: URL) -> String? { url.pathExtension == "torrent" ? "claim.main" : nil }
+    }
+
     private final class Messages {
         var shown: [String] = []
     }
@@ -201,6 +208,24 @@ struct TinykastHostTests {
 
         #expect(host.open(URL(fileURLWithPath: "/tmp/notes/a.md"), scheme: "tinykast"))
         #expect(messages.shown == ["Editor is off"])
+    }
+
+    @Test func aFileAnAddonDeclaredNeverReachesTheFileHandler() {
+        var feedback = TinykastFeedback()
+        feedback.message = { [messages] text, _ in messages.shown.append(text) }
+        let host = TinykastHost(
+            addons: [ProbeAddon.self, ClaimAddon.self], defaults: scratch.defaults, feedback: feedback)
+        var opened: [URL] = []
+        host.start()
+        host.switchStore.set("probe.main", on: true)
+        host.slots[0].context.handleFiles {
+            opened += $0
+            return true
+        }
+
+        #expect(host.open(URL(fileURLWithPath: "/tmp/a.torrent"), scheme: "tinykast"))
+        #expect(opened.isEmpty)
+        #expect(messages.shown == ["Claimed Files is off"])
     }
 
     @Test func aStoppedModuleNoLongerTakesFilesFocusOrTheQuit() async {
