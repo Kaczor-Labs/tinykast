@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Tinycast
@@ -127,6 +128,7 @@ struct TailnetPublisherTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: staged.path)
         let inode = Self.inode(staged)
         let staging = folders.staging.path
+        let steps = Mutex<[String]>([])
         var publisher = TailnetPublisher()
         publisher.exclusiveRename = { from, to in
             guard !from.hasPrefix(staging) else {
@@ -135,11 +137,21 @@ struct TailnetPublisherTests {
             }
             return renamex_np(from, to, UInt32(RENAME_EXCL))
         }
+        let (mark, sync) = (publisher.setMark, publisher.sync)
+        publisher.setMark = { descriptor, value in
+            steps.withLock { $0.append("mark") }
+            return mark(descriptor, value)
+        }
+        publisher.sync = { descriptor in
+            steps.withLock { $0.append("sync") }
+            return sync(descriptor)
+        }
 
         let outcome = try publisher.publish(staged, into: folders.folder)
 
         let target = folders.folder.appending(path: "big (2).bin")
         #expect(outcome == .published(target, marked: true))
+        #expect(steps.withLock { $0 } == ["mark", "mark", "sync"])
         #expect(try Data(contentsOf: target) == bytes && Self.inode(target) != inode)
         #expect(TailnetReceiveRig.mode(target) == 0o644 && TailnetReceiveRig.isQuarantined(target))
         #expect(Self.text(folders.folder.appending(path: "big.bin")) == "old")

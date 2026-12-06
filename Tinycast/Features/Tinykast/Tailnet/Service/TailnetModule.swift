@@ -31,6 +31,7 @@ final class TailnetModule: TinykastModule {
     private(set) var isReceiveActive = false
     private var valuesToken: UUID?
     private var retryToken: String?
+    private var receiveFolder: String?
 
     /// `pill` and `pick` stand in for the app's own in a suite; nil asks the host for them.
     init(
@@ -215,6 +216,7 @@ final class TailnetModule: TinykastModule {
 
     private func startReceive() {
         retryToken = context.values.string(TailnetAddon.retryTokenKey)
+        receiveFolder = context.values.string(TailnetAddon.receiveFolderKey)
         valuesToken = context.values.observe { [weak self] in self?.valuesChanged() }
         receiver.start()
     }
@@ -226,8 +228,13 @@ final class TailnetModule: TinykastModule {
         receiver.stop()
     }
 
-    /// Settings runs in another process, so its Try Again arrives as a new token in the shared values.
+    /// Settings runs in another process: its new folder or Try Again token arrives in the values.
     private func valuesChanged() {
+        let folder = context.values.string(TailnetAddon.receiveFolderKey)
+        if folder != receiveFolder {
+            receiveFolder = folder
+            receiver.folderChanged()
+        }
         let token = context.values.string(TailnetAddon.retryTokenKey)
         guard token != retryToken else { return }
         retryToken = token

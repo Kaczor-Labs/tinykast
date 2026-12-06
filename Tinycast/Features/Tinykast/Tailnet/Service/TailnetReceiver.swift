@@ -44,6 +44,8 @@ final class TailnetReceiver {
     private var unmarked = false
     private var unconfirmed = 0
     private var stalled = false
+    /// The CLI's `wrote` lines for a batch that is still staged, so a later try can confirm it.
+    private var confirmations: [String] = []
     private var showsPill = false
 
     init(
@@ -90,6 +92,14 @@ final class TailnetReceiver {
         begin()
     }
 
+    /// The receive folder changed: the old volume's note goes and a stopped receiver tries again.
+    func folderChanged() {
+        guard isStarted else { return }
+        unmarked = false
+        status?.unmarked = false
+        nudge()
+    }
+
     private func begin() {
         generation += 1
         socketWatch = nil
@@ -133,7 +143,8 @@ final class TailnetReceiver {
     /// One trip through the state machine; throws only when the run was cancelled.
     private func cycle(_ cli: URL) async throws -> Step {
         let leftovers = await staging.leftovers()
-        if !leftovers.isEmpty, let step = try await recover(leftovers, wrote: []) { return step }
+        if !leftovers.isEmpty, let step = try await recover(leftovers, wrote: confirmations) { return step }
+        confirmations = []
         return compatibility ? try await waitWithCLI(cli) : try await wait(cli)
     }
 
@@ -159,15 +170,15 @@ final class TailnetReceiver {
         let folder = folder()
         guard await TailnetStaging.isUsable(folder) else { return .pause(.folder) }
         let total = TailnetInbox.total(files)
-        guard let batch = try? await staging.open(files) else { return .retry(proven: false) }
+        let batch: URL
+        do { batch = try await staging.open(files) } catch { return Self.unopened(error) }
         guard system.hasSpace(for: total, in: folder) else {
             TailnetStaging.discard(batch)
             return .pause(.noSpace)
         }
         let arguments = TailnetArguments.mover(into: batch.path, waits: false)
         guard try await runMover(system.mover(cli, arguments), batch, count: files.count, total: total) else {
-            _ = try await recover([batch], wrote: [])
-            return .retry(proven: false)
+            return try await recover([batch], wrote: []) ?? .retry(proven: false)
         }
         let result = await staging.publish(batch, into: folder)
         return await deliver(result) ?? (result.isEmpty ? .retry(proven: false) : .again)
@@ -177,7 +188,8 @@ final class TailnetReceiver {
     private func waitWithCLI(_ cli: URL) async throws -> Step {
         let folder = folder()
         guard await TailnetStaging.isUsable(folder) else { return .pause(.folder) }
-        guard let batch = try? await staging.open(nil) else { return .retry(proven: false) }
+        let batch: URL
+        do { batch = try await staging.open(nil) } catch { return Self.unopened(error) }
         guard system.hasSpace(for: 0, in: folder) else {
             TailnetStaging.discard(batch)
             return .pause(.noSpace)
@@ -194,11 +206,16 @@ final class TailnetReceiver {
         }
         let proven = system.uptime() - started >= Self.provenWait
         guard finished else {
-            _ = try await recover([batch], wrote: lines.all)
-            return .retry(proven: proven)
+            confirmations = lines.all
+            return try await recover([batch], wrote: confirmations) ?? .retry(proven: proven)
         }
         let result = await staging.publish(batch, into: folder)
         return await deliver(result) ?? (result.isEmpty && !proven ? .retry(proven: false) : .again)
+    }
+
+    /// No batch folder could be made: a full disk pauses, anything else is tried again.
+    private static func unopened(_ error: any Error) -> Step {
+        TailnetStaging.isOutOfSpace(error) ? .pause(.noSpace) : .retry(proven: false)
     }
 
     /// True for exit status 0. With a `total`, a watchdog sums the batch and ends a mover that stalls.
@@ -243,7 +260,9 @@ final class TailnetReceiver {
             switch try await system.inbox(waits: false) {
             case .files(let files): inbox = files
             case .empty: inbox = []
-            case .unknownEndpoint: compatibility = true
+            case .unknownEndpoint:
+                compatibility = true
+                publish(.waiting, nil)
             case .noAccess: return .pause(.permission)
             case .unreachable, .failed: return .retry(proven: false)
             }

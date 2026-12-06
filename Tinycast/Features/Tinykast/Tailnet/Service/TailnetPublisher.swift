@@ -22,6 +22,7 @@ struct TailnetPublisher: Sendable {
     var setMark: @Sendable (Int32, [UInt8]) -> Bool = { descriptor, value in
         fsetxattr(descriptor, TailnetPublisher.quarantineName, value, value.count, 0, 0) == 0
     }
+    var sync: @Sendable (Int32) -> Int32 = { fsync($0) }
     var owner = getuid()
 
     func publish(_ staged: URL, into folder: URL) throws -> Outcome {
@@ -83,8 +84,9 @@ struct TailnetPublisher: Sendable {
             if !isPublished { unlink(partial.path) }
         }
         try Self.transfer(from: source, to: copy)
-        guard fsync(copy) == 0 else { throw Self.failure() }
         let marked = setMark(copy, Self.mark(on: source) ?? Self.ownMark())
+        // Synced after the mark, so the file never takes its name before the mark is on disk.
+        guard sync(copy) == 0 else { throw Self.failure() }
         var info = stat()
         guard fstat(copy, &info) == 0 else { throw Self.failure() }
         let target = try rename(partial, to: name, in: folder)

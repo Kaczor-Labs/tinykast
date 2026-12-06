@@ -181,6 +181,8 @@ final class TailnetReceiveKnobs: Sendable {
         var free: Int64 = .max
         var destinationFree: Int64?
         var twoVolumes = false
+        /// Thrown in place of writing a batch's manifest.
+        var manifestError: (any Error)?
     }
 
     private let values = Mutex(Values())
@@ -199,6 +201,8 @@ final class TailnetReceiveRig {
     private(set) var revealed: [[URL]] = []
     private(set) var wake: (@MainActor () -> Void)?
     private(set) var socketChanged: (@MainActor () -> Void)?
+    /// The system before the knobs and the clock replaced parts of it.
+    private(set) var live: TailnetReceiveSystem?
     private(set) lazy var module = world.module()
     private let changes = AsyncStream<Void>.makeStream()
     private var observer: UUID?
@@ -213,6 +217,11 @@ final class TailnetReceiveRig {
             pgrep: world.bin.appending(path: "pgrep"), root: root, downloads: folder,
             hasApp: { [knobs] in knobs.current.hasApp })
         let live = system
+        self.live = live
+        system.writeManifest = { [knobs] data, url in
+            if let error = knobs.current.manifestError { throw error }
+            try live.writeManifest(data, url)
+        }
         system.socketConnects = { [knobs] in knobs.current.connects ?? live.socketConnects() }
         system.freeSpace = { [knobs, folder] url in
             let values = knobs.current

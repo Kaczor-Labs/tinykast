@@ -292,8 +292,9 @@ Receiving, with **Receive files automatically** on:
   seconds, and the move is ended when they have not grown for two minutes. In compatibility mode
   there is no such check.
 - **Space is checked first.** A batch is moved only when the staging volume, and the receive
-  folder's volume when it is another, has room for it plus 256 MB; a receive folder that is missing
-  pauses instead of being created. The files stay in the inbox.
+  folder's volume when it is another, has room for it plus 256 MB; a volume that cannot say how
+  much room it has counts as full. A receive folder that is missing pauses instead of being
+  created. The files stay in the inbox, and choosing another receive folder tries again.
 - **One inbox, one reader.** If another `tailscale file get` runs on this Mac, files can arrive
   twice or in its folder. Settings shows a warning and receiving goes on.
 - **Nothing is opened for you.** The pill offers Reveal in Finder, and Open for a single file,

@@ -22,6 +22,7 @@ struct TailnetStaging: Sendable {
 
     let root: URL
     let publisher: TailnetPublisher
+    let write: @Sendable (Data, URL) throws -> Void
 
     var incoming: URL { root.appending(path: "incoming", directoryHint: .isDirectory) }
     var unconfirmed: URL { root.appending(path: "unconfirmed", directoryHint: .isDirectory) }
@@ -39,8 +40,12 @@ struct TailnetStaging: Sendable {
         for folder in [root, incoming] { try Self.makePrivate(folder) }
         let batch = incoming.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         guard mkdir(batch.path, 0o700) == 0 else { throw Self.failure() }
-        if let files {
-            try JSONEncoder().encode(files).write(to: batch.appending(path: TailnetInbox.manifestName))
+        guard let files else { return batch }
+        do {
+            try write(JSONEncoder().encode(files), batch.appending(path: TailnetInbox.manifestName))
+        } catch {
+            Self.discard(batch)
+            throw error
         }
         return batch
     }
@@ -105,6 +110,14 @@ struct TailnetStaging: Sendable {
             && isDirectory.boolValue && access(folder.path, W_OK | X_OK) == 0
     }
 
+    /// True for a full disk, whether the call that met it reports `errno` or a Cocoa error.
+    static func isOutOfSpace(_ error: any Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSPOSIXErrorDomain { return error.code == Int(ENOSPC) }
+        if error.domain == NSCocoaErrorDomain, error.code == CocoaError.fileWriteOutOfSpace.rawValue { return true }
+        return (error.userInfo[NSUnderlyingErrorKey] as? any Error).map(isOutOfSpace) ?? false
+    }
+
     /// Removes a batch folder that holds nothing but its manifest; one with files in it stays.
     static func discard(_ batch: URL) {
         guard entries(batch).isEmpty else { return }
@@ -122,7 +135,7 @@ struct TailnetStaging: Sendable {
                 result.refused += 1
             }
         } catch {
-            result.failure = (error as? POSIXError)?.code == .ENOSPC ? .noSpace : .folder
+            result.failure = Self.isOutOfSpace(error) ? .noSpace : .folder
         }
     }
 

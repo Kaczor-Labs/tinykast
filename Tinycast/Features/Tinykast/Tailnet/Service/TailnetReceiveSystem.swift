@@ -23,10 +23,12 @@ struct TailnetReceiveSystem: Sendable {
     /// The app's own state folder for Tailnet, on the home volume and outside any synced folder.
     var root: URL
     var downloads: URL
+    /// Zero for a volume that cannot be asked, so nothing is moved on a guess.
     var freeSpace: @Sendable (URL) -> Int64
     /// The volume a folder is on; nil when it cannot be read.
     var volume: @Sendable (URL) -> Int64?
     var publisher: TailnetPublisher
+    var writeManifest: @Sendable (Data, URL) throws -> Void
     /// Throws when its task is cancelled.
     var sleep: @Sendable (Duration) async throws -> Void
     var uptime: @Sendable () -> TimeInterval
@@ -39,7 +41,7 @@ struct TailnetReceiveSystem: Sendable {
 }
 
 extension TailnetReceiveSystem {
-    var staging: TailnetStaging { TailnetStaging(root: root, publisher: publisher) }
+    var staging: TailnetStaging { TailnetStaging(root: root, publisher: publisher, write: writeManifest) }
 
     /// Which Tailscale is there right now, with the CLI to drive it.
     @concurrent

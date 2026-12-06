@@ -57,7 +57,7 @@ extension TailnetReceiveSystem {
             freeSpace: { folder in
                 let values = try? folder.resourceValues(
                     forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
-                guard let values else { return .max }
+                guard let values else { return 0 }
                 // The first is zero on volumes that are not APFS, where only the second is filled in.
                 return max(values.volumeAvailableCapacityForImportantUsage ?? 0, Int64(values.volumeAvailableCapacity ?? 0))
             },
@@ -66,6 +66,7 @@ extension TailnetReceiveSystem {
                 return stat(folder.path, &info) == 0 ? Int64(info.st_dev) : nil
             },
             publisher: TailnetPublisher(),
+            writeManifest: { try $0.write(to: $1) },
             sleep: { try await Task.sleep(for: $0) },
             uptime: { ProcessInfo.processInfo.systemUptime },
             onWake: { handler in

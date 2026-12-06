@@ -420,4 +420,113 @@ struct TailnetReceiveTests {
         #expect(flagged?.state == .waiting && rig.status == TailnetReceiveStatus(state: .waiting, otherReader: true))
         #expect(rig.world.feedback.shown.isEmpty)
     }
+
+    @Test func aFailedMoveThatMayNotListTheInboxPausesAtOnceAndKeepsItsBatch() async throws {
+        let rig = try TailnetReceiveRig("tailnet-receive-recover-denied")
+        try rig.cli(get: #"printf done > "$staging/done.bin"; exit 1"#)
+        rig.start()
+        defer { rig.module.stop() }
+        _ = await rig.daemon.nextWait()
+        rig.daemon.setInbox([("done.bin", 4)], status: 403)
+
+        rig.daemon.release(200, #"[{"Name":"done.bin","Size":4}]"#)
+        let paused = await rig.status { $0.isStopped }
+
+        #expect(paused == TailnetReceiveStatus(state: .paused, reason: .permission))
+        #expect(!rig.clock.slept.contains(.seconds(1)) && rig.world.feedback.shown == [paused?.text ?? ""])
+        let batches = rig.names(in: rig.incoming).map { rig.names(in: rig.incoming.appending(path: $0)) }
+        #expect(batches == [[".manifest", "done.bin"]])
+        #expect(rig.names(in: rig.folder).isEmpty && rig.names(in: rig.unconfirmed).isEmpty)
+    }
+
+    @Test func inCompatibilityModeAConfirmedFileIsPublishedOnceItsMissingFolderIsBack() async throws {
+        let rig = try TailnetReceiveRig("tailnet-receive-r1-folder")
+        let gate = try rig.world.gate("gate1")
+        try rig.cli(get: """
+            if [ -e "$dir/ran" ]; then read _ < "$dir/gate1"; exit 0; fi
+            : > "$dir/ran"
+            printf yes > "$staging/sure.txt"
+            echo "wrote sure.txt as $staging/sure.txt (3 bytes)"
+            /bin/rmdir '\(rig.folder.path)'
+            exit 1
+            """)
+        rig.daemon.setInbox([], status: 404)
+        rig.start()
+        _ = await rig.daemon.nextWait()
+
+        rig.daemon.release(404, "404 page not found")
+        let paused = await rig.status { $0.isStopped }
+
+        #expect(paused == TailnetReceiveStatus(state: .paused, reason: .folder))
+        #expect(rig.clock.slept.isEmpty && rig.names(in: rig.unconfirmed).isEmpty)
+        #expect(rig.names(in: rig.incoming).map { rig.names(in: rig.incoming.appending(path: $0)) } == [["sure.txt"]])
+
+        try FileManager.default.createDirectory(at: rig.folder, withIntermediateDirectories: false)
+        rig.world.context.values.set(UUID().uuidString, for: TailnetAddon.retryTokenKey)
+        let shown = await rig.world.pill.next(where: Self.isReceived)
+        let again = await Support.reach(gate)
+
+        #expect(shown == .received([rig.folder.appending(path: "sure.txt")]))
+        #expect(rig.names(in: rig.unconfirmed).isEmpty && rig.names(in: rig.incoming).count == 1)
+        #expect(rig.status == TailnetReceiveStatus(state: .waiting, compatibility: true))
+        rig.module.stop()
+        close(again)
+    }
+
+    @Test(arguments: [0, 1, 2])
+    func aBatchFolderThatCannotBeOpenedLeavesNoneBehindAndAFullDiskPauses(_ kind: Int) async throws {
+        let errors: [any Error] = [POSIXError(.ENOSPC), CocoaError(.fileWriteOutOfSpace), POSIXError(.EIO)]
+        let rig = try TailnetReceiveRig("tailnet-receive-manifest")
+        rig.knobs.set { $0.manifestError = errors[kind] }
+        rig.start()
+        defer { rig.module.stop() }
+        _ = await rig.daemon.nextWait()
+        try rig.deliver(["a.txt": Data("a".utf8)])
+
+        rig.daemon.release(200)
+        if kind < 2 {
+            #expect(await rig.status { $0.isStopped } == TailnetReceiveStatus(state: .paused, reason: .noSpace))
+            #expect(rig.clock.slept.isEmpty)
+        } else {
+            #expect(await rig.clock.nextSleep() == .seconds(1))
+            #expect(rig.status == TailnetReceiveStatus(state: .waiting))
+        }
+        #expect(rig.names(in: rig.incoming).isEmpty && rig.world.text("gets").isEmpty)
+        #expect(rig.names(in: rig.inbox) == ["a.txt"])
+    }
+
+    @Test func aFolderWhoseFreeSpaceCannotBeReadHasNone() throws {
+        let rig = try TailnetReceiveRig("tailnet-receive-free")
+        let live = try #require(rig.live)
+
+        #expect(live.freeSpace(rig.folder) > 0)
+        #expect(live.freeSpace(rig.folder.appending(path: "missing")) == 0)
+    }
+
+    @Test func aNewReceiveFolderEndsAPauseAndDropsTheNoteAboutTheOldVolume() async throws {
+        let rig = try TailnetReceiveRig("tailnet-receive-folder-change")
+        rig.world.receive?.publisher.setMark = { _, _ in false }
+        let chosen = rig.world.scratch.url.appending(path: "chosen", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: false)
+        rig.start()
+        defer { rig.module.stop() }
+        _ = await rig.daemon.nextWait()
+        try rig.deliver(["a.txt": Data("a".utf8)])
+        rig.daemon.release(200)
+        _ = await rig.daemon.nextWait()
+        #expect(rig.status == TailnetReceiveStatus(state: .waiting, unmarked: true))
+
+        rig.world.context.values.set(chosen.appending(path: "missing").path, for: TailnetAddon.receiveFolderKey)
+        #expect(rig.status == TailnetReceiveStatus(state: .waiting))
+        try rig.deliver(["b.txt": Data("b".utf8)])
+        rig.daemon.release(200)
+        #expect(await rig.status { $0.isStopped } == TailnetReceiveStatus(state: .paused, reason: .folder))
+
+        rig.world.context.values.set(chosen.path, for: TailnetAddon.receiveFolderKey)
+        _ = await rig.daemon.nextWait()
+        rig.daemon.release(200)
+        _ = await rig.daemon.nextWait()
+        #expect(rig.names(in: chosen) == ["b.txt"] && rig.names(in: rig.folder) == ["a.txt"])
+        #expect(rig.status == TailnetReceiveStatus(state: .waiting, unmarked: true))
+    }
 }
