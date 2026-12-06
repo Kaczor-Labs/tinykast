@@ -103,6 +103,8 @@ final class TailnetCalls: Sendable {
         var captures = 0
         var offsets = 0
         var clocks = 0
+        var archivers: [ChildProcess] = []
+        var settled: [CheckedContinuation<Void, Never>] = []
     }
 
     private let state = Mutex(State())
@@ -114,6 +116,8 @@ final class TailnetCalls: Sendable {
     var captures: Int { state.withLock { $0.captures } }
     var offsetReads: Int { state.withLock { $0.offsets } }
     var clockReads: Int { state.withLock { $0.clocks } }
+    /// Every `bsdtar` child that was made, in order.
+    var archivers: [ChildProcess] { state.withLock { $0.archivers } }
 
     func didOpen() {
         state.withLock {
@@ -123,7 +127,29 @@ final class TailnetCalls: Sendable {
         }
     }
 
-    func didClose() { state.withLock { $0.open -= 1 } }
+    func didClose() {
+        let waiting = state.withLock { state -> [CheckedContinuation<Void, Never>] in
+            state.open -= 1
+            guard state.open == 0 else { return [] }
+            defer { state.settled = [] }
+            return state.settled
+        }
+        for waiter in waiting { waiter.resume() }
+    }
+
+    /// Returns once every descriptor that was opened is closed again; a leak never returns.
+    func settled() async {
+        await withCheckedContinuation { continuation in
+            let closed = state.withLock { state -> Bool in
+                guard state.open > 0 else { return true }
+                state.settled.append(continuation)
+                return false
+            }
+            if closed { continuation.resume() }
+        }
+    }
+
+    func didArchive(_ child: ChildProcess) { state.withLock { $0.archivers.append(child) } }
     func didSpawn() { state.withLock { $0.children += 1 } }
     func didCapture() { state.withLock { $0.captures += 1 } }
     func didReadOffset() { state.withLock { $0.offsets += 1 } }
@@ -197,6 +223,17 @@ final class TailnetWorld {
         system.child = { [calls] cli, arguments, standardInput in
             calls.didSpawn()
             return live.child(cli, arguments, standardInput)
+        }
+        system.archiver = { [calls] arguments, standardOutput in
+            let child = live.archiver(arguments, standardOutput)
+            calls.didArchive(child)
+            return child
+        }
+        system.pipe = { [calls] in
+            guard let pipe = live.pipe() else { return nil }
+            calls.didOpen()
+            calls.didOpen()
+            return pipe
         }
         system.open = { [calls] path in
             guard let file = live.open(path) else { return nil }

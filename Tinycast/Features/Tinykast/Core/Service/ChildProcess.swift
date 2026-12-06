@@ -41,13 +41,14 @@ final class ChildProcess: Sendable {
     private let grace: Duration
     private let limits: Limits
     private let standardInput: Int32?
+    private let standardOutput: Int32?
     private let reaper: ChildProcessReaper?
     private let state = Mutex(State())
 
     init(
         executable: URL, arguments: [String], environment: [String: String],
         workingDirectory: URL? = nil, grace: Duration = .milliseconds(250), limits: Limits = .none,
-        standardInput: Int32? = nil, reaper: ChildProcessReaper? = nil
+        standardInput: Int32? = nil, standardOutput: Int32? = nil, reaper: ChildProcessReaper? = nil
     ) {
         self.executable = executable
         self.arguments = arguments
@@ -56,6 +57,7 @@ final class ChildProcess: Sendable {
         self.grace = grace
         self.limits = limits
         self.standardInput = standardInput
+        self.standardOutput = standardOutput
         self.reaper = reaper
     }
 
@@ -93,26 +95,38 @@ final class ChildProcess: Sendable {
     ) async throws -> DownloadProcessResult {
         try await withTaskCancellationHandler {
             try Task.checkCancellation()
-            let pipes = try (output: Self.pipe(), errors: Self.pipe())
+            let errors = try Self.pipe()
+            var owned = [errors.read, errors.write]
             let pid: pid_t
+            // A passed descriptor takes the output whole: no pipe is made and nothing is split into lines.
+            var output: (read: Int32, write: Int32)?
             do {
+                let target: Int32
+                if let standardOutput {
+                    target = standardOutput
+                } else {
+                    let pipe = try Self.pipe()
+                    owned += [pipe.read, pipe.write]
+                    output = pipe
+                    target = pipe.write
+                }
                 pid = try state.withLock { state in
                     guard !state.cancelled else { throw CancellationError() }
                     guard !state.started else { throw POSIXError(.EINVAL) }
                     state.started = true
-                    let pid = try spawn(output: pipes.output.write, errors: pipes.errors.write)
+                    let pid = try spawn(output: target, errors: errors.write)
                     state.pid = pid
                     reaper?.track(self)
                     return pid
                 }
             } catch {
-                for fd in [pipes.output.read, pipes.output.write, pipes.errors.read, pipes.errors.write] { close(fd) }
+                for fd in owned { close(fd) }
                 throw error
             }
-            close(pipes.output.write)
-            close(pipes.errors.write)
+            if let output { close(output.write) }
+            close(errors.write)
             defer { reaper?.forget(self) }
-            let result = await collect(pid: pid, output: pipes.output.read, errors: pipes.errors.read,
+            let result = await collect(pid: pid, output: output?.read, errors: errors.read,
                                        onLine: onLine, onOutput: onOutput)
             let ended = state.withLock { (cancelled: $0.cancelled, timedOut: $0.timedOut) }
             if ended.timedOut {
@@ -152,7 +166,7 @@ final class ChildProcess: Sendable {
         var actions = posix_spawn_file_actions_t(bitPattern: 0)
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
-        // A passed descriptor shares its file offset with the child, so the caller can read how far it got.
+        // A passed descriptor stays the caller's to close; one it reads shares its offset with the child.
         if let standardInput {
             posix_spawn_file_actions_adddup2(&actions, standardInput, 0)
         } else {
@@ -184,12 +198,12 @@ final class ChildProcess: Sendable {
 
     /// Reads both pipes and reaps the child from dispatch sources, so no thread waits for the run's whole life.
     private func collect(
-        pid: pid_t, output: Int32, errors: Int32,
+        pid: pid_t, output: Int32?, errors: Int32,
         onLine: (@Sendable (String) -> Void)?, onOutput: (@Sendable (Data) -> Bool)?
     ) async -> DownloadProcessResult {
         await withCheckedContinuation { continuation in
             let queue = DispatchQueue(label: "tinykast.downloads.child", qos: .utility)
-            let collected = Collected(continuation)
+            let collected = Collected(continuation, open: output == nil ? 2 : 3)
             let quiet = limits.quiet.map { limit -> DispatchSourceTimer in
                 let timer = DispatchSource.makeTimerSource(queue: queue)
                 timer.schedule(deadline: .now() + limit.timeInterval)
@@ -209,15 +223,17 @@ final class ChildProcess: Sendable {
                 quiet?.cancel()
                 deadline?.cancel()
             }
-            let lines = Self.reader(output, queue: queue, ended: {
-                if let rest = collected.rest() { onLine?(rest) }
-                ended()
-            }, body: { chunk in
-                heard()
-                if let onOutput { return onOutput(chunk) }
-                for line in collected.append(chunk, splitting: onLine != nil) { onLine?(line) }
-                return true
-            })
+            let lines = output.map { output in
+                Self.reader(output, queue: queue, ended: {
+                    if let rest = collected.rest() { onLine?(rest) }
+                    ended()
+                }, body: { chunk in
+                    heard()
+                    if let onOutput { return onOutput(chunk) }
+                    for line in collected.append(chunk, splitting: onLine != nil) { onLine?(line) }
+                    return true
+                })
+            }
             let diagnostics = Self.reader(errors, queue: queue, ended: ended) { chunk in
                 heard()
                 collected.appendErrors(chunk)
@@ -238,14 +254,14 @@ final class ChildProcess: Sendable {
                 exit.cancel()
                 // A helper that left the group keeps a pipe open; what it holds is not waited for.
                 queue.asyncAfter(deadline: .now() + .seconds(1)) {
-                    lines.cancel()
+                    lines?.cancel()
                     diagnostics.cancel()
                 }
             }
             exit.setEventHandler(handler: reap)
             exit.setCancelHandler(handler: ended)
             quiet?.activate()
-            lines.activate()
+            lines?.activate()
             diagnostics.activate()
             exit.activate()
             // A child gone before its source was armed is still seen: the wait leaves it to `reap`.
@@ -331,15 +347,15 @@ private final class Collected: Sendable {
         var pending = Data()
         var status: Int32 = 0
         var reaped = false
-        /// Two pipes and the process: the run is over when all three have ended.
-        var open = 3
+        /// The pipes that are read and the process: the run is over when each has ended.
+        var open: Int
         var continuation: CheckedContinuation<DownloadProcessResult, Never>?
     }
 
     private let state: Mutex<State>
 
-    init(_ continuation: CheckedContinuation<DownloadProcessResult, Never>) {
-        state = Mutex(State(continuation: continuation))
+    init(_ continuation: CheckedContinuation<DownloadProcessResult, Never>, open: Int) {
+        state = Mutex(State(open: open, continuation: continuation))
     }
 
     /// The whole lines `chunk` completes; yt-dlp redraws its progress with a bare CR, so CR ends one too.
@@ -376,7 +392,7 @@ private final class Collected: Sendable {
 
     func exit(_ code: Int32) { state.withLock { $0.status = code } }
 
-    /// True when this was the last of the three, after the run's result went to its caller.
+    /// True when this was the last one, after the run's result went to its caller.
     func close() -> Bool {
         let finished = state.withLock { state -> (CheckedContinuation<DownloadProcessResult, Never>, DownloadProcessResult)? in
             state.open -= 1

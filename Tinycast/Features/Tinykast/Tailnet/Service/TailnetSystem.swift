@@ -18,9 +18,15 @@ struct TailnetSystem: Sendable {
     var capture: @Sendable (_ cli: URL, _ arguments: [String]) async throws -> (status: Int32, data: Data)
     /// A child that takes `standardInput` as its own; it runs with no limit of `ChildProcess`'s.
     var child: @Sendable (_ cli: URL, _ arguments: [String], _ standardInput: Int32) -> ChildProcess
+    /// `bsdtar` writing its archive to `standardOutput`; it runs with no limit of `ChildProcess`'s.
+    var archiver: @Sendable (_ arguments: [String], _ standardOutput: Int32) -> ChildProcess
+    /// A pipe whose ends close on exec; nil when the process has no descriptors left.
+    var pipe: @Sendable () -> (read: Int32, write: Int32)?
     /// Ends every child this system started, before it returns.
     var terminateAll: @Sendable () -> Void
     var lstat: @Sendable (String) -> TailnetFileFacts?
+    /// The names in a folder, for the plan's walk; nil when it cannot be read.
+    var list: @Sendable (String) -> [String]?
     /// Opens without following a link; nil for anything that cannot be opened for reading.
     var open: @Sendable (String) -> TailnetOpenFile?
     /// How far the descriptor's shared offset has moved.

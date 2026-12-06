@@ -3,6 +3,8 @@ import SwiftUI
 /// Sends files to the user's other Tailscale devices with Taildrop, through their own `tailscale` CLI.
 enum TailnetAddon: TinykastAddon {
     static let title = String(localized: "Tailnet", table: "Tinykast")
+    /// A device's stable id, written by the Settings process and read by the app at each send.
+    static let defaultDeviceKey = "tailnet.defaultDevice"
 
     static let switches = [
         TinykastSwitch(
@@ -27,8 +29,8 @@ enum TailnetAddon: TinykastAddon {
     ]
 
     static let settings = [
-        TinykastSettingsRow(switchID: TailnetModule.sendSwitchID) { _ in
-            AnyView(TailnetSettingsView(system: .live()))
+        TinykastSettingsRow(switchID: TailnetModule.sendSwitchID) { context in
+            AnyView(TailnetSettingsView(system: .live(), values: context.values))
         }
     ]
 

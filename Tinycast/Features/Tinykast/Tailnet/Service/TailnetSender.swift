@@ -7,7 +7,7 @@ protocol TailnetPillPresenting: AnyObject {
     func dismiss()
 }
 
-/// Sends a plan's files one after another, each as a child that reads its file from standard input.
+/// Sends a plan's items in turn: a file as its child's standard input, a folder streamed as a zip.
 @MainActor
 final class TailnetSender {
     private enum Outcome {
@@ -15,13 +15,19 @@ final class TailnetSender {
         case failed(TailnetFailure)
     }
 
-    /// One file's turn in the queue.
+    /// One item's place in the queue.
     private struct Job {
         let item: TailnetSendPlan.Item
         let position: Int
         let count: Int
-        let descriptor: Int32
         let peer: TailnetPeer
+    }
+
+    /// One item's turn: where its progress is read, how it is ended, and the CLI's exit status.
+    private struct Turn {
+        let offset: @Sendable () -> Int64
+        let cancel: @Sendable () -> Void
+        let run: @Sendable () async throws -> Int32
     }
 
     /// Runs when a send starts or ends.
@@ -92,15 +98,15 @@ final class TailnetSender {
             }
             defer { system.close(file.descriptor) }
             guard item.matches(file.facts),
-                  let arguments = TailnetArguments.send(name: item.name, address: peer.address)
+                  let arguments = TailnetArguments.send(name: item.name, address: peer.address),
+                  let turn = turn(for: item, descriptor: file.descriptor, cli: cli, arguments: arguments)
             else {
                 skipped += 1
                 continue
             }
-            let job = Job(
-                item: item, position: index + 1, count: plan.items.count, descriptor: file.descriptor, peer: peer)
+            let job = Job(item: item, position: index + 1, count: plan.items.count, peer: peer)
             do {
-                let outcome = try await transfer(job, child: system.child(cli, arguments, file.descriptor))
+                let outcome = try await transfer(job, turn)
                 guard case .failed(let failure) = outcome else {
                     sent += 1
                     lastName = item.name
@@ -123,12 +129,29 @@ final class TailnetSender {
         system.open(path)
     }
 
-    private func transfer(_ job: Job, child: ChildProcess) async throws -> Outcome {
+    /// Nil when a folder's name cannot be archived, or no descriptors are left for its pipes.
+    private func turn(for item: TailnetSendPlan.Item, descriptor: Int32, cli: URL, arguments: [String]) -> Turn? {
+        guard item.kind == .folder else {
+            let child = system.child(cli, arguments, descriptor)
+            return Turn(
+                offset: { [system] in system.offset(descriptor) }, cancel: { child.cancel() },
+                run: { try await child.run().status })
+        }
+        guard let archive = TailnetArguments.archive(path: item.path),
+              let stream = TailnetFolderStream(system: system, archive: archive, cli: cli, send: arguments, name: item.name)
+        else { return nil }
+        return Turn(offset: { stream.written }, cancel: { stream.cancel() }, run: { try await stream.run() })
+    }
+
+    private func transfer(_ job: Job, _ turn: Turn) async throws -> Outcome {
         do {
-            guard try await watched(job, child: child).status != 0 else { return .sent }
+            guard try await watched(job, turn) != 0 else { return .sent }
         } catch is CancellationError {
             guard stalled, !Task.isCancelled else { throw CancellationError() }
             return .failed(.stalled(job.peer.name))
+        } catch let failure as TailnetFailure {
+            try Task.checkCancellation()
+            return .failed(failure)
         }
         // The exit status says only that it failed; a fresh look at the device says why.
         let answer = await system.peers()
@@ -141,27 +164,27 @@ final class TailnetSender {
         }
     }
 
-    /// Runs the child while a timer reads the shared offset; the timer ends with the child.
-    private func watched(_ job: Job, child: ChildProcess) async throws -> DownloadProcessResult {
+    /// Runs the turn while a timer reads how far it got; the timer ends with the turn.
+    private func watched(_ job: Job, _ turn: Turn) async throws -> Int32 {
         watch = TailnetStallWatch(now: system.uptime())
         stalled = false
-        report(job, .moving, at: system.offset(job.descriptor))
+        report(job, .moving, at: turn.offset())
         let operation = operation
         let poll = Task { [weak self, system] in
             while (try? await system.pause()) != nil, !Task.isCancelled {
                 // A cancelled send's timer may still fire once; it must not touch the next send's pill.
                 guard let self, self.operation == operation else { return }
-                let offset = system.offset(job.descriptor)
+                let offset = turn.offset()
                 let verdict = watch.note(offset: offset, now: system.uptime())
                 guard verdict != .stalled else {
                     stalled = true
-                    return child.cancel()
+                    return turn.cancel()
                 }
                 report(job, verdict, at: offset)
             }
         }
         defer { poll.cancel() }
-        return try await child.run()
+        return try await turn.run()
     }
 
     private func report(_ job: Job, _ verdict: TailnetStallWatch.Verdict, at offset: Int64) {

@@ -88,6 +88,20 @@ struct TailnetArgumentsTests {
         #expect(TailnetArguments.status == ["status", "--json"])
     }
 
+    @Test func aFolderIsArchivedByAPathNoNameCanTurnIntoAnOptionOrADirective() {
+        #expect(TailnetArguments.archive(path: "/files/photos") == [
+            "--format", "zip", "--options", "zip:compression=store", "--no-mac-metadata", "-s", "|^\\./||S",
+            "-cf", "-", "-C", "/files", "--", "./photos"
+        ])
+        for name in ["-L", "-Cx", "@x", "--", "-"] {
+            #expect(TailnetArguments.archive(path: "/files/" + name)?.suffix(4) == ["-C", "/files", "--", "./" + name])
+        }
+        #expect(TailnetArguments.archive(path: "/top")?.suffix(4) == ["-C", "/", "--", "./top"])
+        for path in ["/", "", "relative/folder", "/files/..", "/files/."] {
+            #expect(TailnetArguments.archive(path: path) == nil)
+        }
+    }
+
     @Test func anIPv6AddressIsBracketed() {
         #expect(TailnetArguments.send(name: "a.txt", address: "2001:db8::10")?.last == "[2001:db8::10]:")
     }

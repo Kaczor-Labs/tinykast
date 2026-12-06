@@ -227,17 +227,27 @@ Tailscale's app) and ships none. Receiving is not built yet: Tailscale's app, or
 
 | Switch                     | What it does                                                                                          |
 | -------------------------- | ----------------------------------------------------------------------------------------------------- |
-| Send files to your devices | Send Selected Files, Send Copied Files and Send File…, each to a device you pick; Cancel Tailnet Transfer ends it. |
+| Send files to your devices | Send Selected Files, Send Copied Files and Send File…, each to a device you pick or to your default device; Cancel Tailnet Transfer ends it. |
 
 - **Idle is idle.** A module exists only while the switch is on, and it starts no process and no
-  timer until a command runs. While a file is sent, one timer reads its progress four times a
-  second. Cancel, the switch going off and Quit end the child's whole process group.
+  timer until a command runs. While an item is sent, one timer reads its progress four times a
+  second. Cancel, the switch going off and Quit end every child's whole process group.
 - **Your own devices only.** The picker lists a device when Tailscale says it can receive a file
   now, it belongs to the same user, it has no tag and it was not shared in from another tailnet.
   That is stricter than Tailscale's own rule on purpose.
-- **Files only.** A folder, a symbolic link and anything that is not a regular file is skipped and
-  counted. Each file is opened at its turn without following a link, and is sent only if it is
-  still the file that was selected, so a selection of thousands holds one descriptor at a time.
+- **Files and folders.** A symbolic link and anything that is neither a regular file nor a folder
+  is skipped and counted. Each item is opened at its turn without following a link, and is sent
+  only if it is still the one that was selected, so a selection of thousands holds one descriptor
+  at a time.
+- **A folder travels as one zip.** `/usr/bin/bsdtar` streams it as a stored, uncompressed zip
+  straight into `tailscale file cp`, with no temporary file, and it arrives as `<folder>.zip`.
+  Links inside it are stored as links and never followed; sockets and pipes are left out. The copy
+  between the two tools holds 64 KB at most, so a slow device slows the archiver instead of filling
+  memory. When the archive cannot be finished, for example because a subfolder is unreadable, the
+  transfer is ended before Tailscale can take the part it has for a whole file.
+- **Default device.** The Default device row under the switch is “Ask every time” or one of your
+  devices. While that device can receive, a send goes straight to it; when it cannot, the picker
+  opens.
 - **The picker is keyboard-first.** ↑ and ↓ move, Return sends, Esc cancels, 1 to 9 pick a row
   and typing filters the list.
 - **Progress is local.** The pill counts the bytes handed to Tailscale on this Mac, not the bytes

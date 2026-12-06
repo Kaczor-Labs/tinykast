@@ -43,6 +43,12 @@ struct TailnetPeerList: Sendable, Equatable {
         self.peers = peers
     }
 
+    /// The saved default device while it can receive; nil sends the user to the picker.
+    func defaultPeer(id: String?) -> TailnetPeer? {
+        guard let id, !id.isEmpty else { return nil }
+        return peers.first { $0.id == id }
+    }
+
     init(status data: Data) throws {
         let status = try JSONDecoder().decode(Status.self, from: data)
         backendState = status.backendState ?? ""
