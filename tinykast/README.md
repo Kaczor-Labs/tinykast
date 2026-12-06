@@ -86,6 +86,39 @@ aria2`) and ships none; a missing tool is named with its install command.
 - **Third parties.** A single X post is read through `api.fxtwitter.com`. aria2c joins the
   BitTorrent DHT through `dht.transmissionbt.com`.
 
+### Editor
+
+The editor opens `.md`, `.markdown` and `.txt` files in their own windows. It needs no permission
+and is registered as an alternate handler, so installing the app never changes what Finder opens a
+file with; “Make Default” in Settings is the one place that asks macOS to.
+
+| Switch                   | What it does                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| Markdown and text editor | Open File… and Recent Files, and files opened with the app, each in a window saved with ⌘S. |
+| Notes folder             | New Note and Open Notes Folder: notes in one folder (`~/Notes`), saved as you type.         |
+| Preview in Finder        | Space on a `.md` or `.txt` file in Finder shows it the way the editor does.                 |
+
+- **Idle is idle.** A closed editor holds no file descriptor, watcher or timer. An open window
+  watches its file and that file's folder with kqueue and polls nothing.
+- **A save replaces the file in one step** and keeps its permissions, extended attributes and
+  owner. A symbolic link is followed, never replaced. A hard-linked file is written in place.
+- **Nothing is overwritten behind your back.** Every save, the typed-ahead save of a note included,
+  first checks the file is the one that was read. A file changed elsewhere reloads when the window
+  has no edits and otherwise asks: Reload, Keep Mine or Save As. A deleted note is never recreated.
+- **Quit never asks and never loses text.** Unsaved text is kept as a draft in Application Support
+  and comes back in its window at the next start; a draft is never saved over its file by itself.
+- **Rendered or Plain** per window, with ⇧⌘P, in the same text view so Undo survives. A file over
+  2 MB opens Plain, and one over 20 MB is refused. Only UTF-8 is editable; anything else opens
+  read-only, and a binary file is refused.
+- **The Finder preview** is a sandboxed Quick Look extension inside the app, drawn with TextKit and
+  no web view. It renders Markdown up to 2 MB, shows the first 2 MB of a file up to 20 MB as plain
+  text, and only a notice above that. macOS keeps the switch's choice, so the preview works with
+  the app closed.
+
+The Markdown parser, styler and layout fragments were copied from upstream's `Features/Notes/` at
+`b3205466` and renamed, so the daily merge never reaches into them. A fix upstream makes there is
+ported by hand.
+
 ## Install and run
 
 Needs macOS 26 or later, Xcode 27, and `brew install xcodegen swiftlint node`.
