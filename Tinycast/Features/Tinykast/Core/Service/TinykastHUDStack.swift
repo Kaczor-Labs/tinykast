@@ -52,16 +52,7 @@ final class TinykastHUDStack {
     static func retire(_ presenter: HUDPresenter) {
         presenter.dismiss()
         guard presenter.isShowing else { return }
-        let observer = RetiringObserver()
-        observer.token = NotificationCenter.default.addObserver(
-            forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated {
-                guard !presenter.isShowing, let token = observer.token else { return }
-                NotificationCenter.default.removeObserver(token)
-                observer.token = nil
-            }
-        }
+        _ = TinykastRetirement(holding: presenter) { !presenter.isShowing }
     }
 }
 
@@ -109,7 +100,38 @@ final class TinykastHUDPill<Content>: TinykastPillPresenting {
     }
 }
 
+/// Holds a fading presenter until its panel is gone, or until `bound` for a fade nobody reports.
 @MainActor
-private final class RetiringObserver {
-    var token: (any NSObjectProtocol)?
+final class TinykastRetirement {
+    static let bound = Duration.seconds(1)
+
+    private var held: AnyObject?
+    private var token: (any NSObjectProtocol)?
+    private(set) var expiry: Task<Void, Never>?
+
+    init(
+        holding: AnyObject, sleep: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: bound) },
+        isGone: @escaping @MainActor () -> Bool
+    ) {
+        held = holding
+        token = NotificationCenter.default.addObserver(
+            forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main
+        ) { [self] _ in
+            MainActor.assumeIsolated { if isGone() { finish() } }
+        }
+        expiry = Task { [self] in
+            try? await sleep()
+            finish()
+        }
+    }
+
+    var isHolding: Bool { held != nil }
+
+    private func finish() {
+        guard held != nil else { return }
+        held = nil
+        if let token { NotificationCenter.default.removeObserver(token) }
+        token = nil
+        expiry?.cancel()
+    }
 }

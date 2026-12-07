@@ -65,6 +65,11 @@ final class CoreAudioListenerRelay: Sendable {
         self.remove = remove
     }
 
+    /// A device that left, or a restarted audio server, took its listeners with it.
+    private static func isDetached(_ status: OSStatus) -> Bool {
+        [noErr, kAudioHardwareBadObjectError, kAudioHardwareUnknownPropertyError].contains(status)
+    }
+
     func isAttached(_ properties: [Property]) -> Bool {
         attached.withLock { !$0.isDisjoint(with: properties) }
     }
@@ -84,7 +89,7 @@ final class CoreAudioListenerRelay: Sendable {
                 let status = add(property)
                 guard status == noErr else {
                     handlers.withLock { $0[id] = nil }
-                    attached = attached.filter { before.contains($0) || remove($0) != noErr }
+                    attached = attached.filter { before.contains($0) || !Self.isDetached(remove($0)) }
                     throw AudioHardwareError(status)
                 }
                 attached.insert(property)
@@ -102,7 +107,7 @@ final class CoreAudioListenerRelay: Sendable {
             var failure: OSStatus?
             for property in attached where !wanted.contains(property) {
                 let status = remove(property)
-                if status == noErr { attached.remove(property) } else { failure = status }
+                if Self.isDetached(status) { attached.remove(property) } else { failure = status }
             }
             if let failure { throw AudioHardwareError(failure) }
         }

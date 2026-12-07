@@ -233,8 +233,9 @@ final class SoloistSupervisor {
         let exit = ProcessExitWatch(pid)
         kill(pid, SIGTERM)
         guard try await !hasLeft(exit), isStoredPlayer(pid) else { return }
+        let killed = ProcessExitWatch(pid)
         kill(pid, SIGKILL)
-        _ = try await hasLeft(exit)
+        _ = try await hasLeft(killed)
     }
 
     /// True only for a process running one of the helper's Soloist builds, so nothing else is ever signalled.

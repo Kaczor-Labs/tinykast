@@ -33,3 +33,25 @@ struct ChildProcessTerminateTests {
         #expect(kill(pid, 0) == -1 && errno == ESRCH)
     }
 }
+
+/// The kernel's word that a process left, as the supervisor waits on it after each signal.
+@Suite(.timeLimit(.minutes(1)))
+struct ProcessExitWatchTests {
+    @Test func aWatchThatExpiredStaysExpiredAndAFreshOneHearsTheExit() async throws {
+        let (output, ready) = AsyncStream<Void>.makeStream()
+        let child = ChildProcess(
+            executable: URL(filePath: "/bin/sh"), arguments: ["-c", "echo ready; read line"], environment: [:],
+            input: .pipe)
+        let pid = try child.start(onOutput: { _ in ready.finish() }, onExit: { _ in })
+        defer { child.terminate() }
+        for await _ in output {}
+        let expired = ProcessExitWatch(pid)
+        expired.expire()
+        let fresh = ProcessExitWatch(pid)
+
+        kill(pid, SIGKILL)
+
+        #expect(await fresh.wait())
+        #expect(await !expired.wait())
+    }
+}

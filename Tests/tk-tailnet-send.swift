@@ -213,6 +213,9 @@ struct TailnetSendTests {
         module.switchesChanged()
         await DownloadsTestSupport.exit(of: try world.pid("self.pid"))
         close(held)
+        // The old reader may still hold the FIFO after its exit, so the next send gets a new one.
+        try FileManager.default.removeItem(at: gate)
+        let next = try world.gate("gate1")
 
         #expect(module.running && !module.isSending && world.pill.dismissals == 1)
         module.send(.selection)
@@ -220,7 +223,7 @@ struct TailnetSendTests {
         module.switchesChanged()
         while !module.isSendActive { await Task.yield() }
         module.send(.selection)
-        let again = await Support.reach(gate)
+        let again = await Support.reach(next)
         #expect(module.isSending && world.calls.children == 2)
         close(again)
     }

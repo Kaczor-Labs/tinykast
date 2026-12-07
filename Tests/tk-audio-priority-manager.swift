@@ -269,6 +269,26 @@ struct AudioPriorityManagerTests {
         #expect(heard.value.withLock { $0 } == 0)
     }
 
+    @Test func aVanishedDeviceIsDetachedAndItsRecycledIDListensAgain() throws {
+        let added = Mutex<[AudioObjectPropertySelector]>([])
+        let relay = CoreAudioListenerRelay(
+            add: { property in
+                added.withLock { $0.append(property.selector) }
+                return noErr
+            },
+            remove: { $0.selector == 1 ? kAudioHardwareBadObjectError : kAudioHardwareUnknownPropertyError })
+        let properties = [1, 2].map { CoreAudioListenerRelay.Property(7, selector: $0) }
+        let first = UUID()
+        try relay.listen(first, to: properties) {}
+
+        try relay.unlisten(first)
+        #expect(!relay.isAttached(properties))
+        try relay.listen(UUID(), to: properties) {}
+
+        #expect(added.withLock { $0 } == [1, 2, 1, 2])
+        #expect(relay.isAttached(properties))
+    }
+
     /// Removing a listener waits for a call in flight, as the audio system's own removal may.
     @Test func removingAListenerNeverWaitsOnACallItBlocks() throws {
         let properties = [1, 2].map { CoreAudioListenerRelay.Property(7, selector: $0) }

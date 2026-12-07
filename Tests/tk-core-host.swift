@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -270,5 +271,20 @@ struct TinykastHostTests {
         await rig.module.quiesce()
 
         #expect(rig.module.controllers.map(\.session.path) == [path])
+    }
+}
+
+@MainActor
+struct TinykastRetirementTests {
+    @Test func aFadeNobodyReportsStillLetsThePresenterGoAtTheBound() async {
+        let clock = TinykastTestClock()
+        let retirement = TinykastRetirement(holding: NSObject(), sleep: { try await clock.pause() }) { false }
+        let expiry = retirement.expiry
+        #expect(retirement.isHolding)
+
+        clock.tick()
+        await expiry?.value
+
+        #expect(!retirement.isHolding)
     }
 }
