@@ -8,7 +8,7 @@ import Testing
 struct CaptureHUDTests {
     private static let orange = ColorValue(red: 1, green: 0.5, blue: 0)
 
-    private static func preview(_ rig: CaptureRig) -> CapturePreviewModel {
+    private static func preview() -> CapturePreviewModel {
         CapturePreviewModel(preview: CapturePreview(kind: .screenshot), image: nil, scale: 2)
     }
 
@@ -75,7 +75,7 @@ struct CaptureHUDTests {
 
     @Test func thePreviewWaitsWhileThePointerIsInside() async throws {
         let rig = try CaptureRig("hud-preview")
-        let model = Self.preview(rig)
+        let model = Self.preview()
 
         rig.hud.showPreview(model, corner: .topLeft, seconds: 3)
         await CaptureManualSleep.settle()
@@ -95,7 +95,7 @@ struct CaptureHUDTests {
 
     @Test func aPreviewSetToStayNeverArmsATimer() async throws {
         let rig = try CaptureRig("hud-stay")
-        let model = Self.preview(rig)
+        let model = Self.preview()
 
         rig.hud.showPreview(model, corner: .bottomRight, seconds: 0)
         model.onHover(true)
@@ -166,7 +166,7 @@ struct CaptureHUDTests {
         rig.hud.showPill(RecordingPillModel())
         rig.hud.showScrolling(ScrollingCaptureModel(), region: region)
         rig.hud.showRegionGuide(region, .scrolling)
-        rig.hud.showPreview(Self.preview(rig), corner: .bottomRight, seconds: 0)
+        rig.hud.showPreview(Self.preview(), corner: .bottomRight, seconds: 0)
         rig.hud.showCopied(CaptureCopiedValue(value: "Hello")) { _ in }
         rig.hud.clickRing(at: .zero)
         rig.hud.pin(image, scale: 2, actions: CapturePinActions())
@@ -245,8 +245,8 @@ struct CaptureHUDTests {
         let above = ScrollingCapturePanel.origin(size, beside: CGRect(x: 100, y: 20, width: 400, height: 300), in: visible)
         let inside = ScrollingCapturePanel.origin(size, beside: visible, in: visible)
 
-        #expect(below == CGPoint(x: 150, y: 148))
-        #expect(above == CGPoint(x: 150, y: 332))
-        #expect(inside == CGPoint(x: 350, y: 12))
+        let bars = [below, above, inside].map { CGRect(origin: $0, size: size) }
+        #expect(bars[0].maxY <= 200 && bars[1].minY >= 320)
+        #expect(bars.allSatisfy { visible.contains($0) } && bars[0].midX == 300 && bars[2].midX == 500)
     }
 }

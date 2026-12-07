@@ -327,7 +327,7 @@ struct BitwardenModuleTests {
 
     @Test func switchingOffWipesLocksAndThenGivesTheFolderUp() async {
         await unlocked()
-        module.stop()
+        module.stop(reason: .disabled)
         #expect(module.state.phase == .locked && module.indexCount == 0)
         await until { !module.state.lockPending }
         #expect(backend.names.last == "lock")
@@ -537,7 +537,7 @@ struct BitwardenModuleTests {
 
     @Test func switchingOffStopsListeningToTheSystem() async {
         await unlocked()
-        module.stop()
+        module.stop(reason: .disabled)
         await until { !module.state.lockPending }
         let calls = backend.calls.count
         workspace.post(name: NSWorkspace.willSleepNotification, object: nil)
@@ -725,8 +725,7 @@ struct BitwardenModuleTests {
 
         let copied = try #require(OTPAuthURI.parse(Self.seed))
         let at = Date(timeIntervalSince1970: 1000)
-        let expected = TOTPGenerator.code(copied, at: at)
-        #expect(BitwardenModule.copyReading(.seed(copied), at: at)?.code == expected)
+        #expect(BitwardenModule.copyReading(.seed(copied), at: at)?.code == "728440")
         #expect(copied.secret.isWiped)
     }
 }

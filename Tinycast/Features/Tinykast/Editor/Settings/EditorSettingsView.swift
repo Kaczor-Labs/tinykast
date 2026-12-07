@@ -28,12 +28,8 @@ struct EditorSettingsView: View {
     }
 
     private func choose(startingAt path: String) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.directoryURL = URL(fileURLWithPath: path)
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = AccessoryFilePanel.choose(files: false, folders: true, directory: URL(fileURLWithPath: path)).first
+        else { return }
         context.values.set(url.path, for: EditorNotesFolder.valueKey)
     }
 }

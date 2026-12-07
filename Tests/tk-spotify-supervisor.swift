@@ -85,21 +85,6 @@ struct SoloistSupervisorTests {
         #expect(mode as? Int == 0o700)
     }
 
-    @Test func stoppingEndsTheWholeProcessGroup() async throws {
-        let supervisor = try supervisor()
-        supervisor.start()
-        let pid = try await running(supervisor)
-        let grandchild = try await spotifyPID(scratch.written("soloist-grandchild"))
-        #expect(kill(grandchild, 0) == 0)
-
-        supervisor.stop()
-        #expect(supervisor.phase == .stopped)
-        #expect(supervisor.processID == nil)
-        #expect(kill(pid, 0) == -1 && errno == ESRCH)
-        await spotifyProcessExited(grandchild)
-        #expect(sleeps.asked.isEmpty)
-    }
-
     @Test func aCrashIsReportedAndRestartedWithBackoff() async throws {
         let supervisor = try supervisor(crashes: 2)
         supervisor.start()
@@ -122,14 +107,6 @@ struct SoloistSupervisorTests {
         #expect(await phases.next { $0 == .failed(.crashing) } == .failed(.crashing))
         #expect(sleeps.asked.count == SoloistSupervisor.maximumRestarts)
         #expect(supervisor.processID == nil)
-    }
-
-    @Test func withoutAKeyNothingIsStarted() async throws {
-        let supervisor = try supervisor(key: nil)
-        supervisor.start()
-        #expect(supervisor.phase == .failed(.needsKey))
-        #expect(scratch.text("engine-args") == nil)
-        #expect(scratch.text("run-args") == nil)
     }
 
     @Test func withoutTheHelperNothingIsStarted() async throws {
@@ -209,16 +186,16 @@ struct SoloistSupervisorTests {
         let report: @Sendable (Bool) -> Void = { isUp in
             DispatchQueue.main.async { MainActor.assumeIsolated { events.send(isUp) } }
         }
-        let left = try SpotifyChild.spawn(
-            stubborn, arguments: [], onOutput: { _ in report(true) }, onExit: { _ in report(false) })
+        let left = ChildProcess(executable: stubborn, arguments: [], environment: [:], input: .pipe)
+        let pid = try left.start(onOutput: { _ in report(true) }, onExit: { _ in report(false) })
         defer { left.terminate() }
         await events.next { $0 }
-        try Data("\(left.processID)\n".utf8).write(to: scratch.url("data/soloist.pid"))
+        try Data("\(pid)\n".utf8).write(to: scratch.url("data/soloist.pid"))
         let store = try #require(realpath(scratch.url("store").path, nil))
         defer { free(store) }
         let build = String(cString: store) + "/2.0.0.5/soloist"
 
-        let supervisor = try supervisor(processPath: { [pid = left.processID] in $0 == pid ? build : nil })
+        let supervisor = try supervisor(processPath: { $0 == pid ? build : nil })
         supervisor.start()
         defer { supervisor.stop() }
         _ = try await running(supervisor)

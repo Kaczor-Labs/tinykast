@@ -61,13 +61,9 @@ struct KeyboardBacklightTests {
         await module.askTask?.value
     }
 
-    @Test func theSwitchShipsOffAndNothingReadsTheKeyboardUntilACommandRuns() {
-        #expect(KeyboardBacklightAddon.switches.map(\.id) == [KeyboardBacklightAddon.switchID])
-        #expect(!KeyboardBacklightAddon.switches[0].defaultEnabled)
-        #expect(!context.isEnabled(KeyboardBacklightAddon.switchID))
-        #expect(KeyboardBacklightAddon.commands.allSatisfy { $0.switchID == KeyboardBacklightAddon.switchID })
+    @Test func nothingReadsTheKeyboardUntilACommandRuns() {
         #expect(desk.reads == 0)
-        module.stop()
+        module.stop(reason: .disabled)
         module.toggle()
         module.askLevel()
         #expect(desk.reads == 0 && desk.asked == 0 && desk.messages.isEmpty)

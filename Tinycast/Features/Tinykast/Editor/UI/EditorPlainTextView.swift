@@ -92,17 +92,17 @@ class EditorTextView: NSTextView, InjectableTextView {
 /// The TextKit 1 view for files over 2 MB: Plain only, laid out where it is looked at.
 @MainActor
 final class EditorPlainTextView: EditorTextView {
-    static func make() -> EditorPlainTextView {
+    static func make(_ typography: EditorTypography) -> EditorPlainTextView {
         let view = EditorPlainTextView(usingTextLayoutManager: false)
         view.configure()
         view.layoutManager?.allowsNonContiguousLayout = true
-        view.applyFont()
+        view.applyFont(typography)
         return view
     }
 
     /// The whole text takes the font at once; nothing in this view is styled line by line.
-    func applyFont() {
-        font = EditorMarkdownTypography.plain
-        typingAttributes = EditorMarkdownStyler.plain
+    func applyFont(_ typography: EditorTypography) {
+        font = typography.plain
+        typingAttributes = typography.plainLook
     }
 }

@@ -13,10 +13,7 @@ extension PastePlainTextSystem {
         makeBoard: { GeneralPlainPasteBoard() },
         postCommandV: { Paster.postCommandV() },
         ensureAccessibility: { Permissions.ensureAccessibility() },
-        modifiersHeld: {
-            !CGEventSource.flagsState(.combinedSessionState)
-                .isDisjoint(with: [.maskCommand, .maskAlternate, .maskShift, .maskControl])
-        },
+        whenModifiersUp: { cap, work in ModifierRelease(cap: cap, work: work) },
         pressMatchStyle: { pressNativeMatchStyle() },
         now: { .now },
         after: { delay, work in
@@ -27,6 +24,49 @@ extension PastePlainTextSystem {
             }
         }
     )
+}
+
+/// Heard from the keyboard's own flag changes rather than polled; the cap covers a release it missed.
+@MainActor
+private final class ModifierRelease: @MainActor PlainPasteTimer {
+    private static let modifiers: CGEventFlags = [.maskCommand, .maskAlternate, .maskShift, .maskControl]
+
+    private var work: (@MainActor () -> Void)?
+    private var monitor: Any?
+    private var cap: Task<Void, Never>?
+
+    init(cap: Duration, work: @escaping @MainActor () -> Void) {
+        self.work = work
+        guard !Self.isUp(CGEventSource.flagsState(.combinedSessionState)) else {
+            fire()
+            return
+        }
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            guard let flags = event.cgEvent?.flags, Self.isUp(flags) else { return }
+            MainActor.assumeIsolated { self?.fire() }
+        }
+        self.cap = Task { [weak self] in
+            try? await Task.sleep(for: cap)
+            guard !Task.isCancelled else { return }
+            self?.fire()
+        }
+    }
+
+    func cancel() {
+        work = nil
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        cap?.cancel()
+        cap = nil
+    }
+
+    private static func isUp(_ flags: CGEventFlags) -> Bool { flags.isDisjoint(with: modifiers) }
+
+    private func fire() {
+        let work = work
+        cancel()
+        work?()
+    }
 }
 
 @MainActor

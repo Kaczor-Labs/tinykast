@@ -8,7 +8,7 @@ extension DownloadsModule {
     }
 
     func perform(_ action: DistillAction) {
-        guard running, context.isEnabled(Self.distillSwitchID), let queue = distill.queue else { return }
+        guard running, context.isEnabled(DownloadsAddon.distillSwitchID), let queue = distill.queue else { return }
         switch action {
         case .run:
             perform(.runDistill)

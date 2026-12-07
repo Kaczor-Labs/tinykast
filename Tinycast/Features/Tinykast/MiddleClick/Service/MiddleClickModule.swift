@@ -43,7 +43,7 @@ final class MiddleClickModule: TinykastModule {
         hotplug = DeviceWatcher { [weak self] in self?.restartSource() }
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         guard let tapToken else { return }
         engine.deactivate()
         context.unsubscribe(tapToken)
@@ -77,7 +77,7 @@ final class MiddleClickModule: TinykastModule {
                 mouseEventSource: CGEventSource(stateID: .hidSystemState), mouseType: type,
                 mouseCursorPosition: CGEvent(source: nil)?.location ?? .zero, mouseButton: .center)
         else { return }
-        event.setIntegerValueField(.eventSourceUserData, value: Paster.tinycastEventTag)
+        TinykastInput.markOwn(event)
         event.setIntegerValueField(.mouseEventClickState, value: 1)
         event.post(tap: .cghidEventTap)
     }

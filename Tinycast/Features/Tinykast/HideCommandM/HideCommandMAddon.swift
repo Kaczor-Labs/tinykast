@@ -3,7 +3,8 @@ import Foundation
 /// ⌘M hides the front app instead of minimizing its window.
 enum HideCommandMAddon: TinykastAddon {
     static let switchID = "hideCommandM"
-    static let title = String(localized: "Keyboard", table: "Tinykast")
+    static let section = TinykastSection.keyboard
+    nonisolated static let searchKeywords = ["hide"]
 
     static let switches = [
         TinykastSwitch(

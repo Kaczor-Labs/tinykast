@@ -29,11 +29,14 @@ final class EditorRichTextView: EditorTextView {
 
     private var isRendered: Bool { editing?.isRendered == true }
 
-    static func make() -> EditorRichTextView {
+    var typography = EditorTypography.standard
+
+    static func make(_ typography: EditorTypography) -> EditorRichTextView {
         let view = EditorRichTextView(usingTextLayoutManager: true)
         view.configure()
-        view.font = EditorMarkdownTypography.body
-        view.typingAttributes = EditorMarkdownStyler.literal
+        view.typography = typography
+        view.font = typography.body
+        view.typingAttributes = typography.literal
         return view
     }
 
@@ -56,7 +59,7 @@ final class EditorRichTextView: EditorTextView {
         NSAttributedString(
             string: String(localized: "Start writing…", table: "Tinykast"),
             attributes: [
-                .font: isRendered ? EditorMarkdownTypography.body : EditorMarkdownTypography.plain,
+                .font: isRendered ? typography.body : typography.plain,
                 .foregroundColor: NSColor(Theme.Colors.textTertiary)
             ]
         ).draw(at: textContainerOrigin)

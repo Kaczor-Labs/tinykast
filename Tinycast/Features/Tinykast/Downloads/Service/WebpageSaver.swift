@@ -24,7 +24,7 @@ struct WebpageSaver: Sendable {
     @concurrent
     func write(_ article: WebpageArticle, saved: Date, timeZone: TimeZone) async throws -> URL {
         try Task.checkCancellation()
-        return try JobOutput.publish(Data(article.markdown(saved: saved, timeZone: timeZone).utf8), in: destination,
+        return try FilePublisher.publish(Data(article.markdown(saved: saved, timeZone: timeZone).utf8), in: destination,
                                      stem: article.filename, suffix: ".md")
     }
 

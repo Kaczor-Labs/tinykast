@@ -14,17 +14,17 @@ struct MediaDownloadRunner: DownloadRunner {
     var aria2Enabled: @MainActor @Sendable () -> Bool
     var bonding = Bonding()
     var kind: String { format.kind }
-    var tools: [DownloadTool] { [.ytDlp, .ffmpeg] }
+    var tools: [ExternalTool] { [.ytDlp, .ffmpeg] }
 
     @concurrent
     func run(_ job: DownloadJob, context: DownloadRunContext) async throws -> URL? {
-        guard let executable = context.tools.find(.ytDlp) else { throw DownloadToolMissing(tool: .ytDlp) }
-        guard context.tools.find(.ffmpeg) != nil else { throw DownloadToolMissing(tool: .ffmpeg) }
+        guard let executable = context.tools.find(.ytDlp) else { throw ExternalToolMissing(tool: .ytDlp) }
+        guard context.tools.find(.ffmpeg) != nil else { throw ExternalToolMissing(tool: .ffmpeg) }
         try FileManager.default.createDirectory(at: context.destination, withIntermediateDirectories: true)
         let aria2 = await aria2Enabled() ? await context.tools.resolve(.aria2c)?.path : nil
         let bonded = aria2 != nil ? await bonding.begin(job.id) : []
         try Task.checkCancellation()
-        func attempt(aria2Path: String?, restart: Bool = false) async throws -> DownloadProcessResult {
+        func attempt(aria2Path: String?, restart: Bool = false) async throws -> ToolProcessResult {
             let (stream, continuation) = AsyncStream<MediaOutput.Progress>.makeStream()
             async let reporting: Void = Self.report(stream, context: context)
             defer { continuation.finish() }
@@ -42,10 +42,10 @@ struct MediaDownloadRunner: DownloadRunner {
             await reporting
             return result
         }
-        let result: DownloadProcessResult
+        let result: ToolProcessResult
         do {
             result = try await attempt(aria2Path: aria2)
-        } catch let failure as DownloadProcessFailure {
+        } catch let failure as ToolProcessFailure {
             try Task.checkCancellation()
             guard MediaArguments.retryNatively(stderr: failure.result.errors,
                                                source: job.source, usedAria2: aria2 != nil) else { throw failure }

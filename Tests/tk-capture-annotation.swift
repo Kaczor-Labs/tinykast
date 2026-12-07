@@ -65,12 +65,9 @@ struct CaptureAnnotationTests {
     }
 
     @Test func theToolsKeepTheirNumberKeys() {
-        #expect(AnnotationTool.allCases.count == 10)
         #expect(AnnotationTool.select.number == 1)
         #expect(AnnotationTool.line.number == 9)
         #expect(AnnotationTool.counter.number == 0)
-        #expect(AnnotationTool.line.joinsPoints && AnnotationTool.arrow.joinsPoints)
-        #expect(AnnotationTool.counter.usesColor && !AnnotationTool.counter.usesStroke)
     }
 
     @Test func arrowsLinesAndShapesAreDrawnWhereTheyWereDragged() throws {

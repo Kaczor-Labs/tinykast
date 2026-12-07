@@ -208,7 +208,7 @@ struct GreenMaximizeTests {
         let rig = try TinykastTapRig("green-maximize-menu", switches: GreenMaximizeAddon.switches)
         let module = GreenMaximizeModule(context: rig.context, environment: probe.environment)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let handler = try GreenMaximizeProbe.handler(rig)
         await probe.drain(rig)
 
@@ -229,7 +229,7 @@ struct GreenMaximizeTests {
         let rig = try TinykastTapRig("green-maximize-rest", switches: GreenMaximizeAddon.switches)
         let module = GreenMaximizeModule(context: rig.context, environment: probe.environment)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let handler = try GreenMaximizeProbe.handler(rig)
         await probe.drain(rig)
         #expect(probe.reads == [1, 0])
@@ -270,9 +270,10 @@ struct GreenMaximizeTests {
 
     @Test func thePointerGateReportsOnlyAChangeOfZone() {
         var gate = GreenMaximizeClick.PointerGate()
-        let zone = GreenMaximizeClick.PointerGate.zone(bounds: CGRect(x: 0, y: 0, width: 800, height: 600), layer: 0)
-        #expect(zone == CGRect(x: 0, y: 0, width: 100, height: 40))
-        #expect(GreenMaximizeClick.PointerGate.zone(bounds: CGRect(x: 0, y: 0, width: 800, height: 600), layer: 25) == nil)
+        let window = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let zone = GreenMaximizeClick.PointerGate.zone(bounds: window, layer: 0)
+        #expect(zone.map { !$0.isEmpty && $0.origin == window.origin && window.contains($0) } == true)
+        #expect(GreenMaximizeClick.PointerGate.zone(bounds: window, layer: 25) == nil)
         let changes = [
             gate.replace(zones: zone.map { [$0] } ?? [], at: CGPoint(x: 400, y: 300)),
             gate.moved(to: CGPoint(x: 10, y: 10)), gate.moved(to: CGPoint(x: 20, y: 10)),

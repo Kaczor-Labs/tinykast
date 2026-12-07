@@ -5,28 +5,12 @@ import CoreAudio
 import Foundation
 
 struct CoreAudioPriorityHAL: AudioPriorityHAL {
-    private static let system = AudioObjectID(kAudioObjectSystemObject)
-    /// Process-wide and never freed: a C listener may still be mid-call when its last handler leaves.
-    private static let relay = AudioListenerRelay(
-        selectors: [
-            kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice,
-            kAudioHardwarePropertyDefaultInputDevice
-        ],
-        add: {
-            var address = PropertyAddress($0)
-            return AudioObjectAddPropertyListener(system, &address, notify, nil)
-        },
-        remove: {
-            var address = PropertyAddress($0)
-            return AudioObjectRemovePropertyListener(system, &address, notify, nil)
-        })
-    /// A function pointer, because a block listener is copied per call and can never be removed again.
-    private static let notify: AudioObjectPropertyListenerProc = { _, _, _, _ in
-        CoreAudioPriorityHAL.relay.notify()
-        return noErr
-    }
+    private static let watched = [
+        kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultOutputDevice,
+        kAudioHardwarePropertyDefaultInputDevice,
+    ].map { CoreAudioListenerRelay.Property(AudioObjectID(kAudioObjectSystemObject), selector: $0) }
 
-    static var isAttached: Bool { relay.isAttached }
+    static var isAttached: Bool { CoreAudioListenerRelay.shared.isAttached(watched) }
 
     func snapshot() throws -> AudioPrioritySnapshot {
         let system = AudioHardwareSystem.shared
@@ -51,10 +35,10 @@ struct CoreAudioPriorityHAL: AudioPriorityHAL {
     }
 
     func listen(_ id: UUID, onChange: @escaping @Sendable () -> Void) throws {
-        try Self.relay.listen(id, onChange: onChange)
+        try CoreAudioListenerRelay.shared.listen(id, to: Self.watched, onChange: onChange)
     }
 
-    func unlisten(_ id: UUID) throws { try Self.relay.unlisten(id) }
+    func unlisten(_ id: UUID) throws { try CoreAudioListenerRelay.shared.unlisten(id) }
 
     /// A device one read fails on is skipped, so a single broken device never empties the inventory.
     private static func entries(for device: AudioHardwareDevice) -> [AudioPriorityDevice] {

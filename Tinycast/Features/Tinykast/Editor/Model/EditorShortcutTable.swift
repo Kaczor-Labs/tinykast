@@ -42,14 +42,10 @@ struct EditorShortcut: Sendable, Equatable {
     let action: EditorShortcutAction
     let group: Group
     let chord: EditorChord
-    /// Extra chords Linux keeps from the editor it forks; macOS has none.
-    var linuxAliases: [EditorChord] = []
 }
 
 /// The one keybinding table both platforms implement; a chord means one thing everywhere.
 enum EditorShortcutTable {
-    enum Platform: Sendable, CaseIterable { case macOS, linux }
-
     static let all: [EditorShortcut] = files + view + markdown + reserved
 
     private static let files: [EditorShortcut] = [
@@ -70,14 +66,10 @@ enum EditorShortcutTable {
         .init(action: .find, group: .view, chord: .init(.mod, .character("f"))),
         .init(action: .findNext, group: .view, chord: .init(.mod, .character("g"))),
         .init(action: .findPrevious, group: .view, chord: .init([.mod, .shift], .character("g"))),
-        .init(
-            action: .replace, group: .view, chord: .init([.mod, .alt], .character("f")),
-            linuxAliases: [.init(.mod, .character("h"))]),
+        .init(action: .replace, group: .view, chord: .init([.mod, .alt], .character("f"))),
         .init(action: .dismiss, group: .view, chord: .init([], .escape)),
         .init(action: .undo, group: .view, chord: .init(.mod, .character("z"))),
-        .init(
-            action: .redo, group: .view, chord: .init([.mod, .shift], .character("z")),
-            linuxAliases: [.init(.mod, .character("y"))])
+        .init(action: .redo, group: .view, chord: .init([.mod, .shift], .character("z")))
     ]
 
     private static let markdown: [EditorShortcut] = [
@@ -109,17 +101,9 @@ enum EditorShortcutTable {
         .init(action: .reopenClosedWindow, group: .reserved, chord: .init([.mod, .shift], .character("t")))
     ]
 
-    static func chords(of shortcut: EditorShortcut, on platform: Platform) -> [EditorChord] {
-        platform == .linux ? [shortcut.chord] + shortcut.linuxAliases : [shortcut.chord]
-    }
-
     /// What a chord does on macOS; a reserved chord does nothing yet.
     static func action(for chord: EditorChord) -> EditorShortcutAction? {
         all.first { $0.chord == chord && $0.group != .reserved }?.action
-    }
-
-    static func group(of action: EditorShortcutAction) -> EditorShortcut.Group? {
-        all.first { $0.action == action }?.group
     }
 
     /// The edit a Markdown action plans; nil for actions the window or the pointer carries out.

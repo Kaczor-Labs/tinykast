@@ -6,7 +6,7 @@ extension DownloadsModule {
     }
 
     func perform(_ command: TorrentCommand) {
-        guard running, context.isEnabled(Self.torrentsSwitchID) else { return }
+        guard running, context.isEnabled(DownloadsAddon.torrentsSwitchID) else { return }
         switch command {
         case .clipboard: submit(TorrentInput.parse(clipboard: environment.clipboard()))
         case .file:
@@ -15,7 +15,7 @@ extension DownloadsModule {
                 let files = await pick()
                 guard let self, !Task.isCancelled else { return }
                 self.torrentPicker = nil
-                if !files.isEmpty, self.context.isEnabled(Self.torrentsSwitchID) {
+                if !files.isEmpty, self.context.isEnabled(DownloadsAddon.torrentsSwitchID) {
                     self.submit(files.map(TorrentInput.file))
                 }
             }
@@ -25,7 +25,7 @@ extension DownloadsModule {
 
     /// The host's open hook: a magnet link or `.torrent` file opened with the app, asked about first.
     func open(_ url: URL) -> Bool {
-        guard running, context.isEnabled(Self.torrentsSwitchID), let input = TorrentInput.classify(url) else {
+        guard running, context.isEnabled(DownloadsAddon.torrentsSwitchID), let input = TorrentInput.classify(url) else {
             return false
         }
         let name: String
@@ -39,7 +39,7 @@ extension DownloadsModule {
             let agreed = await feedback.confirm(
                 String(localized: "Download this torrent?", table: "Tinykast"), name,
                 String(localized: "Download", table: "Tinykast"))
-            guard agreed, let self, running, context.isEnabled(Self.torrentsSwitchID) else { return }
+            guard agreed, let self, running, context.isEnabled(DownloadsAddon.torrentsSwitchID) else { return }
             submit([input])
         }
         return true

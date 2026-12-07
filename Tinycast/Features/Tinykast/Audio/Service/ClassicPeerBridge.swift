@@ -22,32 +22,32 @@ struct ClassicPeerBridge {
 
     /// A peer that reports its mode: the read-back needs it, and the direct route can do the writing.
     static func isUsable(_ peer: AnyClass) -> Bool {
-        ObjCDispatch.signature(of: reads[0].selector, in: peer) == reads[0].signature
+        ObjCRuntime.signature(of: reads[0].selector, in: peer) == reads[0].signature
     }
 
     var listeningMode: NoiseControlMode? {
-        ObjCDispatch.byte("listeningMode", on: peer).flatMap(NoiseControlMode.init)
+        ObjCRuntime.byte("listeningMode", on: peer).flatMap(NoiseControlMode.init)
     }
 
     func state(address: String, name: String, audioDeviceID: UInt32) -> NoiseControlHeadsetState {
         NoiseControlHeadsetState(
             address: address, name: name, audioDeviceID: audioDeviceID, currentMode: listeningMode,
             supportedModes: NoiseControlPolicy.supportedModes(
-                appleFeatureBitMask: ObjCDispatch.word("appleFeatureBitMask", on: peer),
+                appleFeatureBitMask: ObjCRuntime.word("appleFeatureBitMask", on: peer),
                 hasAdaptive: hasCapability(NoiseControlPolicy.adaptiveCapability),
-                vendorID: ObjCDispatch.short("vendorID", on: peer),
-                productID: ObjCDispatch.short("productID", on: peer)),
-            inEarDetectionEnabled: ObjCDispatch.flag("inEarDetectionEnabled", on: peer),
-            oneBudANCEnabled: ObjCDispatch.byte("oneBudANCMode", on: peer) ?? 0 != 0,
+                vendorID: ObjCRuntime.short("vendorID", on: peer),
+                productID: ObjCRuntime.short("productID", on: peer)),
+            inEarDetectionEnabled: ObjCRuntime.flag("inEarDetectionEnabled", on: peer),
+            oneBudANCEnabled: ObjCRuntime.byte("oneBudANCMode", on: peer) ?? 0 != 0,
             primaryInEar: ear("primaryInEarStatus"), secondaryInEar: ear("secondaryInEarStatus"))
     }
 
     /// The setter skips a mode the peer already caches, so the caller sends only a change.
     func send(_ mode: NoiseControlMode) throws {
-        if let (selector, method) = ObjCDispatch.method(Self.setter.selector, Self.setter.signature, on: peer) {
+        if let (selector, method) = ObjCRuntime.method(Self.setter.selector, Self.setter.signature, on: peer) {
             typealias Setter = @convention(c) (AnyObject, Selector, UInt8) -> Void
             unsafeBitCast(method, to: Setter.self)(peer, selector, mode.rawValue)
-        } else if let (selector, method) = ObjCDispatch.method(
+        } else if let (selector, method) = ObjCRuntime.method(
             Self.message.selector, Self.message.signature, on: peer)
         {
             typealias Message = @convention(c) (AnyObject, Selector, Int32, NSDictionary) -> Void
@@ -59,7 +59,7 @@ struct ClassicPeerBridge {
     }
 
     private func hasCapability(_ bit: UInt32) -> Bool {
-        guard let (selector, method) = ObjCDispatch.method("isAACPCapabilityBit:", "B@:I", on: peer)
+        guard let (selector, method) = ObjCRuntime.method("isAACPCapabilityBit:", "B@:I", on: peer)
         else { return false }
         typealias Getter = @convention(c) (AnyObject, Selector, UInt32) -> ObjCBool
         return unsafeBitCast(method, to: Getter.self)(peer, selector, bit).boolValue
@@ -67,6 +67,6 @@ struct ClassicPeerBridge {
 
     /// A status this build does not know reads as unknown, which blocks nothing.
     private func ear(_ name: String) -> InEarStatus {
-        ObjCDispatch.byte(name, on: peer).flatMap(InEarStatus.init) ?? .unknown
+        ObjCRuntime.byte(name, on: peer).flatMap(InEarStatus.init) ?? .unknown
     }
 }

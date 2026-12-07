@@ -247,38 +247,39 @@ struct AudioPriorityManagerTests {
 
     @Test func aSelectorThatWillNotAttachLeavesNothingBehind() {
         let log = Mutex<[String]>([])
-        let relay = AudioListenerRelay(
-            selectors: [1, 2, 3],
-            add: { selector in
-                log.withLock { $0.append("add \(selector)") }
-                return selector == 2 ? kAudioHardwareUnspecifiedError : noErr
+        let relay = CoreAudioListenerRelay(
+            add: { property in
+                log.withLock { $0.append("add \(property.selector)") }
+                return property.selector == 2 ? kAudioHardwareUnspecifiedError : noErr
             },
-            remove: { selector in
-                log.withLock { $0.append("remove \(selector)") }
+            remove: { property in
+                log.withLock { $0.append("remove \(property.selector)") }
                 return noErr
             })
+        let properties = [1, 2, 3].map { CoreAudioListenerRelay.Property(7, selector: $0) }
         let heard = Counter()
 
         #expect(throws: AudioHardwareError.self) {
-            try relay.listen(UUID()) { heard.value.withLock { $0 += 1 } }
+            try relay.listen(UUID(), to: properties) { heard.value.withLock { $0 += 1 } }
         }
-        relay.notify()
+        relay.notify(7, properties.map(\.address))
 
         #expect(log.withLock { $0 } == ["add 1", "add 2", "remove 1"])
-        #expect(!relay.isAttached)
+        #expect(!relay.isAttached(properties))
         #expect(heard.value.withLock { $0 } == 0)
     }
 
     /// Removing a listener waits for a call in flight, as the audio system's own removal may.
     @Test func removingAListenerNeverWaitsOnACallItBlocks() throws {
-        let box = Mutex<AudioListenerRelay?>(nil)
-        let relay = AudioListenerRelay(
-            selectors: [1, 2], add: { _ in noErr },
+        let properties = [1, 2].map { CoreAudioListenerRelay.Property(7, selector: $0) }
+        let box = Mutex<CoreAudioListenerRelay?>(nil)
+        let relay = CoreAudioListenerRelay(
+            add: { _ in noErr },
             remove: { _ in
                 let relay = box.withLock { $0 }
                 let returned = DispatchSemaphore(value: 0)
                 DispatchQueue.global().async {
-                    relay?.notify()
+                    relay?.notify(7, properties.map(\.address))
                     returned.signal()
                 }
                 let waited = returned.wait(timeout: .now() + .seconds(1))
@@ -286,14 +287,14 @@ struct AudioPriorityManagerTests {
             })
         box.withLock { $0 = relay }
         let (kept, left) = (UUID(), UUID())
-        try relay.listen(kept) {}
-        try relay.listen(left) {}
+        try relay.listen(kept, to: properties) {}
+        try relay.listen(left, to: properties) {}
 
         try relay.unlisten(left)
-        #expect(relay.isAttached)
+        #expect(relay.isAttached(properties))
         try relay.unlisten(kept)
 
-        #expect(!relay.isAttached)
+        #expect(!relay.isAttached(properties))
     }
 
     @Test(arguments: [
@@ -347,10 +348,6 @@ struct AudioModuleTests {
             context, hal: hal, backend: .unreachable, sleep: { [waits] in try await waits.suspend(for: $0) })
     }
 
-    @Test func everySwitchStartsOff() {
-        #expect(AudioAddon.switches.allSatisfy { !$0.defaultEnabled })
-    }
-
     @Test func theAudioSystemIsListenedToOnlyWhileAPrioritySwitchIsOn() async {
         var events = hal.events
         switches.set(AudioAddon.noiseControl, on: true)
@@ -358,16 +355,18 @@ struct AudioModuleTests {
         #expect(module.priority.pump == nil)
 
         switches.set(AudioAddon.microphonePriority, on: true)
+        module.switchesChanged()
         #expect(await events.next() == "listen")
         #expect(await events.next() == "snapshot")
         let pump = module.priority.pump
 
         switches.set(AudioAddon.microphonePriority, on: false)
+        module.switchesChanged()
         #expect(await events.next() == "unlisten")
         await pump?.value
         #expect(module.priority.pump == nil)
         #expect(!hal.isListening)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func anOrderEditedInSettingsIsEnforcedByTheRunningModule() async throws {
@@ -394,7 +393,7 @@ struct AudioModuleTests {
         settle.release()
 
         #expect(await events.next() == "set dac output")
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test(arguments: ["{", "42", "\"speakers\"", "{\"dac\": 1}", "[1, null, [\"dac\"]]"])
@@ -406,8 +405,7 @@ struct AudioModuleTests {
         #expect(store.list(for: .output).isEmpty)
         #expect(store.names.isEmpty)
 
-        store.save(["dac"], for: .output)
-        store.save(names: ["dac": "DAC"])
+        store.save([.output: ["dac"]], names: ["dac": "DAC"])
         #expect(store.list(for: .output) == ["dac"])
         #expect(store.names == ["dac": "DAC"])
     }
@@ -419,7 +417,7 @@ struct AudioModuleTests {
         #expect(await events.next() == "listen")
         #expect(await events.next() == "snapshot")
 
-        module.stop()
+        module.stop(reason: .disabled)
 
         #expect(await events.next() == "unlisten")
         #expect(module.priority.pump == nil)

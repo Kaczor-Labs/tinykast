@@ -1,5 +1,9 @@
 enum WebpageExtraction {
     static let script = #"""
+    if (document.readyState !== 'complete') {
+        await new Promise(loaded => addEventListener('load', loaded, { once: true }));
+    }
+    await new Promise(turn => setTimeout(turn, 0));
     const clean = value => (value || '').replace(/\s+/g, ' ').trim();
     const meta = selector => clean(document.querySelector(selector)?.getAttribute('content'));
     const documentTitle = clean(document.title);

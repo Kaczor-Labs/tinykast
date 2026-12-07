@@ -187,9 +187,9 @@ first use, and macOS keeps its models in the app's memory afterwards.
 Not included: a video editor beyond the trimmer, audio-only recording, per-app audio, pointer
 smoothing, and upward or sticky-header-aware scrolling capture.
 
-A Debug build started with `TINYKAST_CAPTURE_SELFTEST=<path to a .json file>` and a Capture switch on
-runs the pipelines on generated pictures (text and QR reading, annotation export, GIF export, color
-copy on a private pasteboard, every HUD opened and closed) and writes the result to that file.
+`TEST_RUNNER_TINYKAST_CAPTURE_SELFTEST=1 tinykast/run-tests.sh` also runs the pipelines on generated
+pictures (text and QR reading, annotation export, GIF export, color copy on a private pasteboard,
+every HUD opened and closed on this screen); every other run skips that suite.
 
 ### Editor
 
@@ -399,7 +399,7 @@ A Release build ignores that path, because a helper runs with the app's privacy 
 
    ```swift
    enum HelloAddon: TinykastAddon {
-       static let title = "Hello"
+       static let section = TinykastSection.commands
        static let switches = [TinykastSwitch(id: "hello.enabled", title: "Hello")]
        static let commands = [
            TinykastCommand(slug: "say-hello", name: "Say Hello", symbol: "hand.wave", switchID: "hello.enabled") {
@@ -418,14 +418,18 @@ What the host does with each part:
 | `TinykastSwitch`      | A toggle in Settings › Tinykast, stored under its `id` in the `<bundle id>.tinykast` preferences domain. Enabled means on, with every dependency enabled.     |
 | `TinykastCommand`     | A launcher row, a recordable shortcut and the link `tinykast://command/tk-<slug>`, all live only while its switch is enabled.                                  |
 | `TinykastSettingsRow` | A view shown under its switch while that switch is enabled.                                                                                                   |
-| `makeModule`          | Built and started when the add-on's first switch turns on; stopped when the last turns off, and when the app quits.                                           |
-| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, ask for text, choose from a list, failure report), `services` (clipboard history, shortcut release, transcription, a HUD pill in a `TinykastHUDSlot` of the add-on's own, and a window), `setUnavailable`, `handleLinks`, `isEnabled`, `now`. |
-| `switchID(opening:)`  | Names the switch that owns a link or file opened with the app; the module takes it with `context.handleOpenURL`, and an off switch is said in the HUD.        |
+| `section`             | The `TinykastSection` the add-on's switches are listed under in Settings.                                                                                     |
+| `searchKeywords`      | Words a Settings search matches to the add-ons pane for this add-on.                                                                                          |
+| `makeModule`          | Builds the add-on's `TinykastModule`, started when its first switch turns on and stopped with `stop(reason:)` (`.disabled` or `.terminating`) when the last turns off or the app quits. |
+| `TinykastModule`      | `start` and `stop(reason:)`, plus optional `switchesChanged`, `open(_:)`, `focusExisting` and `prepareForTermination`, which the host calls instead of handlers. |
+| `TinykastContext`     | The add-on's only door to the app: `feedback` (HUD message, HUD progress, confirm, ask for text, choose from a list, failure report), `services` (clipboard history, shortcut release, transcription, a pill in the shared HUD stack through `services.hud`, and a window), `setUnavailable`, `isEnabled`, `now`, `windowGap`. |
+| `claim(_:)`           | Names the switch that owns a link or file opened with the app; the running module takes it in `open(_:)`, and an off switch is said in the HUD.               |
 | `TinykastTap`         | A subscription to the shared event tap, made with `context.subscribe` and owned by a switch. `context.isTapLive` says whether macOS let the tap run.          |
-| `context.values`      | Strings and flags the add-on keeps beside its switches, in the same preferences domain, so Settings and the app read one copy.                                |
+| `context.values`      | Strings, flags and data the add-on keeps beside its switches, in the same preferences domain, so Settings and the app read one copy. `update` writes several at once, and `signal` runs every `onSignal` handler for that name, in the app and in Settings. |
 
 A command marked with `setUnavailable` leaves the launcher and keeps its shortcut. A link under
-`tinykast://addons/…` is offered to each running module's `handleLinks` handler. The Settings tab
+`tinykast://addons/…` is offered to each running module's `open(_:)`, and one no module takes is
+said in the HUD. The Settings tab
 is hidden while the registry is empty. A shortcut or link that runs a command whose switch is off
 shows “… is off” in the HUD.
 
@@ -444,12 +448,15 @@ User-facing text an add-on owns goes in `Tinycast/Features/Tinykast/Tinykast.xcs
 | ----------------------------------------- | ------------------------------------------------------------------------ |
 | `Tinycast/Features/Tinykast/Core/`        | the add-on host: `Model/`, `Service/`, `Settings/`                       |
 | `Tinycast/Features/Tinykast/Core/Service/TinykastTap*.swift` | the shared event tap: hub, router, thread and policy   |
-| `Tinycast/Features/Tinykast/Core/Service/ChildProcess.swift` | one user-installed tool in its own process group, found by `DownloadToolLookup` |
+| `Tinycast/Features/Tinykast/Core/Service/ChildProcess.swift` | one user-installed tool in its own process group, found by `ToolLocator` |
+| `Tinycast/Features/Tinykast/Core/Support/` | primitives any add-on may use: locks, backoff, file and process watches, file publishing, private storage |
+| `Tinycast/Features/Tinykast/Editor/QuickLook/` | the Quick Look preview extension's sources, styled by the editor's `EditorTypography` |
 | `Tinycast/Features/Tinykast/<Name>/`      | one add-on                                                               |
 | `Tinycast/Features/Tinykast/Bitwarden/`   | vault unlock, search, copy and TOTP through `bw`; locks on idle, sleep and screen lock |
 | `Tinycast/Features/Tinykast/TinykastRegistry.swift` | the list of compiled-in add-ons                                |
 | `Tests/tk-*.swift`                        | the fork's Swift Testing suites, part of the `TinycastTests` target      |
 | `tinykast/upstream-hooks.txt`             | the upstream files the fork is allowed to edit                           |
+| `tinykast/constants.sh`                   | the upstream repository and build paths the scripts share                |
 | `tinykast/check-hygiene.sh`               | the privacy and isolation check                                          |
 | `tinykast/sync-upstream.sh`               | the daily upstream merge                                                 |
 | `tinykast/sync-upstream-test.sh`          | that script's test, against throwaway repositories and a recording `gh`  |

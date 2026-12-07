@@ -52,7 +52,7 @@ final class ShowDesktopModule: TinykastModule {
         ))
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         generation = UUID()
         observer = nil
         if let subscription { context.unsubscribe(subscription) }

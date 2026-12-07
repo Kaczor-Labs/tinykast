@@ -10,6 +10,8 @@ enum QuitProtectionPolicy {
     }
 
     static let finderBundleIdentifier = "com.apple.finder"
+    /// Ignores a native quit request, so only the key itself quits it.
+    static let steamBundleIdentifier = "com.valvesoftware.steam"
 
     /// Finder has no ⌘Q of its own, so its key passes untouched and nothing here can quit it.
     static func protects(bundleIdentifier: String) -> Bool {
@@ -19,7 +21,7 @@ enum QuitProtectionPolicy {
     static func route(bundleIdentifier: String) -> Route {
         let replays =
             TinykastKeyForwarding.forwardsKeys(bundleIdentifier)
-            || bundleIdentifier == TinykastKeyForwarding.steamBundleIdentifier
+            || bundleIdentifier == steamBundleIdentifier
         return replays ? .replay : .terminate
     }
 }

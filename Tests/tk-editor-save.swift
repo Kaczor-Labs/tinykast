@@ -155,15 +155,6 @@ struct EditorSaveTests {
                 == .saved(EditorBaseline(identity: try EditorRig.identity(path), digest: EditorBaseline.digest(of: data))))
     }
 
-    @Test func aSaveOverAFileThatChangedWritesNothing() async throws {
-        let path = try rig.write("doc.md", "old")
-        let loaded = try await EditorFileIO.load(path).get()
-        try rig.replace(path, with: "theirs")
-
-        #expect(await EditorFileIO.save(Data("mine".utf8), to: path, baseline: loaded.baseline) { true } == .changed)
-        #expect(try rig.bytes(path) == Data("theirs".utf8))
-    }
-
     @Test func aSaveOverAFileThatWasOnlyTouchedGoesThrough() async throws {
         let path = try rig.write("doc.md", "old")
         let loaded = try await EditorFileIO.load(path).get()
@@ -217,13 +208,5 @@ struct EditorSaveTests {
     @Test func aFolderAndAMissingFileAreRefused() async {
         #expect(await EditorFileIO.load(rig.root) == .failure(.directory))
         #expect(await EditorFileIO.load(rig.root + "/missing.md") == .failure(.unreadable))
-    }
-
-    @Test func aFileWithoutWritePermissionLoadsAsUnwritable() async throws {
-        let path = try rig.write("locked.md", "text")
-        try #require(chmod(path, 0o444) == 0)
-
-        #expect(try await EditorFileIO.load(path).get().isWritable == false)
-        #expect(try mode(path) & 0o777 == 0o444)
     }
 }

@@ -10,7 +10,7 @@ import Testing
 struct TailnetReceiveTests {
     private typealias Support = TailnetTestSupport
 
-    private static let revealID = TinykastCommand.idPrefix + TailnetModule.revealSlug
+    private static let revealID = TinykastCommand.idPrefix + TailnetAddon.revealSlug
 
     private static func isReceived(_ content: TailnetPillContent) -> Bool {
         if case .received = content { true } else { false }
@@ -19,7 +19,7 @@ struct TailnetReceiveTests {
     @Test func twoFilesArriveMarkedInTheReceiveFolderThroughFreshPrivateStaging() async throws {
         let rig = try TailnetReceiveRig("tailnet-receive")
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         let wait = try #require(await rig.daemon.nextWait())
         #expect(rig.status == TailnetReceiveStatus(state: .waiting))
         #expect(wait.head.contains("Sec-Tailscale: localapi") && wait.path == "/localapi/v0/files/?waitsec=3600")
@@ -51,7 +51,7 @@ struct TailnetReceiveTests {
     func noWriteAccessPausesAtOnceWithTheFixAndNeverStartsTheCLI(_ status: Int) async throws {
         let rig = try TailnetReceiveRig("tailnet-receive-denied", send: true)
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         _ = await rig.daemon.nextWait()
 
         rig.daemon.release(status, "access denied")
@@ -87,7 +87,7 @@ struct TailnetReceiveTests {
 
         #expect(shown == .received([rig.folder.appending(path: "notes.txt")]))
         #expect(rig.gets.count == 2 && rig.daemon.requests.count == 1 && rig.clock.slept.isEmpty)
-        rig.module.stop()
+        rig.module.stop(reason: .disabled)
         close(again)
     }
 
@@ -100,7 +100,7 @@ struct TailnetReceiveTests {
             exit 1
             """)
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         _ = await rig.daemon.nextWait()
 
         rig.daemon.release(404, "404 page not found")
@@ -120,7 +120,7 @@ struct TailnetReceiveTests {
         rig.daemon.stop()
         rig.knobs.set { $0.connects = true }
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
 
         for _ in 1...5 {
             _ = await rig.clock.nextSleep()
@@ -135,7 +135,7 @@ struct TailnetReceiveTests {
 
         try rig.daemon.start()
         rig.knobs.set { $0.connects = nil }
-        rig.world.context.values.set(UUID().uuidString, for: TailnetAddon.retryTokenKey)
+        rig.world.context.values.signal(TailnetAddon.retrySignal)
         _ = await rig.daemon.nextWait()
         #expect(rig.status == TailnetReceiveStatus(state: .waiting) && rig.clock.slept.count == 5)
     }
@@ -143,7 +143,7 @@ struct TailnetReceiveTests {
     @Test func aDaemonErrorBacksOffAndAWaitOfThirtySecondsStartsTheCountAgain() async throws {
         let rig = try TailnetReceiveRig("tailnet-receive-5xx")
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
 
         for expected in [1, 2] {
             _ = await rig.daemon.nextWait()
@@ -168,7 +168,7 @@ struct TailnetReceiveTests {
     @Test func aStoppedDaemonIsNotRunningUntilItsSocketIsBack() async throws {
         let rig = try TailnetReceiveRig("tailnet-receive-stopped")
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         let wait = try #require(await rig.daemon.nextWait())
 
         rig.daemon.stop()
@@ -193,7 +193,7 @@ struct TailnetReceiveTests {
         rig.knobs.set { $0.hasApp = true }
         try rig.world.status(Support.oneDevice())
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
 
         #expect(await rig.status { $0.isStopped } == TailnetReceiveStatus(state: .inert))
         #expect(rig.daemon.requests.isEmpty && rig.world.text("gets").isEmpty && rig.clock.slept.isEmpty)
@@ -219,11 +219,12 @@ struct TailnetReceiveTests {
         rig.world.selection = [try rig.world.file("one.bin")]
         try rig.world.status(Support.oneDevice())
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         let first = try #require(await rig.daemon.nextWait())
         #expect(rig.module.isReceiveActive && rig.module.isSendActive)
 
-        rig.world.store.set(TailnetModule.receiveSwitchID, on: false)
+        rig.world.store.set(TailnetAddon.receiveSwitchID, on: false)
+        rig.module.switchesChanged()
         await DownloadsTestSupport.exit(of: first.pid)
 
         #expect(rig.module.running && rig.module.isSendActive && !rig.module.isReceiveActive)
@@ -234,9 +235,11 @@ struct TailnetReceiveTests {
         let sent = try #require(await rig.world.pill.nextResult())
         #expect(sent.tone == .success && rig.daemon.requests.count == 1 && rig.world.text("gets").isEmpty)
 
-        rig.world.store.set(TailnetModule.receiveSwitchID, on: true)
+        rig.world.store.set(TailnetAddon.receiveSwitchID, on: true)
+        rig.module.switchesChanged()
         let second = try #require(await rig.daemon.nextWait())
-        rig.world.store.set(TailnetModule.sendSwitchID, on: false)
+        rig.world.store.set(TailnetAddon.sendSwitchID, on: false)
+        rig.module.switchesChanged()
         while rig.module.isSendActive { await Task.yield() }
         #expect(rig.module.isReceiveActive && kill(second.pid, 0) == 0 && rig.daemon.requests.count == 2)
         try rig.deliver(["a.txt": Data("a".utf8)])
@@ -263,7 +266,7 @@ struct TailnetReceiveTests {
                 """)
         }
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         if !foundAtStart {
             _ = await rig.daemon.nextWait()
             rig.daemon.release(200, manifest)
@@ -294,7 +297,7 @@ struct TailnetReceiveTests {
         try Data("done".utf8).write(to: batch.appending(path: "done.bin"))
         rig.daemon.setInbox([], status: 500)
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
 
         #expect(await rig.clock.nextSleep() == .seconds(1))
         #expect(rig.names(in: batch) == [".manifest", "done.bin"] && rig.names(in: rig.folder).isEmpty)
@@ -320,7 +323,7 @@ struct TailnetReceiveTests {
             done
             """)
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         _ = await rig.daemon.nextWait()
         rig.daemon.setInbox([("big.bin", 40)])
         rig.daemon.release(200)
@@ -361,7 +364,7 @@ struct TailnetReceiveTests {
             $0.destinationFree = otherVolume ? needed - 1 : nil
         }
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         _ = await rig.daemon.nextWait()
         try rig.deliver(["big.bin": Data(count: 1_000)])
 
@@ -386,7 +389,7 @@ struct TailnetReceiveTests {
         let chosen = rig.world.scratch.url.appending(path: "chosen", directoryHint: .isDirectory)
         rig.world.context.values.set(chosen.path, for: TailnetAddon.receiveFolderKey)
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         _ = await rig.daemon.nextWait()
         try rig.deliver(["a.txt": Data("a".utf8)])
 
@@ -397,7 +400,7 @@ struct TailnetReceiveTests {
         #expect(rig.world.text("gets").isEmpty && rig.names(in: rig.inbox) == ["a.txt"])
 
         try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: false)
-        rig.world.context.values.set(UUID().uuidString, for: TailnetAddon.retryTokenKey)
+        rig.world.context.values.signal(TailnetAddon.retrySignal)
         _ = await rig.daemon.nextWait()
         rig.daemon.release(200)
         #expect(await rig.world.pill.next(where: Self.isReceived) == .received([chosen.appending(path: "a.txt")]))
@@ -413,7 +416,7 @@ struct TailnetReceiveTests {
 
         try rig.readers("410 tailscale file get --wait \(rig.incoming.path)/B\n77 tailscale file get --loop /tmp/drop")
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
 
         let flagged = await rig.status { $0.otherReader }
         _ = await rig.daemon.nextWait()
@@ -425,7 +428,7 @@ struct TailnetReceiveTests {
         let rig = try TailnetReceiveRig("tailnet-receive-recover-denied")
         try rig.cli(get: #"printf done > "$staging/done.bin"; exit 1"#)
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         _ = await rig.daemon.nextWait()
         rig.daemon.setInbox([("done.bin", 4)], status: 403)
 
@@ -462,14 +465,14 @@ struct TailnetReceiveTests {
         #expect(rig.names(in: rig.incoming).map { rig.names(in: rig.incoming.appending(path: $0)) } == [["sure.txt"]])
 
         try FileManager.default.createDirectory(at: rig.folder, withIntermediateDirectories: false)
-        rig.world.context.values.set(UUID().uuidString, for: TailnetAddon.retryTokenKey)
+        rig.world.context.values.signal(TailnetAddon.retrySignal)
         let shown = await rig.world.pill.next(where: Self.isReceived)
         let again = await Support.reach(gate)
 
         #expect(shown == .received([rig.folder.appending(path: "sure.txt")]))
         #expect(rig.names(in: rig.unconfirmed).isEmpty && rig.names(in: rig.incoming).count == 1)
         #expect(rig.status == TailnetReceiveStatus(state: .waiting, compatibility: true))
-        rig.module.stop()
+        rig.module.stop(reason: .disabled)
         close(again)
     }
 
@@ -479,7 +482,7 @@ struct TailnetReceiveTests {
         let rig = try TailnetReceiveRig("tailnet-receive-manifest")
         rig.knobs.set { $0.manifestError = errors[kind] }
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         _ = await rig.daemon.nextWait()
         try rig.deliver(["a.txt": Data("a".utf8)])
 
@@ -509,7 +512,7 @@ struct TailnetReceiveTests {
         let chosen = rig.world.scratch.url.appending(path: "chosen", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: chosen, withIntermediateDirectories: false)
         rig.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
         _ = await rig.daemon.nextWait()
         try rig.deliver(["a.txt": Data("a".utf8)])
         rig.daemon.release(200)

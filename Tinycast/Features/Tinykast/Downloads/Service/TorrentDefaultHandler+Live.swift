@@ -3,9 +3,9 @@ import UniformTypeIdentifiers
 
 extension TorrentDefaultHandler.System {
     /// The completion form and imported type exactly as the proven installer calls them.
-    @MainActor static func live(tools: DownloadToolLookup) -> Self {
+    @MainActor static func live(tools: ToolLocator) -> Self {
         let workspace = NSWorkspace.shared
-        let own = Bundle.main.bundleIdentifier ?? ""
+        let own = TinykastIdentity.bundleID
         let magnet = URL(string: "magnet:")!
         let torrent = UTType(importedAs: "org.bittorrent.torrent")
         func id(_ app: URL?) -> String? { app.flatMap { Bundle(url: $0)?.bundleIdentifier } }

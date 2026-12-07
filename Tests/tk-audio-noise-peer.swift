@@ -159,9 +159,9 @@ struct NoiseControlPeerTests {
         #expect(NoiseControlBluetooth.isLoaded)
         let peer: AnyClass = try #require(NSClassFromString("CBClassicPeer"))
         #expect(ClassicPeerBridge.isUsable(peer))
-        #expect(ClassicPeerBridge.writes.contains { ObjCDispatch.signature(of: $0.selector, in: peer) == $0.signature })
+        #expect(ClassicPeerBridge.writes.contains { ObjCRuntime.signature(of: $0.selector, in: peer) == $0.signature })
         for read in ClassicPeerBridge.reads {
-            #expect(ObjCDispatch.signature(of: read.selector, in: peer) == read.signature, "\(read.selector)")
+            #expect(ObjCRuntime.signature(of: read.selector, in: peer) == read.signature, "\(read.selector)")
         }
     }
 
@@ -176,14 +176,14 @@ struct NoiseControlPeerTests {
         _ type: String, _ selector: String, _ signature: String
     ) throws {
         #expect(NoiseControlBluetooth.isLoaded)
-        #expect(ObjCDispatch.signature(of: selector, in: try #require(NSClassFromString(type))) == signature)
+        #expect(ObjCRuntime.signature(of: selector, in: try #require(NSClassFromString(type))) == signature)
     }
 
     @Test func readingTheBluetoothAuthorizationNeedsNoDevice() throws {
         #expect(NoiseControlBluetooth.isLoaded)
         let manager: AnyClass = try #require(NSClassFromString("CBManager"))
-        #expect(ObjCDispatch.method("authorization", "q@:", on: manager) != nil)
-        #expect(ObjCDispatch.method("pairedDevices", "@@:", on: try #require(NSClassFromString("IOBluetoothDevice"))) != nil)
+        #expect(ObjCRuntime.method("authorization", "q@:", on: manager) != nil)
+        #expect(ObjCRuntime.method("pairedDevices", "@@:", on: try #require(NSClassFromString("IOBluetoothDevice"))) != nil)
     }
 
     @Test(arguments: NoiseControlMode.allCases)

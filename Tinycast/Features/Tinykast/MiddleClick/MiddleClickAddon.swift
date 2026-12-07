@@ -3,7 +3,8 @@ import Foundation
 /// Three-finger taps and presses on a trackpad become middle clicks.
 enum MiddleClickAddon: TinykastAddon {
     static let switchID = "middleClick"
-    static let title = String(localized: "Trackpad", table: "Tinykast")
+    static let section = TinykastSection.trackpad
+    nonisolated static let searchKeywords = ["middle click", "trackpad"]
 
     static let switches = [
         TinykastSwitch(

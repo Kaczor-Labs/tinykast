@@ -16,7 +16,7 @@ final class EditorModule: TinykastModule {
         /// False where windows must exist without taking the screen.
         var ordersWindowsFront = true
 
-        static func live(bundleID: String = Bundle.main.bundleIdentifier ?? "app.tinykast") -> Environment {
+        static func live(bundleID: String = TinykastIdentity.bundleID) -> Environment {
             let root = AppPaths.applicationSupport(bundleID: bundleID).appending(path: "Tinykast/Editor")
             return Environment(
                 recoveryDirectory: root.appending(path: "Recovery"), recentURL: root.appending(path: "recent.json"),
@@ -33,6 +33,7 @@ final class EditorModule: TinykastModule {
     private let recovery: EditorRecoveryStore
     private let recents: EditorRecentStore
     private(set) var controllers: [EditorWindowController] = []
+    private(set) var typography = EditorTypography.standard
     private var opening: [UUID: Task<Void, Never>] = [:]
     private var isRunning = false
 
@@ -42,9 +43,6 @@ final class EditorModule: TinykastModule {
         recovery = EditorRecoveryStore(directory: environment.recoveryDirectory)
         recents = EditorRecentStore(url: environment.recentURL)
     }
-
-    /// Live kqueue sources, for the check that a closed editor watches nothing.
-    var watchedSourceCount: Int { watcher.sourceCount }
 
     var notesAreOn: Bool { context.isEnabled(EditorAddon.notesSwitchID) }
 
@@ -57,20 +55,14 @@ final class EditorModule: TinykastModule {
     func start() {
         guard !isRunning else { return }
         isRunning = true
-        context.handleFiles { [weak self] urls in
-            self?.open(urls)
-            return self != nil
-        }
-        context.onFocusExisting { [weak self] in self?.focusExisting() ?? false }
-        context.onTermination { [weak self] in await self?.prepareForTermination() }
         if let stored = context.values.string(Self.fontSizeKey).flatMap(Double.init) {
-            EditorMarkdownTypography.bodySize = CGFloat(stored).clamped(to: EditorMarkdownTypography.bodySizes)
+            typography = EditorTypography(bodySize: CGFloat(stored))
         }
         track { await $0.restoreDrafts() }
     }
 
     /// Closing a window keeps its unsaved text as a draft, so turning the editor off loses nothing.
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         guard isRunning else { return }
         isRunning = false
         for task in opening.values { task.cancel() }
@@ -89,10 +81,10 @@ final class EditorModule: TinykastModule {
 
     // MARK: - Commands
 
-    func open(_ urls: [URL]) {
-        for url in urls where url.isFileURL {
-            track { await $0.open(url.path) }
-        }
+    func open(_ url: URL) -> Bool {
+        guard url.isFileURL else { return false }
+        track { await $0.open(url.path) }
+        return true
     }
 
     /// One window per file: a second open of the same file raises the first.
@@ -124,7 +116,7 @@ final class EditorModule: TinykastModule {
     }
 
     func openFile() {
-        open(environment.chooseFiles())
+        for url in environment.chooseFiles() { _ = open(url) }
     }
 
     func revealNotesFolder() {
@@ -182,7 +174,7 @@ final class EditorModule: TinykastModule {
     @discardableResult
     private func present(_ session: EditorSession, text: String) -> EditorWindowController {
         let controller = EditorWindowController(
-            session: session, text: text,
+            session: session, text: text, typography: typography,
             dependencies: EditorWindowController.Dependencies(
                 windows: context.windows, ordersFront: environment.ordersWindowsFront, feedback: context.feedback,
                 perform: { [weak self] in self?.perform($0) ?? false },
@@ -221,13 +213,12 @@ final class EditorModule: TinykastModule {
 
     /// A step either way, or nil for the default size; every window follows, and the size is kept.
     private func zoom(_ step: Int?) {
-        let size =
-            step.map { EditorMarkdownTypography.bodySize + CGFloat($0) } ?? EditorMarkdownTypography.defaultBodySize
-        let clamped = size.clamped(to: EditorMarkdownTypography.bodySizes)
-        guard clamped != EditorMarkdownTypography.bodySize else { return }
-        EditorMarkdownTypography.bodySize = clamped
-        context.values.set(String(Double(clamped)), for: Self.fontSizeKey)
-        for controller in controllers { controller.restyle() }
+        let size = step.map { typography.bodySize + CGFloat($0) } ?? EditorTypography.defaultBodySize
+        let zoomed = EditorTypography(bodySize: size)
+        guard zoomed.bodySize != typography.bodySize else { return }
+        typography = zoomed
+        context.values.set(String(Double(zoomed.bodySize)), for: Self.fontSizeKey)
+        for controller in controllers { controller.apply(zoomed) }
     }
 
     private func refreshTitles() {
@@ -279,13 +270,7 @@ final class EditorModule: TinykastModule {
 
     // MARK: - File panels
 
-    private static func runOpenPanel() -> [URL] {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        panel.allowedContentTypes = [.plainText]
-        return panel.runModal() == .OK ? panel.urls : []
-    }
+    private static func runOpenPanel() -> [URL] { AccessoryFilePanel.choose(multiple: true, types: [.plainText]) }
 
     private static func runSavePanel(suggested: String, folder: String) async -> String? {
         let panel = NSSavePanel()
@@ -293,8 +278,4 @@ final class EditorModule: TinykastModule {
         if !folder.isEmpty { panel.directoryURL = URL(fileURLWithPath: folder, isDirectory: true) }
         return panel.runModal() == .OK ? panel.url?.path : nil
     }
-}
-
-extension Comparable {
-    fileprivate func clamped(to range: ClosedRange<Self>) -> Self { min(max(self, range.lowerBound), range.upperBound) }
 }

@@ -54,12 +54,9 @@ final class CaptureCoordinator: TinykastModule {
         running = true
         hud.onSurfacesChanged = { [weak self] in self?.recording.surfacesChanged() }
         applySwitches()
-        #if DEBUG
-            CaptureSelfTest.runIfAsked(self)
-        #endif
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         running = false
         flow?.cancel()
         flow = nil
@@ -89,13 +86,9 @@ final class CaptureCoordinator: TinykastModule {
                 recovery.stop()
                 recording.stop()
             })
-        guard running else { return }
-        withObservationTracking {
-            _ = context.switchStore.stored
-        } onChange: { [weak self] in
-            Task { @MainActor in self?.applySwitches() }
-        }
     }
+
+    func switchesChanged() { applySwitches() }
 
     private func toggle(_ id: String, _ wanted: Set<String>, start: () -> Void, stop: () -> Void) {
         if wanted.contains(id), !enabled.contains(id) { start() }

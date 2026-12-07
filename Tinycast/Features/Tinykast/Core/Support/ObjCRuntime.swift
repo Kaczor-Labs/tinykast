@@ -2,7 +2,7 @@ import Foundation
 import ObjectiveC
 
 /// Calls into a system class the app does not link, each checked against its type encoding first.
-enum ObjCDispatch {
+enum ObjCRuntime {
     /// The method's type encoding without its frame offsets, such as `C@:`.
     static func signature(of selector: String, in type: AnyClass) -> String? {
         guard let method = class_getInstanceMethod(type, NSSelectorFromString(selector)),

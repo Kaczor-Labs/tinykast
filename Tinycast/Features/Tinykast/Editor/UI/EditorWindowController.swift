@@ -38,6 +38,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate, NSTextViewDelega
     let session: EditorSession
     let textView: EditorTextView
     private(set) var window: NSWindow?
+    private(set) var typography: EditorTypography
     private let dependencies: Dependencies
     private let renderer: EditorMarkdownRenderer?
     private let undo = UndoManager()
@@ -49,13 +50,14 @@ final class EditorWindowController: NSObject, NSWindowDelegate, NSTextViewDelega
     private var isCloseConfirmed = false
     private var closeTask: Task<Void, Never>?
 
-    init(session: EditorSession, text: String, dependencies: Dependencies) {
+    init(session: EditorSession, text: String, typography: EditorTypography, dependencies: Dependencies) {
         self.session = session
+        self.typography = typography
         self.dependencies = dependencies
         if session.tier == .full {
-            let view = EditorRichTextView.make()
+            let view = EditorRichTextView.make(typography)
             let renderer = EditorMarkdownRenderer(
-                isRendered: session.mode == .rendered, isMarkdownDocument: session.isMarkdown)
+                isRendered: session.mode == .rendered, isMarkdownDocument: session.isMarkdown, typography: typography)
             textView = view
             self.renderer = renderer
             super.init()
@@ -63,7 +65,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate, NSTextViewDelega
             view.editing = self
             view.textLayoutManager?.delegate = fragmentProvider
         } else {
-            textView = EditorPlainTextView.make()
+            textView = EditorPlainTextView.make(typography)
             renderer = nil
             super.init()
         }
@@ -264,8 +266,15 @@ final class EditorWindowController: NSObject, NSWindowDelegate, NSTextViewDelega
     }
 
     /// A zoom changed the fonts under every window.
-    func restyle() {
-        if let renderer { renderer.reset() } else { (textView as? EditorPlainTextView)?.applyFont() }
+    func apply(_ typography: EditorTypography) {
+        self.typography = typography
+        renderer?.typography = typography
+        (textView as? EditorRichTextView)?.typography = typography
+        restyle()
+    }
+
+    private func restyle() {
+        if let renderer { renderer.reset() } else { (textView as? EditorPlainTextView)?.applyFont(typography) }
     }
 
     // MARK: - EditorTextHost
@@ -346,7 +355,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate, NSTextViewDelega
         _ textView: NSTextView, shouldChangeTypingAttributes oldTypingAttributes: [String: Any],
         toAttributes newTypingAttributes: [NSAttributedString.Key: Any]
     ) -> [NSAttributedString.Key: Any] {
-        isRendered ? EditorMarkdownStyler.literal : EditorMarkdownStyler.plain
+        isRendered ? typography.literal : typography.plainLook
     }
 
     /// A plain click places the caret; only a Command-click follows the link.

@@ -18,7 +18,7 @@ final class TinykastTapThread: TinykastTapSession, Sendable {
     private let finished = DispatchSemaphore(value: 0)
     private let settled = DispatchSemaphore(value: 0)
     private let hasSettled = Mutex(false)
-    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "Tinykast", category: "TinykastTap")
+    private let logger = Logger(subsystem: TinykastIdentity.bundleID, category: "TinykastTap")
 
     init(_ request: TinykastTapSessionRequest) {
         mask = request.mask

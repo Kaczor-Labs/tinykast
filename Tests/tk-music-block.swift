@@ -59,7 +59,7 @@ struct MusicBlockTests {
 
         module.launched(MusicBlockLaunch(bundleID: "com.apple.Music", processID: 501) { false })
         #expect(rig.messages.isEmpty)
-        module.stop()
+        module.stop(reason: .disabled)
         #expect(rig.hub.subscriberCount == 0 && !rig.hub.isLive)
     }
 
@@ -74,7 +74,7 @@ struct MusicBlockTests {
         player.now = 13
         try pressPlayThenLaunch(processID: 502)
         #expect(player.quitRequests == 0)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func nothingIsQuitWhileTheTapCannotSeeMediaKeys() throws {
@@ -82,7 +82,7 @@ struct MusicBlockTests {
         module.start()
         try pressPlayThenLaunch()
         #expect(player.quitRequests == 0)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func aLaunchThatWouldNotQuitIsReported() throws {
@@ -91,7 +91,7 @@ struct MusicBlockTests {
         try pressPlayThenLaunch()
         #expect(rig.messages == [String(localized: "Couldn't stop Apple Music opening", table: "Tinykast")])
         #expect(module.resuming == nil)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func thePlayKeyResumesThePlayerHeardLast() async throws {
@@ -105,7 +105,7 @@ struct MusicBlockTests {
         await module.resuming?.value
         #expect(player.played == [Self.spotify])
         #expect(rig.messages.isEmpty)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func aRefusedResumeAsksForAutomationAccess() async throws {
@@ -115,7 +115,7 @@ struct MusicBlockTests {
         try pressPlayThenLaunch()
         await module.resuming?.value
         #expect(rig.messages == [String(localized: "Allow Automation access for \("Spotify").", table: "Tinykast")])
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func nothingResumesWithTheResumeSwitchOffOrThePlayerClosed() async throws {
@@ -128,7 +128,7 @@ struct MusicBlockTests {
         try pressPlayThenLaunch(processID: 501)
         await module.resuming?.value
         #expect(player.quitRequests == 2 && player.played.isEmpty)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func onlyAFreshMediaKeyDownExplainsALaunch() throws {

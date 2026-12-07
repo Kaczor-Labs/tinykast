@@ -5,27 +5,18 @@ import Testing
 
 @MainActor
 struct TinykastRegistryTests {
-    @Test func everySwitchShipsOffUnderItsOwnId() {
+    @Test func everySwitchShipsOffAndEachAddonOwnsItsCommandsAndRows() {
         let switches = TinykastRegistry.addons.flatMap { $0.switches }
-        #expect(
-            switches.map(\.id) == [
-                "hideCommandM", "showDesktop", "quitProtection", "keyboardBacklight", "microphoneMute",
-                "musicBlockAppleMusic", "musicBlockResumeLastPlayer", "audio.priority.outputs",
-                "audio.priority.microphones", "audio.noise-control", "spotify.enabled", "middleClick",
-                "greenMaximize", "finderCutPaste", "finderPasteImage", "copyPath", "pastePlainText",
-                "passwordGenerator", "airDropSelection",
-                "downloads.enabled", "downloads.aria2", "downloads.distill", "downloads.distillTimestamps",
-                "downloads.torrents", "downloads.keepSharing", "downloads.useIPhone",
-                "capture.screenshots", "capture.scrolling", "capture.text", "capture.codes", "capture.pins",
-                "capture.recording", "capture.colorPicker", "editor", "editor.notes", "editor.quicklook",
-                "tailnetSend", "tailnetReceive", "bitwarden.enabled",
-            ])
+        let commands = TinykastRegistry.addons.flatMap { $0.commands }
+        #expect(Set(switches.map(\.id)).count == switches.count)
+        #expect(Set(commands.map(\.id)).count == commands.count)
         #expect(switches.allSatisfy { !$0.defaultEnabled })
         #expect(switches.flatMap(\.dependencies).allSatisfy { switches.map(\.id).contains($0) })
-
-        let commands = TinykastRegistry.addons.flatMap { $0.commands }
-        #expect(Set(commands.map(\.id)).count == commands.count)
-        #expect(commands.allSatisfy { command in switches.contains { $0.id == command.switchID } })
+        for addon in TinykastRegistry.addons {
+            let own = Set(addon.switches.map(\.id))
+            #expect(addon.commands.allSatisfy { own.contains($0.switchID) })
+            #expect(addon.settings.allSatisfy { own.contains($0.switchID) })
+        }
     }
 
     @Test func nothingRunsWhileEverySwitchIsOff() throws {
@@ -40,13 +31,27 @@ struct TinykastRegistryTests {
         host.stop()
     }
 
-    @Test func settingsGroupAddonsThatShareATitle() throws {
+    private enum FirstKeys: TinykastAddon {
+        static let section = TinykastSection.keyboard
+        static let switches = [TinykastSwitch(id: "first", title: "First")]
+    }
+
+    private enum SecondKeys: TinykastAddon {
+        static let section = TinykastSection.keyboard
+        static let switches = [TinykastSwitch(id: "second", title: "Second")]
+    }
+
+    private enum Sounds: TinykastAddon {
+        static let section = TinykastSection.sound
+        static let switches = [TinykastSwitch(id: "third", title: "Third")]
+    }
+
+    @Test func settingsGroupAddonsThatShareASection() throws {
         let scratch = try ScratchDefaults("tinykast-sections")
         let host = TinykastHost(
-            addons: TinykastRegistry.addons, defaults: scratch.defaults, feedback: TinykastFeedback())
+            addons: [FirstKeys.self, Sounds.self, SecondKeys.self], defaults: scratch.defaults, feedback: TinykastFeedback())
         let sections = TinykastSettingsView.sections(host.slots)
-        #expect(sections.map { $0.slots.count } == [4, 3, 1, 1, 1, 2, 1, 1, 1, 1, 2, 1, 1])
-        #expect(Set(sections.map { $0.title }).count == sections.count)
-        #expect(sections.first?.title == HideCommandMAddon.title)
+        #expect(sections.map(\.section) == [.keyboard, .sound])
+        #expect(sections.map { $0.slots.map { $0.addon.switches[0].id } } == [["first", "second"], ["third"]])
     }
 }

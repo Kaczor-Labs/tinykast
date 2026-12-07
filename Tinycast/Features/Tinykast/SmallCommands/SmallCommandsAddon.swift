@@ -4,7 +4,8 @@ import Foundation
 enum SmallCommandsAddon: TinykastAddon {
     static let passwordSwitchID = "passwordGenerator"
     static let airDropSwitchID = "airDropSelection"
-    static let title = String(localized: "Commands", table: "Tinykast")
+    static let section = TinykastSection.commands
+    nonisolated static let searchKeywords = ["password", "airdrop"]
 
     static let switches = [
         TinykastSwitch(

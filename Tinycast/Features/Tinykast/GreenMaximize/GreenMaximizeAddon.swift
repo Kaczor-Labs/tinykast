@@ -4,7 +4,8 @@ import SwiftUI
 enum GreenMaximizeAddon: TinykastAddon {
     static let switchID = "greenMaximize"
     static let excludedAppsKey = "greenMaximize.excludedApps"
-    static let title = String(localized: "Windows", table: "Tinykast")
+    static let section = TinykastSection.windows
+    nonisolated static let searchKeywords = ["green button", "maximize"]
 
     static let switches = [
         TinykastSwitch(
@@ -40,10 +41,7 @@ struct GreenMaximizeSettingsView: View {
 
     private var excluded: Binding<String> {
         Binding(
-            get: {
-                _ = values.revision
-                return values.string(GreenMaximizeAddon.excludedAppsKey) ?? ""
-            },
+            get: { values.string(GreenMaximizeAddon.excludedAppsKey) ?? "" },
             set: { values.set($0.isEmpty ? nil : $0, for: GreenMaximizeAddon.excludedAppsKey) })
     }
 }

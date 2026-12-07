@@ -9,6 +9,8 @@ final class EditorMarkdownRenderer: NSObject, @MainActor NSTextStorageDelegate {
     var isRendered: Bool
     /// A Markdown file is parsed in Plain view too, because its editing commands still work there.
     var isMarkdownDocument: Bool
+    /// The fonts the next restyle draws with; a zoom swaps it, then resets.
+    var typography: EditorTypography
     weak var textView: EditorRichTextView? {
         didSet { textView?.textStorage?.delegate = self }
     }
@@ -17,9 +19,10 @@ final class EditorMarkdownRenderer: NSObject, @MainActor NSTextStorageDelegate {
     private var pendingEdit: (old: NSRange, new: NSRange)?
     private var isStyling = false
 
-    init(isRendered: Bool, isMarkdownDocument: Bool) {
+    init(isRendered: Bool, isMarkdownDocument: Bool, typography: EditorTypography) {
         self.isRendered = isRendered
         self.isMarkdownDocument = isMarkdownDocument
+        self.typography = typography
         super.init()
     }
 
@@ -34,13 +37,13 @@ final class EditorMarkdownRenderer: NSObject, @MainActor NSTextStorageDelegate {
         markdown = parses ? EditorMarkdownParser.parse(units: Self.units(of: storage, in: whole)) : .empty
         guard isRendered else {
             revealed = []
-            restyle(whole) { storage.setAttributes(EditorMarkdownStyler.plain, range: $0) }
-            textView.typingAttributes = EditorMarkdownStyler.plain
+            restyle(whole) { storage.setAttributes(typography.plainLook, range: $0) }
+            textView.typingAttributes = typography.plainLook
             return
         }
         revealed = nextRevealed()
         apply(IndexSet(integersIn: markdown.lines.indices))
-        textView.typingAttributes = EditorMarkdownStyler.literal
+        textView.typingAttributes = typography.literal
     }
 
     func sourceDidChange() {
@@ -56,7 +59,7 @@ final class EditorMarkdownRenderer: NSObject, @MainActor NSTextStorageDelegate {
         let changed = revealed.symmetricDifference(next)
         revealed = next
         if !changed.isEmpty { apply(changed) }
-        textView.typingAttributes = EditorMarkdownStyler.literal
+        textView.typingAttributes = typography.literal
     }
 
     /// Left alone mid-edit: a pending edit means the parse no longer matches the text.
@@ -137,7 +140,8 @@ final class EditorMarkdownRenderer: NSObject, @MainActor NSTextStorageDelegate {
             restyle(span) { _ in
                 for index in lines {
                     let style = EditorMarkdownStyler.style(
-                        at: index, in: markdown, text: text, isRevealed: revealed.contains(index))
+                        at: index, in: markdown, text: text, isRevealed: revealed.contains(index),
+                        typography: typography)
                     textView.textStorage?.setAttributes(style.base, range: markdown.lines[index].range)
                     for run in style.runs {
                         textView.textStorage?.addAttributes(run.attributes, range: run.range)

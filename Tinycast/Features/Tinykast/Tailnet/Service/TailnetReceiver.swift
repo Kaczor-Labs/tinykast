@@ -1,9 +1,11 @@
 import Foundation
+import OSLog
 import Synchronization
 
 /// Waits for the daemon's inbox, then moves each batch through private staging and publishes it.
 @MainActor
 final class TailnetReceiver {
+    private static let logger = Logger(subsystem: TinykastIdentity.bundleID, category: "Tailnet")
     private enum Step {
         /// The cycle ended well: wait again, with a clean count.
         case again
@@ -29,7 +31,7 @@ final class TailnetReceiver {
     private(set) var lastReceived: [URL] = []
     private let system: TailnetReceiveSystem
     private let staging: TailnetStaging
-    private let pill: (any TailnetPillPresenting)?
+    private let pill: (any TinykastPillPresenting<TailnetPillContent>)?
     private let feedback: TinykastFeedback
     private let folder: @MainActor () -> URL
     private var run: Task<Void, Never>?
@@ -49,7 +51,7 @@ final class TailnetReceiver {
     private var showsPill = false
 
     init(
-        system: TailnetReceiveSystem, pill: (any TailnetPillPresenting)?, feedback: TinykastFeedback,
+        system: TailnetReceiveSystem, pill: (any TinykastPillPresenting<TailnetPillContent>)?, feedback: TinykastFeedback,
         folder: @escaping @MainActor () -> URL
     ) {
         self.system = system
@@ -248,7 +250,9 @@ final class TailnetReceiver {
             if try await child.run(onLine: onLine).status == 0 { return true }
         } catch is CancellationError {
             guard stalled, !Task.isCancelled else { throw CancellationError() }
-        } catch {}
+        } catch {
+            Self.logger.error("A receive step failed: \(error.localizedDescription, privacy: .public)")
+        }
         hideProgress()
         return false
     }

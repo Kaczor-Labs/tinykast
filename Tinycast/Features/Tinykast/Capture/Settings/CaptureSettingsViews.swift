@@ -6,10 +6,7 @@ extension TinykastValueStore {
     /// A switch kept as "1" or "0", so the app's own process reads the same string.
     func captureFlag(_ key: String, default fallback: Bool = false) -> Binding<Bool> {
         Binding(
-            get: {
-                _ = self.revision
-                return self.string(key).map { $0 == "1" } ?? fallback
-            },
+            get: { self.string(key).map { $0 == "1" } ?? fallback },
             set: { self.set($0 ? "1" : "0", for: key) })
     }
 
@@ -19,10 +16,7 @@ extension TinykastValueStore {
         write: @escaping @MainActor (Value) -> String
     ) -> Binding<Value> {
         Binding(
-            get: {
-                _ = self.revision
-                return read(CapturePreferences(read: self.string))
-            },
+            get: { read(CapturePreferences(read: self.string)) },
             set: { self.set(write($0), for: key) })
     }
 
@@ -31,10 +25,7 @@ extension TinykastValueStore {
         write: @escaping @MainActor (Value) -> String
     ) -> Binding<Value> {
         Binding(
-            get: {
-                _ = self.revision
-                return read(RecordingOptions(read: self.string))
-            },
+            get: { read(RecordingOptions(read: self.string)) },
             set: { self.set(write($0), for: key) })
     }
 }
@@ -48,7 +39,7 @@ struct CaptureFolderRow: View {
     @State private var choosing = false
 
     var body: some View {
-        let folder = values.revision >= 0 ? values.string(key).flatMap { $0.isEmpty ? nil : $0 } : nil
+        let folder = values.string(key).flatMap { $0.isEmpty ? nil : $0 }
         LabeledContent {
             if folder != nil {
                 Button(String(localized: "Reset", table: "Tinykast")) { values.set(nil, for: key) }
@@ -86,7 +77,7 @@ struct ScreenshotsSettingsView: View {
     private typealias Key = CapturePreferences.Key
 
     var body: some View {
-        let preferences = values.revision >= 0 ? CapturePreferences(read: values.string) : CapturePreferences(read: { _ in nil })
+        let preferences = CapturePreferences(read: values.string)
         Picker(
             String(localized: "Screenshot destination", table: "Tinykast"),
             selection: values.captureChoice(Key.destination, read: \.destination, write: \.rawValue)
@@ -158,7 +149,7 @@ struct ScreenRecordingSettingsView: View {
     private typealias Keys = RecordingOptions.Keys
 
     var body: some View {
-        let options = values.revision >= 0 ? RecordingOptions(read: values.string) : RecordingOptions()
+        let options = RecordingOptions(read: values.string)
         Picker(
             String(localized: "Record as", table: "Tinykast"),
             selection: values.recordingChoice(Keys.format, read: \.format, write: \.rawValue)
@@ -231,7 +222,7 @@ struct ColorPickerSettingsView: View {
     private typealias Key = CapturePreferences.Key
 
     var body: some View {
-        let preferences = values.revision >= 0 ? CapturePreferences(read: values.string) : CapturePreferences(read: { _ in nil })
+        let preferences = CapturePreferences(read: values.string)
         Picker(
             String(localized: "Color format", table: "Tinykast"),
             selection: values.captureChoice(Key.colorFormat, read: \.colorFormat, write: \.rawValue)

@@ -16,7 +16,7 @@ final class CopyPathModule: TinykastModule {
 
     func start() { isRunning = true }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         isRunning = false
         runTask?.cancel()
         runTask = nil
@@ -61,18 +61,8 @@ final class CopyPathModule: TinykastModule {
                 count == 1
                     ? String(localized: "Copied path", table: "Tinykast")
                     : String(localized: "Copied paths: \(count)", table: "Tinykast"), .success)
-        case .failure(is CancellationError):
-            return
-        case .failure(let failure as TinykastFinderStatus.Failure) where failure == .refused:
-            let open = String(localized: "Open System Settings", table: "Tinykast")
-            let title = String(localized: "Allow Automation access for Finder.", table: "Tinykast")
-            Task { [context, system] in
-                if await context.feedback.confirm(title, nil, open) { system.openAutomationSettings() }
-            }
-        case .failure(let failure as TinykastFinderStatus.Failure) where failure == .timedOut:
-            context.feedback.message(String(localized: "Finder did not answer.", table: "Tinykast"), .danger)
-        case .failure:
-            context.feedback.message(String(localized: "Unavailable", table: "Tinykast"), .danger)
+        case .failure(let error):
+            TinykastFinder.reportFailure(error, feedback: context.feedback, openSettings: system.openAutomationSettings)
         }
     }
 }

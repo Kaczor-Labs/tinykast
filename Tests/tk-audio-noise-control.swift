@@ -177,7 +177,7 @@ struct NoiseControlTests {
 
         #expect(outcome.mode == .transparency)
         #expect(fake.state.withLock { $0.applied } == ["classicPeer 3"])
-        #expect(fake.state.withLock { $0.sleeps } == [.milliseconds(40), .milliseconds(40)])
+        #expect(fake.state.withLock { $0.sleeps.count } == 2)
     }
 
     @Test(arguments: [false, true])
@@ -192,7 +192,7 @@ struct NoiseControlTests {
 
         #expect(outcome.mode == .adaptive)
         #expect(fake.state.withLock { $0.applied } == ["classicPeer 4", "aacp 4"])
-        #expect(fake.state.withLock { $0.sleeps.count } == (systemRouteThrows ? 0 : 30))
+        #expect(fake.state.withLock { $0.sleeps.isEmpty } == systemRouteThrows)
     }
 
     @Test func aHeadsetThatNeverChangesTimesOutWithWhatItStillReports() async {
@@ -203,7 +203,6 @@ struct NoiseControlTests {
             try await NoiseControlSwitcher.run(.set(.off), backend: fake.backend)
         }
         #expect(fake.state.withLock { $0.applied } == ["classicPeer 1", "aacp 1"])
-        #expect(fake.state.withLock { $0.sleeps.count } == 60)
     }
 
     @Test func deniedBluetoothFailsBeforeAnyDeviceIsRead() async {

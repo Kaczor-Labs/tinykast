@@ -47,7 +47,7 @@ struct TailnetFolderTests {
         try world.cli(send: #"/bin/cat > "$dir/received.zip""#)
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let result = try #require(await world.pill.nextResult())
@@ -73,7 +73,7 @@ struct TailnetFolderTests {
         try world.cli(send: #"/bin/cat > "$dir/received.zip""#)
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let result = try #require(await world.pill.nextResult())
@@ -94,7 +94,7 @@ struct TailnetFolderTests {
         try world.cli(send: #"/bin/cat > /dev/null; read _ < "$dir/gate1"; exit 0"#)
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let held = await Support.reach(gate)
@@ -127,7 +127,7 @@ struct TailnetFolderTests {
         }
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let result = try #require(await world.pill.nextResult())
@@ -155,7 +155,7 @@ struct TailnetFolderTests {
             """)
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let held = await Support.reach(gate)
@@ -187,7 +187,7 @@ struct TailnetFolderTests {
         }
         let module = world.module(system: system)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let result = try #require(await world.pill.nextResult())
@@ -214,7 +214,7 @@ struct TailnetFolderTests {
         }
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let result = try #require(await world.pill.nextResult())

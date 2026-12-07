@@ -4,7 +4,7 @@ struct TranscriptDownloadRunner: DownloadRunner {
     static let kind = "transcript"
     var kind: String { Self.kind }
     var runsSerially: Bool { true }
-    var tools: [DownloadTool] { [.ytDlp] }
+    var tools: [ExternalTool] { [.ytDlp] }
     var rateLimitPause = MediaArguments.rateLimitPause
     var transcribeAudio: (@Sendable (String, DownloadRunContext) async throws -> URL)?
 
@@ -20,7 +20,7 @@ struct TranscriptDownloadRunner: DownloadRunner {
     func run(_ job: DownloadJob, context: DownloadRunContext) async throws -> URL? {
         if let captions = try await captions(for: job.source, context: context) {
             try Task.checkCancellation()
-            return try JobOutput.publish(Data(captions.text.utf8), in: context.destination,
+            return try FilePublisher.publish(Data(captions.text.utf8), in: context.destination,
                                          stem: captions.stem, suffix: ".txt")
         }
         if let transcribeAudio { return try await transcribeAudio(job.source, context) }
@@ -31,7 +31,7 @@ struct TranscriptDownloadRunner: DownloadRunner {
     func captions(
         for source: String, context: DownloadRunContext, timestamps: Bool = false
     ) async throws -> Captions? {
-        guard let executable = context.tools.find(.ytDlp) else { throw DownloadToolMissing(tool: .ytDlp) }
+        guard let executable = context.tools.find(.ytDlp) else { throw ExternalToolMissing(tool: .ytDlp) }
         let staging = FileManager.default.temporaryDirectory.appending(path: ".captions-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: staging) }
         let metadata = try await context.spawn(
@@ -71,10 +71,10 @@ struct TranscriptDownloadRunner: DownloadRunner {
 
     // yt-dlp exits 1 when one track fails, even after it wrote another; that run still counts.
     private func fetch(_ arguments: [String], _ executable: URL, _ context: DownloadRunContext,
-                       _ folder: URL) async throws -> DownloadProcessResult {
+                       _ folder: URL) async throws -> ToolProcessResult {
         do {
             return try await context.spawn(executable: executable, arguments: arguments, limits: Self.captionLimits)
-        } catch let failure as DownloadProcessFailure
+        } catch let failure as ToolProcessFailure
                     where MediaArguments.isRateLimited(failure.result.errors) || (try? captions(in: folder).isEmpty) == false {
             return failure.result
         }

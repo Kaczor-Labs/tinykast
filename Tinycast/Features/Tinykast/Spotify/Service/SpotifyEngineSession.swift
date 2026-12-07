@@ -19,7 +19,8 @@ final class SpotifyEngineSession {
     private let arguments: [String]
     private let lineLimit: Int
     private let sleep: @MainActor (Duration) async throws -> Void
-    private var child: SpotifyChild?
+    private var child: ChildProcess?
+    private(set) var processID: pid_t?
     private var buffer: SpotifyLineBuffer
     private var pending: [UInt64: Pending] = [:]
     private var nextID: UInt64 = 1
@@ -47,7 +48,6 @@ final class SpotifyEngineSession {
     }
 
     var isRunning: Bool { child != nil }
-    var processID: pid_t? { child?.processID }
     var pendingCount: Int { pending.count }
 
     /// Starts the helper when none runs. Throws when the answer does not come within `timeout`.
@@ -79,20 +79,22 @@ final class SpotifyEngineSession {
 
     func stop() {
         guard let child else { return }
-        self.child = nil
+        (self.child, processID) = (nil, nil)
         child.terminate()
         failPending(SpotifyCatalogError.exited)
     }
 
-    private func running() throws -> SpotifyChild {
+    private func running() throws -> ChildProcess {
         if let child { return child }
         guard let executable = executable() else { throw SpotifyCatalogError.helperMissing }
         buffer = SpotifyLineBuffer(limit: lineLimit)
         let token = UUID()
         launch = token
         do {
-            let child = try SpotifyChild.spawn(
-                executable, arguments: arguments,
+            let child = ChildProcess(
+                executable: executable, arguments: arguments, environment: ProcessInfo.processInfo.environment,
+                input: .pipe)
+            processID = try child.start(
                 onOutput: { [weak self] chunk in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.receive(chunk, from: token) } }
                 },
@@ -123,7 +125,7 @@ final class SpotifyEngineSession {
 
     private func exited(_ token: UUID) {
         guard token == launch, child != nil else { return }
-        child = nil
+        (child, processID) = (nil, nil)
         failPending(SpotifyCatalogError.exited)
     }
 
@@ -141,7 +143,7 @@ final class SpotifyEngineSession {
     /// The helper can no longer be trusted to answer: it is ended, and the next request starts another.
     private func fail(_ error: any Error) {
         let child = child
-        self.child = nil
+        (self.child, processID) = (nil, nil)
         child?.terminate()
         failPending(error)
     }

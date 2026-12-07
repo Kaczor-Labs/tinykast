@@ -3,7 +3,8 @@ import Foundation
 /// The Finder preview of Markdown and text files, drawn by the bundled Quick Look extension.
 enum QuickLookAddon: TinykastAddon {
     static let switchID = "editor.quicklook"
-    static let title = EditorAddon.title
+    static let section = TinykastSection.editor
+    nonisolated static let searchKeywords = ["quick look", "finder preview"]
 
     static let switches = [
         TinykastSwitch(
@@ -27,7 +28,7 @@ enum QuickLookAddon: TinykastAddon {
     @MainActor
     static func election(_ context: TinykastContext) -> QuickLookElection {
         QuickLookElection(
-            extensionID: QuickLookElection.extensionID(bundleID: Bundle.main.bundleIdentifier ?? ""),
+            extensionID: QuickLookElection.extensionID(bundleID: TinykastIdentity.bundleID),
             values: context.values, runTool: context.runTool)
     }
 }

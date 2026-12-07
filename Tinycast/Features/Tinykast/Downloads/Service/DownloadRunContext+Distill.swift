@@ -2,9 +2,9 @@ import Foundation
 
 extension DownloadRunContext {
     func distillSpawn(
-        _ tool: DownloadTool, arguments: [String], limits: ChildProcess.Limits = .query
+        _ tool: ExternalTool, arguments: [String], limits: ChildProcess.Limits = .query
     ) async throws -> String {
-        guard let executable = await tools.resolve(tool) else { throw DownloadToolMissing(tool: tool) }
+        guard let executable = await tools.resolve(tool) else { throw ExternalToolMissing(tool: tool) }
         return try await spawn(executable: executable, arguments: arguments, limits: limits).output
     }
 

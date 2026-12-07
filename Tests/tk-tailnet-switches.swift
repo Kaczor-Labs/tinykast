@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Tinycast
@@ -8,66 +9,22 @@ import Testing
 struct TailnetSwitchTests {
     private typealias Support = TailnetTestSupport
 
-    @Test func bothSwitchesShipOffIndependentAndNoSettingsFileKeyCarriesThem() {
-        #expect(TailnetAddon.switches.map(\.id) == ["tailnetSend", "tailnetReceive"])
-        #expect(TailnetAddon.switches.allSatisfy { !$0.defaultEnabled && $0.dependencies.isEmpty && !$0.needsAccessibility })
+    @Test func noSettingsFileKeyCarriesATailnetSwitch() {
         #expect(!SettingsFileKey.allCases.contains { $0.rawValue.lowercased().contains("tailnet") })
-        #expect(TailnetAddon.commands.map(\.slug) == [
-            "tailnet-send-selection", "tailnet-send-clipboard", "tailnet-send-file", "tailnet-cancel-transfer",
-            "tailnet-reveal-last-received"
-        ])
-        #expect(TailnetAddon.commands.map(\.switchID) == Array(repeating: "tailnetSend", count: 4) + ["tailnetReceive"])
-        #expect(Set(TailnetAddon.settings.map(\.switchID)) == ["tailnetSend", "tailnetReceive"])
-        #expect(TinykastRegistry.addons.contains { $0 == TailnetAddon.self })
-        let stores = [TailnetAddon.receiveStatusKey, TailnetAddon.retryTokenKey, TailnetAddon.receiveFolderKey]
-        #expect(stores == ["tailnet.receiveStatus", "tailnet.retryToken", "tailnet.receiveFolder"])
     }
 
     @Test func aModuleWithReceiveOffStartsNoWaiterAndMirrorsNoStatus() async throws {
         let rig = try TailnetReceiveRig("tailnet-receive-off", send: true)
         rig.module.start()
-        defer { rig.module.stop() }
+        defer { rig.module.stop(reason: .disabled) }
 
-        rig.world.context.values.set(UUID().uuidString, for: TailnetAddon.retryTokenKey)
+        rig.world.context.values.signal(TailnetAddon.retrySignal)
         rig.wake?()
         await Task.yield()
 
         #expect(rig.module.isSendActive && !rig.module.isReceiveActive && rig.wake == nil)
         #expect(rig.daemon.requests.isEmpty && rig.storedStatus.isEmpty && rig.clock.slept.isEmpty)
-        #expect(rig.world.context.unavailableCommands == [TinykastCommand.idPrefix + TailnetModule.cancelSlug])
-    }
-
-    @Test func noModuleExistsUntilTheSwitchIsOnAndItGoesWithTheSwitch() throws {
-        let scratch = try ScratchDefaults("tailnet-host")
-        let host = TinykastHost(addons: [TailnetAddon.self], defaults: scratch.defaults)
-        let context = host.slots[0].context
-        host.start()
-        defer { host.stop() }
-
-        #expect(context.module == nil && host.launcherCommands.isEmpty)
-        #expect(!host.switchStore.isEnabled("tailnetSend") && !host.switchStore.isEnabled("tailnetReceive"))
-        host.switchStore.set("tailnetSend", on: true)
-        let module = try #require(context.module(TailnetModule.self))
-        #expect(module.running && !module.isSending)
-        #expect(host.launcherCommands.map(\.slug) == [
-            "tailnet-send-selection", "tailnet-send-clipboard", "tailnet-send-file"
-        ])
-        host.switchStore.set("tailnetSend", on: false)
-
-        #expect(context.module == nil && !module.running && host.launcherCommands.isEmpty)
-    }
-
-    @Test func anIdleModuleStartsNoChildOpensNoFileAndArmsNoTimer() throws {
-        let world = try TailnetWorld("tailnet-idle")
-        try world.status(Support.oneDevice())
-        try world.cli(send: "exit 0")
-        let module = world.module()
-
-        module.start()
-        module.stop()
-
-        #expect(world.calls.children == 0 && world.calls.captures == 0 && world.calls.opened == 0)
-        #expect(world.clock.pauses == 0 && world.pill.shown.isEmpty && world.feedback.shown.isEmpty)
+        #expect(rig.world.context.unavailableCommands == [TinykastCommand.idPrefix + TailnetAddon.cancelSlug])
     }
 
     @Test func aCommandDoesNothingWhileTheSwitchIsOff() throws {
@@ -77,31 +34,35 @@ struct TailnetSwitchTests {
         try world.cli(send: "exit 0")
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
 
         #expect(!module.isSendActive && world.calls.captures == 0 && world.calls.children == 0 && world.feedback.shown.isEmpty)
     }
 
-    @Test func theTailnetPillAndTheDownloadsPillSitInDifferentSlots() throws {
-        var asked: [TinykastHUDSlot] = []
-        var services = TinykastServices()
-        services.makeHUD = { dwell, slot in
-            asked.append(slot)
-            return HUDPresenter(anchor: .edgeInset(TinykastServices.hudInset(slot)), dwell: dwell, screen: { nil })
+    @Test func eachShowingPillHoldsItsOwnRowAndADismissedRowIsTakenAgain() {
+        var insets: [CGFloat] = []
+        let stack = TinykastHUDStack { inset in
+            insets.append(inset)
+            return HUDPresenter(anchor: .edgeInset(inset), dwell: 0, screen: { nil })
         }
-        let downloads = try DownloadsWorld("tailnet-slots", services: services)
-        let tailnet = try TailnetWorld("tailnet-slots", services: services)
+        let face: @MainActor (String) -> TinykastPillFace = { TinykastPillFace(view: AnyView(Text($0))) }
+        let downloads = stack.pill(dwell: 5, render: face)
+        let tailnet = stack.pill(dwell: 5, render: face)
+        let third = stack.pill(dwell: 5, render: face)
+        #expect(stack.takenRows.isEmpty)
 
-        _ = DownloadsModule(context: downloads.context, environment: downloads.environment())
-        _ = TailnetModule(context: tailnet.context, system: tailnet.system, receive: tailnet.idleReceive)
+        downloads.show("a")
+        tailnet.show("b")
+        downloads.show("c")
+        #expect(downloads.row == 1 && tailnet.row == 2)
 
-        #expect(asked == [.downloads, .tailnet])
-        let insets = TinykastHUDSlot.allCases.map(TinykastServices.hudInset)
-        #expect(Set(insets).count == insets.count && insets == insets.sorted())
-        #expect(zip(insets, insets.dropFirst()).allSatisfy { $1 - $0 >= 52 })
-        #expect(insets.allSatisfy { $0 > Theme.Size.hudEdgeOffset })
+        downloads.dismiss()
+        third.show("d")
+        #expect(third.row == 1 && downloads.row == nil && stack.takenRows == [1, 2])
+        #expect(insets == [1, 2, 1].map(TinykastHUDStack.inset(row:)))
+        #expect(insets.allSatisfy { $0 > Theme.Size.hudEdgeOffset } && insets[1] - insets[0] >= 52)
     }
 
     @Test func theDefaultDeviceMenuListsAskingTheDevicesAndASavedOneThatIsAway() async throws {

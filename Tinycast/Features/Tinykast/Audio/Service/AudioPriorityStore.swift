@@ -18,9 +18,14 @@ struct AudioPriorityStore {
         values.set(list.isEmpty ? nil : Self.encoded(list), for: Self.key(direction))
     }
 
-    func save(names: [String: String]) {
-        guard names != self.names else { return }
-        values.set(names.isEmpty ? nil : Self.encoded(names), for: Self.namesKey)
+    /// Every list and the names as one change, so a reader never sees a list without its names.
+    func save(_ lists: [AudioPriorityDevice.Direction: [String]], names: [String: String]) {
+        values.update { batch in
+            for (direction, list) in lists where list != self.list(for: direction) {
+                batch.set(list.isEmpty ? nil : Self.encoded(list), for: Self.key(direction))
+            }
+            if names != self.names { batch.set(names.isEmpty ? nil : Self.encoded(names), for: Self.namesKey) }
+        }
     }
 
     private static let namesKey = "audio.priority.names"

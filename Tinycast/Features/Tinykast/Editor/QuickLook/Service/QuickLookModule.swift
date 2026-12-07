@@ -13,7 +13,7 @@ final class QuickLookModule: TinykastModule {
     func start() { elect() }
 
     /// A quit leaves the switch on, and then the preview keeps working with the app closed.
-    func stop() { elect() }
+    func stop(reason: TinykastStopReason) { elect() }
 
     private func elect() {
         pending = QuickLookAddon.election(context).apply(

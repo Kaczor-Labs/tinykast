@@ -6,14 +6,14 @@ import Synchronization
 final class Aria2Session: TorrentSession {
     private let child: ChildProcess
     private let running: Task<Void, Never>
-    private let exited: ExitFlag
+    private let exited: Locked<Bool>
     private let endpoint: URL
     private let secret: String
     private let http: URLSession
     private let proxy: PublicWebProxy
 
     private init(
-        child: ChildProcess, running: Task<Void, Never>, exited: ExitFlag, port: Int, secret: String,
+        child: ChildProcess, running: Task<Void, Never>, exited: Locked<Bool>, port: Int, secret: String,
         proxy: PublicWebProxy
     ) {
         self.child = child
@@ -32,7 +32,7 @@ final class Aria2Session: TorrentSession {
     /// Starts aria2c and returns once the listener on its port is proven to be that child.
     @concurrent
     static func start(
-        tools: DownloadToolLookup, downloads: URL, state: URL, extra: [String],
+        tools: ToolLocator, downloads: URL, state: URL, extra: [String],
         resolve: @escaping PublicWebProxy.Resolve = PublicWebProxy.anyPort
     ) async throws -> Aria2Session {
         guard let executable = await tools.resolve(.aria2c) else { throw TorrentEngineMissing() }
@@ -52,15 +52,19 @@ final class Aria2Session: TorrentSession {
         let child = ChildProcess(executable: executable, arguments: arguments.arguments,
                                  environment: Aria2Arguments.environment(tools.environment(running: executable)),
                                  reaper: tools.children)
-        let exited = ExitFlag()
+        let exited = Locked(false)
+        let marker = Aria2Arguments.listeningLine(port: port)
+        let (ready, signal) = AsyncStream<Bool>.makeStream()
         let running = Task.detached {
-            _ = try? await child.run()
-            exited.value.withLock { $0 = true }
+            _ = try? await child.run { if $0.contains(marker) { signal.yield(true) } }
+            exited.withLock { $0 = true }
+            signal.yield(false)
+            signal.finish()
         }
         let session = Aria2Session(
             child: child, running: running, exited: exited, port: port, secret: secret, proxy: proxy)
         do {
-            try await session.waitUntilReady(port: port, tools: tools)
+            try await session.waitUntilReady(port: port, tools: tools, ready: ready)
         } catch {
             await session.stop()
             throw error
@@ -71,9 +75,7 @@ final class Aria2Session: TorrentSession {
     /// A folder and file only the user can read, tightened even when an earlier run left them looser.
     static func writeSecret(_ arguments: Aria2Arguments) throws {
         let state = arguments.stateDirectory
-        try FileManager.default.createDirectory(
-            at: state, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: state.path)
+        try PrivateStorage.directory(state)
         guard FileManager.default.createFile(
             atPath: arguments.configuration.path, contents: Data(arguments.configurationText.utf8),
             attributes: [.posixPermissions: 0o600])
@@ -81,7 +83,7 @@ final class Aria2Session: TorrentSession {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: arguments.configuration.path)
     }
 
-    var isAlive: Bool { !exited.value.withLock { $0 } }
+    var isAlive: Bool { !exited.value }
 
     func add(_ source: TorrentSource, options: [String: String]) async throws -> String {
         switch source {
@@ -105,39 +107,37 @@ final class Aria2Session: TorrentSession {
     /// Interrupt so aria2c saves its DHT state, then terminate; a cancelled caller skips the grace.
     func stop() async {
         defer { proxy.stop() }
-        if !Task.isCancelled {
-            if let pid = child.pid { kill(pid, SIGINT) }
-            if await finished(within: .seconds(3)) { return }
+        guard !Task.isCancelled, let pid = child.pid else {
+            child.cancel()
+            return await running.value
         }
-        child.cancel()
+        kill(pid, SIGINT)
+        let grace = Task { [child] in
+            guard (try? await Task.sleep(for: .seconds(3))) != nil else { return }
+            child.cancel()
+        }
         await running.value
+        grace.cancel()
     }
 
-    private func finished(within limit: Duration) async -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: limit)
-        while ContinuousClock.now < deadline {
-            if exited.value.withLock({ $0 }) { return true }
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
+    /// Waits for aria2c's own word that it listens, then checks the listener is that child and no other.
+    private func waitUntilReady(port: Int, tools: ToolLocator, ready: AsyncStream<Bool>) async throws {
+        let deadline = Task { [child] in
+            guard (try? await Task.sleep(for: .seconds(10))) != nil else { return }
+            child.cancel()
         }
-        return exited.value.withLock { $0 }
-    }
-
-    private func waitUntilReady(port: Int, tools: DownloadToolLookup) async throws {
-        let failed = String(localized: "aria2c could not start.", table: "Tinykast")
-        for _ in 0..<100 {
-            try Task.checkCancellation()
-            guard !exited.value.withLock({ $0 }) else { throw Aria2Failure(message: failed) }
-            if let pid = child.pid, try await Self.listeners(on: port, tools: tools) == [pid] {
-                let _: Aria2Version = try await call("aria2.getVersion", [])
-                return
-            }
-            try await Task.sleep(for: .milliseconds(100))
+        defer { deadline.cancel() }
+        var signals = ready.makeAsyncIterator()
+        let listening = await signals.next() == true
+        try Task.checkCancellation()
+        guard listening, let pid = child.pid, try await Self.listeners(on: port, tools: tools) == [pid] else {
+            throw Aria2Failure(message: String(localized: "aria2c could not start.", table: "Tinykast"))
         }
-        throw Aria2Failure(message: failed)
+        let _: Aria2Version = try await call("aria2.getVersion", [])
     }
 
     /// The pids `lsof` names as listening on the loopback port; anything but our child means stop.
-    private static func listeners(on port: Int, tools: DownloadToolLookup) async throws -> Set<pid_t> {
+    private static func listeners(on port: Int, tools: ToolLocator) async throws -> Set<pid_t> {
         let result = try await ChildProcess(
             executable: URL(filePath: "/usr/sbin/lsof"),
             arguments: ["-nP", "-a", "-iTCP@127.0.0.1:\(port)", "-sTCP:LISTEN", "-Fp"],
@@ -177,10 +177,6 @@ final class Aria2Session: TorrentSession {
         guard let result = reply.result else { throw Aria2Failure(message: method) }
         return result
     }
-}
-
-private final class ExitFlag: Sendable {
-    let value = Mutex(false)
 }
 
 private struct Aria2Version: Decodable { let version: String }

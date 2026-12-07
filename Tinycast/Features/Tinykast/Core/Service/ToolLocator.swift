@@ -1,10 +1,10 @@
 import Foundation
 import Synchronization
 
-/// Finds the user's own download tools; nothing is ever installed for them.
-struct DownloadToolLookup: Sendable {
+/// Finds the user's own tools and runs them, each run in a process group this locator can end.
+struct ToolLocator: Sendable {
     struct Reading: Sendable {
-        let tool: DownloadTool
+        let tool: ExternalTool
         let path: URL?
         let version: String?
     }
@@ -31,6 +31,13 @@ struct DownloadToolLookup: Sendable {
         self.environment = environment
     }
 
+    /// The app's search: Homebrew's and Cargo's folders, then one question to the user's login shell.
+    static func live(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Self {
+        var locator = ToolLocator(home: home)
+        locator.locate = { await ExecutableLocator.locate($0) }
+        return locator
+    }
+
     /// Same search, own registry: one queue's halt never ends another queue's runs.
     func withOwnChildren() -> Self {
         var copy = self
@@ -47,14 +54,14 @@ struct DownloadToolLookup: Sendable {
         return paths.filter { seen.insert($0).inserted }.map { URL(filePath: $0, directoryHint: .isDirectory) }
     }
 
-    func find(_ tool: DownloadTool) -> URL? {
+    func find(_ tool: ExternalTool) -> URL? {
         guard Self.isName(tool.name) else { return nil }
         return directories.lazy.map { $0.appending(path: tool.name) }.first(where: Self.isTool)
             ?? located.answer(tool.name).flatMap { $0 }
     }
 
     /// `find`, then one question to the login shell: MacPorts, nix or a PATH of the user's own.
-    func resolve(_ tool: DownloadTool) async -> URL? {
+    func resolve(_ tool: ExternalTool) async -> URL? {
         if let found = find(tool) { return found }
         guard Self.isName(tool.name), let locate, located.answer(tool.name) == nil else { return nil }
         let answer = await locate(tool.name).flatMap { Self.isTool($0) ? $0 : nil }
@@ -82,8 +89,25 @@ struct DownloadToolLookup: Sendable {
             && !directory.boolValue && FileManager.default.isExecutableFile(atPath: url.path)
     }
 
+    func capture(_ executable: URL, arguments: [String], limit: Int) async throws -> (status: Int32, data: Data) {
+        try await ChildProcess(
+            executable: executable, arguments: arguments, environment: environment(running: executable),
+            limits: .query, reaper: children
+        ).capture(limit: limit)
+    }
+
+    func run(
+        _ executable: URL, arguments: [String], workingDirectory: URL? = nil, limits: ChildProcess.Limits = .query,
+        onLine: @escaping @Sendable (String) -> Void = { _ in }
+    ) async throws -> ToolProcessResult {
+        try await ChildProcess(
+            executable: executable, arguments: arguments, environment: environment(running: executable),
+            workingDirectory: workingDirectory, limits: limits, reaper: children
+        ).run(onLine: onLine)
+    }
+
     @concurrent
-    func lookup(_ tool: DownloadTool, timeout: Duration = .seconds(5)) async throws -> Reading {
+    func lookup(_ tool: ExternalTool, timeout: Duration = .seconds(5)) async throws -> Reading {
         try Task.checkCancellation()
         guard let path = await resolve(tool) else { return Reading(tool: tool, path: nil, version: nil) }
         let version = try await withThrowingTaskGroup(of: String?.self) { group in
@@ -113,4 +137,19 @@ private final class LocatedTools: Sendable {
     func answer(_ name: String) -> URL?? { answers.withLock { $0[name] } }
 
     func record(_ url: URL?, for name: String) { answers.withLock { $0[name] = .some(url) } }
+}
+
+/// Runs one system tool, named by its absolute path, to its end and says whether it exited cleanly.
+typealias TinykastToolRunner = @Sendable (_ executable: String, _ arguments: [String]) async -> Bool
+
+extension ToolLocator {
+    /// What a host built without a runner gets: nothing starts, and nothing counts as done.
+    static let noTool: TinykastToolRunner = { _, _ in false }
+
+    static let systemTool: TinykastToolRunner = { executable, arguments in
+        let child = ChildProcess(
+            executable: URL(filePath: executable), arguments: arguments,
+            environment: ProcessInfo.processInfo.environment, limits: .query)
+        return (try? await child.run())?.status == 0
+    }
 }

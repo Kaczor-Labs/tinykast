@@ -22,8 +22,8 @@ struct TinykastSettingsView: View {
                         }
                     }
                 }
-                ForEach(Self.sections(host.slots), id: \.title) { section in
-                    Section(section.title) {
+                ForEach(Self.sections(host.slots), id: \.section) { section in
+                    Section(section.section.title) {
                         ForEach(section.slots) { slot in
                             ForEach(slot.addon.switches) { item in
                                 TinykastSwitchRows(slot: slot, item: item, store: host.switchStore)
@@ -36,13 +36,13 @@ struct TinykastSettingsView: View {
         }
     }
 
-    /// Add-ons that share a title share a section, in the order the first of them registered.
-    static func sections(_ slots: [TinykastHost.Slot]) -> [(title: String, slots: [TinykastHost.Slot])] {
+    /// Add-ons of one section share it, in the order the first of them registered.
+    static func sections(_ slots: [TinykastHost.Slot]) -> [(section: TinykastSection, slots: [TinykastHost.Slot])] {
         slots.reduce(into: []) { sections, slot in
-            if let index = sections.firstIndex(where: { $0.title == slot.addon.title }) {
+            if let index = sections.firstIndex(where: { $0.section == slot.addon.section }) {
                 sections[index].slots.append(slot)
             } else {
-                sections.append((slot.addon.title, [slot]))
+                sections.append((slot.addon.section, [slot]))
             }
         }
     }

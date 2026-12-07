@@ -32,7 +32,6 @@ final class SpotifyModule: TinykastModule {
     private let nowPlaying: SpotifyNowPlayingCenter
     private var lifetime: UUID?
     private var valuesToken: UUID?
-    private var keyRevision: String?
     private var lastFailure: SoloistSupervisor.Failure?
     /// The one search, save or setup in flight; a newer one replaces it.
     private var flow: Task<Void, Never>?
@@ -60,19 +59,16 @@ final class SpotifyModule: TinykastModule {
         supervisor.onChange = { [weak self] in self?.supervisorChanged() }
         supervisor.onRenewalWarning = { [weak self] in self?.warn($0) }
         player.onChange = { [weak self] in self?.playerChanged() }
-        keyRevision = context.values.string(SpotifyAddon.keyRevisionKey)
-        valuesToken = context.values.observe { [weak self] in self?.valuesChanged(identity) }
-        context.handleLinks { [weak self] in self?.open($0) ?? false }
+        valuesToken = context.values.onSignal(SpotifyAddon.keyChangedSignal) { [weak self] in self?.keyChanged(identity) }
         supervisor.start()
         publishStatus()
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         lifetime = nil
         abandonFlow()
         if let valuesToken { context.values.removeObserver(valuesToken) }
         valuesToken = nil
-        context.handleLinks(nil)
         (supervisor.onChange, supervisor.onRenewalWarning, player.onChange) = (nil, nil, nil)
         player.stop()
         nowPlaying.clear()
@@ -222,16 +218,29 @@ final class SpotifyModule: TinykastModule {
         feedback.message(Text.status(playback.deviceName, playback.volume, playback.item?.title), .neutral)
     }
 
+    /// Where Soloist stands: the one mapping that the HUD and Settings both read.
+    private var phase: SpotifyStatus.Phase {
+        switch supervisor.phase {
+        case .failed(.needsKey): .needsKey
+        case .failed(.helperMissing): .helperMissing
+        case .failed(.expired): .expired
+        case .failed: .failed
+        case .stopped, .preparing, .waiting: .starting
+        case .running:
+            if player.playback.isLoggedIn { .ready } else { player.isConnected ? .needsPairing : .starting }
+        }
+    }
+
     /// What stops a player command right now, in words for the HUD; nil when Soloist is ready.
     private var blocker: String? {
-        switch supervisor.phase {
-        case .failed(.needsKey): Text.needsKey
-        case .failed(.helperMissing): Text.helperMissing
-        case .failed(.expired): Text.expired
+        switch phase {
+        case .ready: nil
+        case .needsKey: Text.needsKey
+        case .helperMissing: Text.helperMissing
+        case .expired: Text.expired
         case .failed: Text.failed
-        case .stopped, .preparing, .waiting: Text.starting
-        case .running:
-            if player.playback.isLoggedIn { nil } else { player.isConnected ? Text.needsPairing : Text.starting }
+        case .starting: Text.starting
+        case .needsPairing: Text.needsPairing
         }
     }
 
@@ -321,28 +330,15 @@ final class SpotifyModule: TinykastModule {
     }
 
     /// Hops first, so the key the Settings pane just stored is in the Keychain before it is read.
-    private func valuesChanged(_ identity: UUID) {
+    private func keyChanged(_ identity: UUID) {
         Task { @MainActor [weak self] in
             guard let self, self.lifetime == identity else { return }
-            let revision = self.context.values.string(SpotifyAddon.keyRevisionKey)
-            guard revision != self.keyRevision else { return }
-            self.keyRevision = revision
             self.supervisor.restart()
         }
     }
 
     private func publishStatus() {
         guard lifetime != nil else { return }
-        let phase: SpotifyStatus.Phase =
-            switch supervisor.phase {
-            case .failed(.needsKey): .needsKey
-            case .failed(.helperMissing): .helperMissing
-            case .failed(.expired): .expired
-            case .failed: .failed
-            case .stopped, .preparing, .waiting: .starting
-            case .running:
-                if player.playback.isLoggedIn { .ready } else { player.isConnected ? .needsPairing : .starting }
-            }
         var daysLeft: Int?
         if case .fresh(let days) = supervisor.renewal { daysLeft = days }
         if case .due(let days) = supervisor.renewal { daysLeft = days }

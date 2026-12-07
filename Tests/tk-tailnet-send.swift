@@ -22,7 +22,7 @@ struct TailnetSendTests {
         defer { close(descriptor) }
 
         let answer = try await ChildProcess(
-            executable: URL(filePath: "/bin/cat"), arguments: [], environment: [:], standardInput: descriptor
+            executable: URL(filePath: "/bin/cat"), arguments: [], environment: [:], input: .descriptor(descriptor)
         ).capture(limit: 1 << 20)
 
         #expect(answer.status == 0 && answer.data == bytes)
@@ -45,7 +45,7 @@ struct TailnetSendTests {
             """)
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let atFirst = await Support.reach(first)
@@ -111,7 +111,7 @@ struct TailnetSendTests {
         }
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let result = try #require(await world.pill.nextResult())
@@ -138,7 +138,7 @@ struct TailnetSendTests {
             """)
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         var held: [Int32] = []
@@ -178,8 +178,8 @@ struct TailnetSendTests {
             """)
         let module = world.module()
         module.start()
-        defer { module.stop() }
-        let cancelID = TinykastCommand.idPrefix + TailnetModule.cancelSlug
+        defer { module.stop(reason: .disabled) }
+        let cancelID = TinykastCommand.idPrefix + TailnetAddon.cancelSlug
         #expect(world.context.unavailableCommands == [cancelID])
 
         module.send(.clipboard)
@@ -205,17 +205,19 @@ struct TailnetSendTests {
         try world.cli(send: #"echo $$ > "$dir/self.pid"; read _ < "$dir/gate1""#)
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let held = await Support.reach(gate)
-        world.store.set(TailnetModule.sendSwitchID, on: false)
+        world.store.set(TailnetAddon.sendSwitchID, on: false)
+        module.switchesChanged()
         await DownloadsTestSupport.exit(of: try world.pid("self.pid"))
         close(held)
 
         #expect(module.running && !module.isSending && world.pill.dismissals == 1)
         module.send(.selection)
-        world.store.set(TailnetModule.sendSwitchID, on: true)
+        world.store.set(TailnetAddon.sendSwitchID, on: true)
+        module.switchesChanged()
         while !module.isSendActive { await Task.yield() }
         module.send(.selection)
         let again = await Support.reach(gate)
@@ -236,7 +238,7 @@ struct TailnetSendTests {
         system.child = { _, arguments, standardInput in counted(broken, arguments, standardInput) }
         let module = world.module(system: system)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let result = try #require(await world.pill.nextResult())
@@ -258,7 +260,7 @@ struct TailnetSendTests {
         try world.cli(send: #"/bin/cp "$dir/after.json" "$dir/status.json"; echo "no such peer" >&2; exit 1"#)
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         let result = try #require(await world.pill.nextResult())
@@ -301,7 +303,7 @@ struct TailnetSendTests {
         }
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(source)
         await world.feedback.said(expected)
@@ -322,7 +324,7 @@ struct TailnetSendTests {
         }
         let module = world.module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.send(.selection)
         for await _ in asked.stream { break }

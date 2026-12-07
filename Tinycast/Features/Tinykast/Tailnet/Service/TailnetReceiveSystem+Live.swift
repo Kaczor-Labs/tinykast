@@ -7,8 +7,7 @@ extension TailnetReceiveSystem {
 
     @MainActor static func live() -> Self {
         // Its own registry, so ending the waiter never ends a file that is being sent.
-        var tools = DownloadToolLookup().withOwnChildren()
-        tools.locate = { await ExecutableLocator.locate($0) }
+        let tools = ToolLocator.live().withOwnChildren()
         let home = FileManager.default.homeDirectoryForCurrentUser
         return live(
             tools: tools, socket: socket, curl: URL(filePath: "/usr/bin/curl"), pgrep: URL(filePath: "/usr/bin/pgrep"),
@@ -20,7 +19,7 @@ extension TailnetReceiveSystem {
 
     /// `tools`, `socket`, `curl` and `pgrep` are a suite's own stand-ins, so it never asks the Mac.
     static func live(
-        tools: DownloadToolLookup, socket: String, curl: URL, pgrep: URL, root: URL, downloads: URL,
+        tools: ToolLocator, socket: String, curl: URL, pgrep: URL, root: URL, downloads: URL,
         bundledCLI: @escaping @Sendable () async -> URL? = { nil },
         hasApp: @escaping @Sendable () async -> Bool = { false }
     ) -> Self {
@@ -111,11 +110,9 @@ private final class TailnetFolderWatch {
     private let source: any DispatchSourceFileSystemObject
 
     init?(_ folder: String, _ handler: @escaping @MainActor () -> Void) {
-        let descriptor = open(folder, O_EVTONLY | O_CLOEXEC)
-        guard descriptor >= 0 else { return nil }
-        source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: descriptor, eventMask: .write, queue: .main)
+        guard let source = KQueueWatch.source(folder, events: .write) else { return nil }
+        self.source = source
         source.setEventHandler { MainActor.assumeIsolated { handler() } }
-        source.setCancelHandler { close(descriptor) }
         source.activate()
     }
 

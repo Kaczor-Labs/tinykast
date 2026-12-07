@@ -55,12 +55,12 @@ struct TailnetPublisherTests {
         let folders = try Folders("tailnet-publish-mark")
         let staged = try folders.staged("a.txt")
         let mark = "0083;00000000;Tailscale;"
-        #expect(setxattr(staged.path, TailnetPublisher.quarantineName, mark, mark.utf8.count, 0, 0) == 0)
+        #expect(setxattr(staged.path, FilePublisher.quarantineName, mark, mark.utf8.count, 0, 0) == 0)
 
         _ = try TailnetPublisher().publish(staged, into: folders.folder)
 
         var buffer = [UInt8](repeating: 0, count: 64)
-        let count = getxattr(folders.folder.appending(path: "a.txt").path, TailnetPublisher.quarantineName, &buffer, 64, 0, 0)
+        let count = getxattr(folders.folder.appending(path: "a.txt").path, FilePublisher.quarantineName, &buffer, 64, 0, 0)
         #expect(count > 0 && String(decoding: buffer[..<max(0, count)], as: UTF8.self) == mark)
     }
 

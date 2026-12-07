@@ -44,9 +44,8 @@ final class SoloistSupervisor {
     /// A run shorter than this did not prove the build works, so the backoff keeps growing.
     static let provenRun: TimeInterval = 60
     static let cacheMegabytes = 1024
-    /// How long a Soloist left by a crashed app gets to leave before it is killed: 25 looks, 20 ms apart.
-    static let leftoverPolls = 25
-    static let leftoverPollInterval = Duration.milliseconds(20)
+    /// How long a Soloist left by a crashed app gets to leave before it is killed.
+    static let leftoverGrace = Duration.milliseconds(500)
 
     private(set) var phase = Phase.stopped {
         didSet { if phase != oldValue { onChange?() } }
@@ -60,12 +59,12 @@ final class SoloistSupervisor {
     var onChange: (@MainActor () -> Void)?
     var onRenewalWarning: (@MainActor (SoloistRenewal) -> Void)?
     private let environment: Environment
-    private var child: SpotifyChild?
+    private var child: ChildProcess?
     private var work: Task<Void, Never>?
     private var check: Task<Void, Never>?
     /// Names the current start, so a result that belongs to an earlier one is dropped.
     private var generation = 0
-    private var backoff = SoloistBackoff(base: .seconds(1), cap: .seconds(60))
+    private var backoff = ExponentialBackoff(base: .seconds(1), cap: .seconds(60))
     private var policy = SoloistRenewalPolicy()
     private var startedAt: Date?
     private var nextCheck: Date?
@@ -74,7 +73,7 @@ final class SoloistSupervisor {
         self.environment = environment
     }
 
-    var processID: pid_t? { child?.processID }
+    var processID: pid_t? { child?.pid }
 
     func start() {
         switch phase {
@@ -136,17 +135,17 @@ final class SoloistSupervisor {
             let binary = URL(filePath: path)
             do { try await environment.verify(binary) } catch { return fail(.signature) }
             guard generation == self.generation else { return }
-            try makePrivate(environment.dataDirectory)
-            try makePrivate(environment.cacheDirectory)
+            try PrivateStorage.directory(environment.dataDirectory)
+            try PrivateStorage.directory(environment.cacheDirectory)
             try await endStalePlayer()
             guard generation == self.generation else { return }
             guard let key = environment.apiKey() else { return fail(.needsKey) }
             // Standard input only: an argument or an environment variable shows in the process list.
-            let setup = try await SpotifyChild.run(
-                binary, arguments: ["setup-api-key", "--data-dir", environment.dataDirectory.path],
+            let setup = try await Self.run(
+                binary, ["setup-api-key", "--data-dir", environment.dataDirectory.path],
                 input: Data(key.utf8), timeout: .seconds(20))
             guard generation == self.generation else { return }
-            guard setup.exit.code == 0 else { return fail(.keyRejected) }
+            guard setup.status == 0 else { return fail(.keyRejected) }
             run(binary, engine, generation)
         } catch is CancellationError {
             return
@@ -156,12 +155,11 @@ final class SoloistSupervisor {
     }
 
     private func ensure(_ engine: URL, launching: Bool) async throws -> SoloistInstall {
-        let report = try await SpotifyChild.run(
+        let report = try await Self.run(
             engine,
-            arguments: ["soloist", "ensure", "--json"] + (launching ? ["--launch"] : [])
-                + ["--data-dir", environment.storeDirectory.path],
+            ["soloist", "ensure", "--json"] + (launching ? ["--launch"] : []) + ["--data-dir", environment.storeDirectory.path],
             timeout: .seconds(600))
-        return try SoloistInstall.decode(report.output)
+        return try SoloistInstall.decode(report.data)
     }
 
     private func adopt(_ install: SoloistInstall) {
@@ -185,20 +183,22 @@ final class SoloistSupervisor {
             try? FileManager.default.removeItem(at: environment.dataDirectory.appending(path: file))
         }
         do {
-            let child = try SpotifyChild.spawn(
-                binary, arguments: arguments,
+            let child = ChildProcess(
+                executable: binary, arguments: arguments, environment: ProcessInfo.processInfo.environment)
+            let pid = try child.start(
+                onOutput: { _ in },
                 onExit: { [weak self] exit in
                     DispatchQueue.main.async { MainActor.assumeIsolated { self?.ended(exit, engine, generation) } }
                 })
             self.child = child
             startedAt = environment.now()
-            phase = .running(child.processID)
+            phase = .running(pid)
         } catch {
             fail(.unusable)
         }
     }
 
-    private func ended(_ exit: SpotifyChild.Exit, _ engine: URL, _ generation: Int) {
+    private func ended(_ exit: ToolProcessResult, _ engine: URL, _ generation: Int) {
         guard generation == self.generation else { return }
         child = nil
         if let startedAt, environment.now().timeIntervalSince(startedAt) >= Self.provenRun { backoff.reset() }
@@ -207,12 +207,9 @@ final class SoloistSupervisor {
     }
 
     /// Tells the helper how the run ended, which is what lets it roll a bad build back, then tries again.
-    private func recover(_ exit: SpotifyChild.Exit, _ engine: URL, _ generation: Int) async {
-        _ = try? await SpotifyChild.run(
-            engine,
-            arguments: [
-                "soloist", "exited", "--data-dir", environment.storeDirectory.path, "--code", Self.status(exit)
-            ],
+    private func recover(_ exit: ToolProcessResult, _ engine: URL, _ generation: Int) async {
+        _ = try? await Self.run(
+            engine, ["soloist", "exited", "--data-dir", environment.storeDirectory.path, "--code", Self.status(exit)],
             timeout: .seconds(20))
         guard generation == self.generation, !Task.isCancelled else { return }
         guard backoff.attempts < Self.maximumRestarts else { return fail(.crashing) }
@@ -227,22 +224,17 @@ final class SoloistSupervisor {
         phase = .failed(failure)
     }
 
-    private func makePrivate(_ directory: URL) throws {
-        let attributes: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: attributes)
-        try FileManager.default.setAttributes(attributes, ofItemAtPath: directory.path)
-    }
-
     /// A Soloist that outlived a crashed app holds the data directory and may still be playing.
     private func endStalePlayer() async throws {
         let record = environment.dataDirectory.appending(path: "soloist.pid")
         guard let text = try? String(contentsOf: record, encoding: .utf8),
             let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 1, isStoredPlayer(pid)
         else { return }
+        let exit = ProcessExitWatch(pid)
         kill(pid, SIGTERM)
-        guard try await !hasLeft(pid), isStoredPlayer(pid) else { return }
+        guard try await !hasLeft(exit), isStoredPlayer(pid) else { return }
         kill(pid, SIGKILL)
-        _ = try await hasLeft(pid)
+        _ = try await hasLeft(exit)
     }
 
     /// True only for a process running one of the helper's Soloist builds, so nothing else is ever signalled.
@@ -253,12 +245,30 @@ final class SoloistSupervisor {
         return path.hasPrefix(String(cString: store) + "/")
     }
 
-    private func hasLeft(_ pid: pid_t) async throws -> Bool {
-        for _ in 0..<Self.leftoverPolls {
-            if kill(pid, 0) != 0 { return true }
-            try await environment.sleep(Self.leftoverPollInterval)
+    /// The exit, or the grace running out first; a cancelled caller stops waiting.
+    private func hasLeft(_ exit: ProcessExitWatch) async throws -> Bool {
+        let deadline = Task { [environment] in
+            try? await environment.sleep(Self.leftoverGrace)
+            exit.expire()
         }
-        return kill(pid, 0) != 0
+        defer { deadline.cancel() }
+        let left = await withTaskCancellationHandler { await exit.wait() } onCancel: { exit.expire() }
+        try Task.checkCancellation()
+        return left
+    }
+
+    /// The helper's output, or no output and a failed status when it outran `timeout`.
+    private static func run(
+        _ executable: URL, _ arguments: [String], input: Data? = nil, timeout: Duration
+    ) async throws -> (status: Int32, data: Data) {
+        let child = ChildProcess(
+            executable: executable, arguments: arguments, environment: ProcessInfo.processInfo.environment,
+            limits: .init(deadline: timeout), input: input.map { .data($0) } ?? .null)
+        do {
+            return try await child.capture(limit: 65_536)
+        } catch is ChildProcess.TimedOut {
+            return (-1, Data())
+        }
     }
 
     static func executablePath(of pid: pid_t) -> String? {
@@ -268,9 +278,9 @@ final class SoloistSupervisor {
     }
 
     /// The exit code, or the signal's name as the helper reads it.
-    private static func status(_ exit: SpotifyChild.Exit) -> String {
+    private static func status(_ exit: ToolProcessResult) -> String {
         switch exit.signal {
-        case nil: String(exit.code)
+        case nil: String(exit.status)
         case SIGHUP: "HUP"
         case SIGINT: "INT"
         case SIGKILL: "KILL"

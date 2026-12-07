@@ -81,7 +81,6 @@ final class CaptureHUDCounter {
     private(set) var swatches: [String] = []
     private(set) var countdown: CaptureCountdownModel?
     private(set) var pill: RecordingPillModel?
-    private(set) var scrolling: ScrollingCaptureModel?
     /// Weak, so a suite sees when the capture code itself lets a preview's picture go.
     private(set) weak var preview: CapturePreviewModel?
     private(set) var corner: CapturePreviewPlacement.Corner?
@@ -115,10 +114,7 @@ final class CaptureHUDCounter {
                 self.pill = $0
                 return self.handle(.recordingPill)
             },
-            scrolling: { model, _ in
-                self.scrolling = model
-                return self.handle(.scrollingPill)
-            },
+            scrolling: { _, _ in self.handle(.scrollingPill) },
             preview: { model, corner in
                 self.preview = model
                 self.corner = corner
@@ -166,7 +162,6 @@ final class CaptureFakeScreen {
     private(set) var settingsOpened = 0
     var sampled: ColorValue?
     private(set) var samples = 0
-    private(set) var opened: [URL] = []
     let folder: URL
 
     init(folder: URL) { self.folder = folder }
@@ -225,7 +220,7 @@ final class CaptureFakeScreen {
                 done(self.sampled)
             },
             reveal: { _ in },
-            open: { self.opened.append($0) },
+            open: { _ in },
             trash: { try? FileManager.default.removeItem(at: $0) },
             scroll: { _, _ in })
     }

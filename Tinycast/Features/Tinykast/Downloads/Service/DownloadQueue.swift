@@ -5,7 +5,7 @@ import OSLog
 @MainActor @Observable
 final class DownloadQueue {
     nonisolated private static let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "Tinykast", category: "Downloads")
+        subsystem: TinykastIdentity.bundleID, category: "Downloads")
     private(set) var jobs: [DownloadJob] = []
     private(set) var persistenceError: String?
     /// Counted so a suite can pin one file write per bulk action.
@@ -14,7 +14,7 @@ final class DownloadQueue {
     var destination: URL
 
     @ObservationIgnored private let file: URL?
-    @ObservationIgnored private let tools: DownloadToolLookup
+    @ObservationIgnored private let tools: ToolLocator
     @ObservationIgnored private let clock: () -> Date
     @ObservationIgnored private var runners: [String: any DownloadRunner] = [:]
     @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
@@ -22,7 +22,7 @@ final class DownloadQueue {
     @ObservationIgnored private var stopped = false
 
     init(
-        file: URL?, destination: URL, maxConcurrent: Int = 3, tools: DownloadToolLookup,
+        file: URL?, destination: URL, maxConcurrent: Int = 3, tools: ToolLocator,
         clock: @escaping () -> Date = { Date() }
     ) async throws {
         self.file = file
@@ -233,10 +233,10 @@ final class DownloadQueue {
     }
 
     @concurrent
-    private static func checkTools(_ required: [DownloadTool], lookup: DownloadToolLookup) async throws {
+    private static func checkTools(_ required: [ExternalTool], lookup: ToolLocator) async throws {
         for tool in required {
             try Task.checkCancellation()
-            if await lookup.resolve(tool) == nil { throw DownloadToolMissing(tool: tool) }
+            if await lookup.resolve(tool) == nil { throw ExternalToolMissing(tool: tool) }
         }
     }
 

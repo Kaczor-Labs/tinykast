@@ -5,7 +5,8 @@ enum MusicBlockAddon: TinykastAddon {
     static let switchID = "musicBlockAppleMusic"
     static let resumeSwitchID = "musicBlockResumeLastPlayer"
     static let lastPlayerKey = "musicBlock.lastPlayer"
-    static let title = String(localized: "Sound", table: "Tinykast")
+    static let section = TinykastSection.sound
+    nonisolated static let searchKeywords = ["apple music", "media keys"]
 
     static let switches = [
         TinykastSwitch(

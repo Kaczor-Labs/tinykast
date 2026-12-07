@@ -138,7 +138,7 @@ final class TailnetFakeDaemon: Sendable {
 
 /// The receiver's backoff and watchdog sleeps, held until a test lets one go.
 final class TailnetReceiveClock: Sendable {
-    private let base = TailnetTestClock()
+    private let base = TinykastTestClock(1_000)
     private let asked = Mutex<[Duration]>([])
     private let pending = Mutex(0)
     private let requests = AsyncStream<Duration>.makeStream()
@@ -303,7 +303,7 @@ final class TailnetReceiveRig {
 
     /// Turns Receive on and starts the module; the receiver probes at once.
     func start() {
-        world.store.set(TailnetModule.receiveSwitchID, on: true)
+        world.store.set(TailnetAddon.receiveSwitchID, on: true)
         module.start()
     }
 
@@ -334,6 +334,6 @@ final class TailnetReceiveRig {
     }
 
     nonisolated static func isQuarantined(_ url: URL) -> Bool {
-        getxattr(url.path, TailnetPublisher.quarantineName, nil, 0, 0, XATTR_NOFOLLOW) > 0
+        getxattr(url.path, FilePublisher.quarantineName, nil, 0, 0, XATTR_NOFOLLOW) > 0
     }
 }

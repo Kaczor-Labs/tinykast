@@ -3,7 +3,8 @@ import Foundation
 /// Two commands for the keyboard's light: off and back to where it was, or straight to a percentage.
 enum KeyboardBacklightAddon: TinykastAddon {
     static let switchID = "keyboardBacklight"
-    static let title = String(localized: "Keyboard", table: "Tinykast")
+    static let section = TinykastSection.keyboard
+    nonisolated static let searchKeywords = ["keyboard backlight", "key brightness"]
 
     static let switches = [
         TinykastSwitch(

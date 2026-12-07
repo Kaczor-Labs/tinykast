@@ -90,7 +90,6 @@ final class WebpageExtractor: NSObject, WKNavigationDelegate {
                 }
                 return .pdf(try await Self.fetchPDF(pdf, configuration: Self.session(proxy: proxyConfiguration)))
             }
-            try await Task.sleep(for: .milliseconds(750))
             let value = try await Self.evaluate(WebpageExtraction.script, in: view, until: deadline)
             try Task.checkCancellation()
             guard let json = value, let data = json.data(using: .utf8),

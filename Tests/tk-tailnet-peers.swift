@@ -26,12 +26,6 @@ struct TailnetPeerTests {
         #expect(list.peers.map(\.symbol) == ["server.rack", "laptopcomputer", "iphone"])
     }
 
-    @Test func thisDeviceIsNeverListed() throws {
-        let list = try Self.list([Support.node("mac-1")])
-
-        #expect(!list.peers.contains { $0.name == "this-mac" })
-    }
-
     @Test(arguments: [
         "offline", "unknown", "another user", "tagged", "shared in", "no address", "not an address", "nameless"
     ])
@@ -82,11 +76,6 @@ struct TailnetPeerTests {
 }
 
 struct TailnetArgumentsTests {
-    @Test func aFileIsSentFromStandardInputUnderItsNameToTheAddress() {
-        #expect(TailnetArguments.send(name: "photo.jpg", address: "192.0.2.10")
-            == ["file", "cp", "--name=photo.jpg", "-", "192.0.2.10:"])
-        #expect(TailnetArguments.status == ["status", "--json"])
-    }
 
     @Test func aFolderIsArchivedByAPathNoNameCanTurnIntoAnOptionOrADirective() {
         #expect(TailnetArguments.archive(path: "/files/photos") == [

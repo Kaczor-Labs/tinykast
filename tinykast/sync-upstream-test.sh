@@ -42,7 +42,7 @@ setup() {
     git -C "$dir/work" push --quiet "$dir/upstream.git" main
     git -C "$dir/work" checkout --quiet -b custom
     mkdir -p "$dir/work/tinykast" "$dir/work/.github/workflows"
-    cp "$here/sync-upstream.sh" "$here/check-hygiene.sh" "$dir/work/tinykast/"
+    cp "$here/sync-upstream.sh" "$here/check-hygiene.sh" "$here/constants.sh" "$dir/work/tinykast/"
     : > "$dir/work/tinykast/upstream-hooks.txt"
     echo "on: push" > "$dir/work/.github/workflows/tinykast-ci.yml"
     echo fork > "$dir/work/tinykast/fork.txt"

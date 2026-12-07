@@ -53,7 +53,7 @@ struct DownloadsEngineE2ETests {
     }
 
     private func module(_ world: DownloadsWorld, pill: RecordingPill) -> DownloadsModule {
-        world.enable(DownloadsModule.switchID, DownloadsModule.aria2SwitchID, DownloadsModule.bondingSwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.aria2SwitchID, DownloadsAddon.bondingSwitchID)
         return DownloadsModule(
             context: world.context,
             environment: world.environment(tools: world.installedTools, interfaces: Self.pair), pill: pill)
@@ -128,7 +128,7 @@ struct DownloadsEngineE2ETests {
         let events = AsyncStream<String>.makeStream()
         let reached = Task { for await request in target.incoming { events.continuation.yield(request) } }
         defer { reached.cancel() }
-        let tools = DownloadToolLookup(home: world.scratch.url, environment: [
+        let tools = ToolLocator(home: world.scratch.url, environment: [
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "no_proxy": "127.0.0.1", "http_proxy": "http://127.0.0.1:9"
         ])
         try FileManager.default.createDirectory(at: world.downloads, withIntermediateDirectories: true)
@@ -197,7 +197,7 @@ struct DownloadsEngineE2ETests {
         let pill = RecordingPill()
         let module = module(world, pill: pill)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let queue = try await world.queue(module)
 
         world.clipboard = server.url("/slow.mp4").absoluteString
@@ -226,7 +226,7 @@ struct DownloadsEngineE2ETests {
         let pill = RecordingPill()
         let module = module(world, pill: pill)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let queue = try await world.queue(module)
 
         world.clipboard = server.url("/clip.mp4").absoluteString

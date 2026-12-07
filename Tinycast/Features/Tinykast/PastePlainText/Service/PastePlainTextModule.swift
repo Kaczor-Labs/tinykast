@@ -10,8 +10,7 @@ final class PastePlainTextModule: TinykastModule {
     static let focusDelay: Duration = .milliseconds(80)
     static let staleKeystroke: Duration = .seconds(1)
     /// Up to 1.5 s for the hotkey's keys to come up, then a beat before ⌘V.
-    static let releasePoll: Duration = .milliseconds(15)
-    static let releasePolls = 100
+    static let releaseCap: Duration = .milliseconds(1500)
     static let releaseSettle: Duration = .milliseconds(60)
     /// A run this soon after our own ⌘V is that ⌘V caught by the command's shortcut, never a press.
     static let loopGuard: Duration = .milliseconds(250)
@@ -21,6 +20,7 @@ final class PastePlainTextModule: TinykastModule {
     private var engine: PlainPasteEngine?
     private var beginGeneration = 0
     private var keystroke: (any PlainPasteTimer)?
+    private var release: (any PlainPasteTimer)?
     private var restoreTimer: (any PlainPasteTimer)?
     private var rebindTimer: (any PlainPasteTimer)?
     /// Puts the command's shortcut back after our ⌘V went out without it.
@@ -40,7 +40,7 @@ final class PastePlainTextModule: TinykastModule {
             didWrite: { [context] in context.services.didWriteClipboard($0) })
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         cancelTimers()
         restore()
         restoreShortcut()
@@ -95,12 +95,12 @@ final class PastePlainTextModule: TinykastModule {
         }
     }
 
-    /// ⌘V goes out once the hotkey's keys are up, or anyway after the last poll.
-    private func awaitRelease(expecting changeCount: Int, restores: Bool, poll: Int = 0) {
-        guard system.modifiersHeld(), poll < Self.releasePolls else {
-            return schedule(Self.releaseSettle) { $0.post(expecting: changeCount, restores: restores) }
+    /// ⌘V goes out once the hotkey's keys are up, or anyway at `releaseCap`.
+    private func awaitRelease(expecting changeCount: Int, restores: Bool) {
+        release?.cancel()
+        release = system.whenModifiersUp(Self.releaseCap) { [weak self] in
+            self?.schedule(Self.releaseSettle) { $0.post(expecting: changeCount, restores: restores) }
         }
-        schedule(Self.releasePoll) { $0.awaitRelease(expecting: changeCount, restores: restores, poll: poll + 1) }
     }
 
     private func post(expecting changeCount: Int, restores: Bool) {
@@ -150,8 +150,10 @@ final class PastePlainTextModule: TinykastModule {
 
     private func cancelTimers() {
         keystroke?.cancel()
+        release?.cancel()
         restoreTimer?.cancel()
         keystroke = nil
+        release = nil
         restoreTimer = nil
     }
 }

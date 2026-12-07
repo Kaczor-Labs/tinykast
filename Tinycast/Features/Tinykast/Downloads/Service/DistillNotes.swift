@@ -13,25 +13,25 @@ nonisolated struct DistillNotes: Sendable {
     var trash: Trash = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
 
     /// Empty by default: Distill then writes only into its own folder.
-    static func folder(in defaults: UserDefaults) -> URL? {
-        guard let path = defaults.string(forKey: folderKey), !path.isEmpty else { return nil }
+    @MainActor static func folder(in values: TinykastValueStore) -> URL? {
+        guard let path = values.string(folderKey), !path.isEmpty else { return nil }
         return URL(filePath: path, directoryHint: .isDirectory)
     }
 
     /// The folder whose dropped files Distill converts: nil while its notes switch is off.
-    static func dropFolder(in defaults: UserDefaults) -> URL? {
-        defaults.bool(forKey: convertKey) ? folder(in: defaults) : nil
+    @MainActor static func dropFolder(in values: TinykastValueStore) -> URL? {
+        values.bool(convertKey) ? folder(in: values) : nil
     }
 
     /// Takes a name `(2)`, `(3)`, … when it is taken, so no note is ever replaced.
     func write(title: String, source: String, stem: String, body: String) throws -> URL {
         let text = DistillNote.markdown(title: title, source: source, saved: saved, timeZone: timeZone, body: body)
-        return try JobOutput.publish(Data(text.utf8), in: folder, stem: stem, suffix: ".md")
+        return try FilePublisher.publish(Data(text.utf8), in: folder, stem: stem, suffix: ".md")
     }
 
     /// A saved webpage already carries its front matter, so its note is the same text.
     func copy(_ page: URL) throws -> URL {
-        try JobOutput.publish(Data(contentsOf: page), in: folder, stem: page.deletingPathExtension().lastPathComponent,
+        try FilePublisher.publish(Data(contentsOf: page), in: folder, stem: page.deletingPathExtension().lastPathComponent,
                               suffix: ".md")
     }
 }

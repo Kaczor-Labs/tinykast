@@ -1,40 +1,14 @@
 import Foundation
 
-/// What a job run needs from its host. Downloads supplies it, so the job contract does not import Downloads.
-protocol DownloadToolHost: Sendable {
-    func find(_ tool: DownloadTool) -> URL?
-    /// `find`, then a slower look where the user's own shell would find the tool.
-    func resolve(_ tool: DownloadTool) async -> URL?
-    func capture(_ executable: URL, arguments: [String], limit: Int) async throws -> (status: Int32, data: Data)
-    func run(
-        _ executable: URL, arguments: [String], workingDirectory: URL?, limits: ChildProcess.Limits,
-        onLine: @escaping @Sendable (String) -> Void
-    ) async throws -> DownloadProcessResult
-}
-
-extension DownloadToolHost {
-    func resolve(_ tool: DownloadTool) async -> URL? { find(tool) }
-}
-
-struct DownloadProcessFailure: LocalizedError {
-    let result: DownloadProcessResult
-
-    var errorDescription: String? {
-        result.errors.split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty }
-            ?? String(localized: "Tool exited with status \(result.status).", table: "Tinykast")
-    }
-}
-
 struct DownloadRunContext: Sendable {
     let destination: URL
-    let tools: any DownloadToolHost
+    let tools: ToolLocator
     private let progress: @MainActor @Sendable (DownloadProgress) -> Void
     private let detail: @MainActor @Sendable (String) -> Void
     private let title: @MainActor @Sendable (String) -> Void
 
     init(
-        destination: URL, tools: any DownloadToolHost,
+        destination: URL, tools: ToolLocator,
         report: @escaping @MainActor @Sendable (DownloadProgress) -> Void = { _ in },
         detail: @escaping @MainActor @Sendable (String) -> Void = { _ in },
         title: @escaping @MainActor @Sendable (String) -> Void = { _ in }
@@ -62,7 +36,7 @@ struct DownloadRunContext: Sendable {
     func spawn(
         executable: URL, arguments: [String], workingDirectory: URL? = nil,
         limits: ChildProcess.Limits = .query, onLine: @escaping @Sendable (String) -> Void = { _ in }
-    ) async throws -> DownloadProcessResult {
+    ) async throws -> ToolProcessResult {
         let result = try await tools.run(
             executable, arguments: arguments, workingDirectory: workingDirectory, limits: limits, onLine: onLine)
         try Task.checkCancellation()
@@ -70,7 +44,7 @@ struct DownloadRunContext: Sendable {
             .map({ $0.trimmingCharacters(in: .whitespaces) }).last(where: { !$0.isEmpty }) {
             await detail(line)
         }
-        guard result.status == 0 else { throw DownloadProcessFailure(result: result) }
+        guard result.status == 0 else { throw ToolProcessFailure(result: result) }
         return result
     }
 }

@@ -107,7 +107,11 @@ struct PastePlainTextTests {
                     desk.module?.paste()
                 },
                 ensureAccessibility: { desk.trusted },
-                modifiersHeld: { false },
+                whenModifiersUp: { _, work in
+                    let timer = Timer(due: desk.now, work: work)
+                    desk.timers.append(timer)
+                    return timer
+                },
                 pressMatchStyle: { false },
                 now: { desk.now },
                 after: { delay, work in
@@ -143,7 +147,7 @@ struct PastePlainTextTests {
             desk.fireAll(cap: 1)
         }
         #expect(!desk.shortcutBound)
-        module.stop()
+        module.stop(reason: .disabled)
         #expect(desk.shortcutBound)
         #expect(desk.board.items == Self.styled)
     }

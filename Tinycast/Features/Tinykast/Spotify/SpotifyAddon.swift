@@ -6,10 +6,11 @@ enum SpotifyAddon: TinykastAddon {
     static let switchID = "spotify.enabled"
     /// Written by the main app for the Settings pane: a `SpotifyStatus`.
     static let statusKey = "spotify.status"
-    /// Changed by the Settings pane after it stored or removed the key, so the main app starts over.
-    static let keyRevisionKey = "spotify.keyRevision"
+    /// Sent by the Settings pane after it stored or removed the key, so the main app starts over.
+    static let keyChangedSignal = "spotify.keyRevision"
 
-    static let title = "Spotify"
+    static let section = TinykastSection.spotify
+    nonisolated static let searchKeywords = ["spotify", "soloist", "music player"]
 
     static let switches = [
         TinykastSwitch(
@@ -34,6 +35,14 @@ enum SpotifyAddon: TinykastAddon {
     static let settings = [
         TinykastSettingsRow(switchID: switchID) { AnyView(SpotifySettingsRows(context: $0)) }
     ]
+
+    /// `<scheme>://addons/spotify/<action>`, the add-on's own corner of the app's links.
+    static func claim(_ url: URL) -> String? {
+        guard !url.isFileURL, url.host(percentEncoded: false)?.lowercased() == TinykastLink.host,
+            url.pathComponents.first(where: { $0 != "/" }) == "spotify"
+        else { return nil }
+        return switchID
+    }
 
     static func makeModule(_ context: TinykastContext) -> (any TinykastModule)? {
         SpotifyModule(context, environment: .live(values: context.values))

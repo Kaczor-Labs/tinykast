@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 
 /// The system side of Quit Protection, injected so a suite can fake it.
 struct QuitProtectionSystem: Sendable {
@@ -22,17 +21,9 @@ extension QuitProtectionSystem {
             return QuitProtectionEngine.Target(processIdentifier: app.processIdentifier, bundleIdentifier: bundleID)
         },
         workspaceNotifications: { NSWorkspace.shared.notificationCenter },
-        commandCharacter: { ASCIIKeyboardLayout.character(for: $0, modifiers: UInt32(cmdKey >> 8)) },
+        commandCharacter: { TinykastInput.commandCharacter($0) },
         terminate: { pid in NSRunningApplication(processIdentifier: pid)?.terminate() ?? false },
-        replay: { pid, keyCode in
-            for down in [true, false] {
-                guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: down)
-                else { continue }
-                event.flags = .maskCommand
-                event.setIntegerValueField(.eventSourceUserData, value: Paster.tinycastEventTag)
-                event.postToPid(pid)
-            }
-        },
+        replay: { pid, keyCode in TinykastInput.postKey(keyCode, flags: .maskCommand, to: pid) },
         sleep: { try await Task.sleep(for: $0) }
     )
 }

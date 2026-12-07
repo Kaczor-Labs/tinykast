@@ -9,7 +9,7 @@ final class TinykastCore {
 
     init(core: AppCore, addons: [any TinykastAddon.Type] = TinykastRegistry.addons) {
         self.core = core
-        domain = TinykastSwitchStore.suiteName(bundleID: Bundle.main.bundleIdentifier ?? "Tinykast")
+        domain = TinykastSwitchStore.suiteName(bundleID: TinykastIdentity.bundleID)
         host = TinykastHost(
             addons: addons, defaults: UserDefaults(suiteName: domain) ?? .standard,
             feedback: TinykastFeedback(core: core), services: TinykastServices(core: core), tapHub: .live(),
@@ -17,7 +17,7 @@ final class TinykastCore {
                 willOpen: { [weak core] in core?.activationPolicy.windowWillOpen() },
                 didOpen: { [weak core] in core?.activationPolicy.windowDidOpen($0) },
                 didClose: { [weak core] in core?.activationPolicy.windowDidClose($0) }),
-            runTool: TinykastTool.live)
+            runTool: ToolLocator.systemTool)
     }
 
     /// The main app's half: Settings' own process lists the add-ons and runs none.

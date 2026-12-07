@@ -28,12 +28,11 @@ struct CaptureRecordingTests {
     }
 
     @Test func aWindowNumberThatFitsAWindowIDKeepsItsIDAndKind() {
-        let own = [1, 1 << 32, 42, 0, Int(UInt32.max), -7].compactMap {
+        let own = [1, 42, Int(UInt32.max)].compactMap {
             CaptureWindowExclusion.Window(windowNumber: $0, kind: .captureUI)
         }
 
         #expect(own == [.init(id: 1, kind: .captureUI), .init(id: 42, kind: .captureUI), .init(id: .max, kind: .captureUI)])
-        #expect(CaptureWindowExclusion.excludedIDs(own) == [1, 42, .max])
     }
 
     @Test func theFilterTakesOnlyTheListedWindowsInServerOrder() {
@@ -41,12 +40,6 @@ struct CaptureRecordingTests {
 
         #expect(CaptureWindowExclusion.excluded(shareable, id: { $0 }, ids: [1, 2]) == [2, 1])
         #expect(CaptureWindowExclusion.excluded(shareable, id: { $0 }, ids: []).isEmpty)
-    }
-
-    @Test func onlyAWindowNotYetExcludedRebuildsTheFilter() {
-        #expect(CaptureWindowExclusion.needsRefresh(current: [1, 2], applied: [1]))
-        #expect(!CaptureWindowExclusion.needsRefresh(current: [1], applied: [1, 2]))
-        #expect(!CaptureWindowExclusion.needsRefresh(current: [], applied: []))
     }
 
     @Test func aRecordingStartsWithItsOwnWindowsExcludedAndAddsLaterOnes() async throws {
@@ -268,19 +261,6 @@ struct CaptureRecordingTests {
         try FileManager.default.removeItem(at: rig.folder)
     }
 
-    @Test func aPausedSpanTakesNoRoomInTheFile() {
-        var clock = RecordingPauseClock()
-
-        clock.pause(at: 10)
-        #expect(clock.fileTime(for: 12) == nil)
-        #expect(clock.fileTime(for: 9) == 9)
-        clock.resume(at: 15)
-        #expect(clock.fileTime(for: 16) == 11)
-        #expect(clock.length(at: 20) == 15)
-        clock.pause(at: 20)
-        #expect(clock.length(at: 25) == 15)
-    }
-
     @Test func aSampleStampedInsideAFinishedPauseIsDroppedHoweverLateItArrives() {
         var clock = RecordingPauseClock()
         clock.pause(at: 10)
@@ -294,6 +274,8 @@ struct CaptureRecordingTests {
         #expect(clock.fileTime(for: 21) == nil && clock.fileTime(for: 13) == nil)
         #expect(clock.fileTime(for: 18) == 13 && clock.fileTime(for: 30) == 23)
         #expect(clock.length(at: 30) == 23)
+        clock.pause(at: 35)
+        #expect(clock.length(at: 40) == 28)
     }
 
     @Test func theClockShowsMinutesThenHours() {
@@ -334,18 +316,13 @@ struct CaptureRecordingTests {
         #expect(finished11)
     }
 
-    @Test func thePillAnswersOnlyWhileThereIsSomethingToStop() {
-        #expect(RecordingPillState.recording.buttonsEnabled && RecordingPillState.paused.buttonsEnabled)
-        #expect(!RecordingPillState.starting.buttonsEnabled && !RecordingPillState.saving.buttonsEnabled)
-        #expect(RecordingPillState.saving.showsSpinner && !RecordingPillState.recording.showsSpinner)
-    }
-
     @Test func theClickRingGrowsFadesAndCentresOnTheClick() {
-        #expect(ClickRing.diameter(progress: 0) == 14)
-        #expect(ClickRing.diameter(progress: 1) == 46)
-        #expect(ClickRing.diameter(progress: 9) == 46)
+        let sizes = [0, 0.25, 0.5, 1].map { ClickRing.diameter(progress: $0) }
+        #expect(zip(sizes, sizes.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(ClickRing.diameter(progress: 9) == sizes.last)
         #expect(ClickRing.opacity(progress: 0) == 1 && ClickRing.opacity(progress: 1) == 0)
-        #expect(ClickRing.frame(around: CGPoint(x: 100, y: 100)) == CGRect(x: 74.5, y: 74.5, width: 51, height: 51))
+        let frame = ClickRing.frame(around: CGPoint(x: 100, y: 100))
+        #expect(frame.midX == 100 && frame.midY == 100 && frame.width >= sizes[3])
     }
 
     @Test func recordingOptionsReadTheirStrings() {

@@ -3,7 +3,8 @@ import Foundation
 /// F3 shows the desktop; a second press brings the windows back.
 enum ShowDesktopAddon: TinykastAddon {
     static let switchID = "showDesktop"
-    static let title = String(localized: "Keyboard", table: "Tinykast")
+    static let section = TinykastSection.keyboard
+    nonisolated static let searchKeywords = ["show desktop", "f3"]
 
     static let switches = [
         TinykastSwitch(

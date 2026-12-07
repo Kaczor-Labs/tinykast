@@ -90,7 +90,7 @@ struct EditorSessionTests {
 
         #expect(controller.route(.toggleViewMode))
         #expect(controller.session.mode == .plain)
-        #expect(storage.attribute(.font, at: marker, effectiveRange: nil) as? NSFont == EditorMarkdownTypography.plain)
+        #expect(storage.attribute(.font, at: marker, effectiveRange: nil) as? NSFont == EditorTypography.standard.plain)
         #expect(EditorFooter.status(of: controller.session).last == "Plain")
     }
 
@@ -424,14 +424,12 @@ struct EditorSessionTests {
         for path in paths { _ = try await rig.open(path) }
         await rig.module.quiesce()
 
-        #expect(rig.module.watchedSourceCount == 5)
         #expect(files.openDescriptors() == 5)
 
         for controller in rig.module.controllers { controller.window?.close() }
         await files.drain()
 
         #expect(rig.module.controllers.isEmpty)
-        #expect(rig.module.watchedSourceCount == 0)
         #expect(files.openDescriptors() == 0)
     }
 
@@ -548,7 +546,7 @@ struct EditorSessionTests {
 
         #expect(rig.answers.opened == [URL(fileURLWithPath: files.notesPath, isDirectory: true)])
         #expect(rig.module.controllers.count == 2)
-        #expect(EditorMarkdownTypography.bodySize == EditorMarkdownTypography.defaultBodySize)
+        #expect(rig.module.typography.bodySize == EditorTypography.defaultBodySize)
     }
 
     // MARK: - The Notes switch

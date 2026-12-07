@@ -8,7 +8,7 @@ struct TailnetSettingsView: View {
     @State private var devices: [TailnetPeer] = []
 
     var body: some View {
-        let saved = values.revision >= 0 ? values.string(TailnetAddon.defaultDeviceKey) ?? "" : ""
+        let saved = values.string(TailnetAddon.defaultDeviceKey) ?? ""
         Picker(selection: Binding(get: { saved }, set: save)) {
             ForEach(TailnetDefaultDevice.options(saved: saved, devices: devices, checking: readiness == nil)) { option in
                 Text(option.title).tag(option.id)

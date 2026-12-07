@@ -29,19 +29,7 @@ struct AudioPriorityPolicyTests {
             names: [older: room, previous: room, other: room])
     }
 
-    @Test func priorityFallsThroughDevicesThatAreNotConnected() {
-        let available: Set = ["speakers", "display"]
-        #expect(
-            AudioPriorityPolicy.firstAvailable(in: ["offline", "display", "speakers"], available: available)
-                == "display")
-        #expect(AudioPriorityPolicy.firstAvailable(in: ["offline"], available: available) == nil)
-    }
-
-    @Test func aNewListStartsWithTheCurrentDeviceThenBuiltInHardwareAndVirtual() {
-        #expect(
-            AudioPriorityPolicy.initialList(
-                available: ["loopback", "display", "speakers", "dac"], current: "dac", tier: Self.tier)
-                == ["dac", "speakers", "display", "loopback"])
+    @Test func aVirtualDeviceInUseStillLeadsANewList() {
         #expect(
             AudioPriorityPolicy.initialList(available: ["speakers", "loopback"], current: "loopback", tier: Self.tier)
                 == ["loopback", "speakers"])

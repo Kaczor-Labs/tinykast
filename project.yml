@@ -66,7 +66,7 @@ targets:
           - Features/FileSearch/Helper
           - Resources/EmojiKeywords
           # Tinykast: the Finder preview's own entry point, compiled into its extension only.
-          - Features/Tinykast/QuickLook/Extension
+          - Features/Tinykast/Editor/QuickLook/Extension
       # A folder reference keeps the packs in their own directory, which `EmojiIndex` lists.
       - path: Tinycast/Resources/EmojiKeywords
         type: folder
@@ -228,7 +228,7 @@ targets:
     type: app-extension
     platform: macOS
     info:
-      path: Tinycast/Features/Tinykast/QuickLook/Extension/Info.plist
+      path: Tinycast/Features/Tinykast/Editor/QuickLook/Extension/Info.plist
       properties:
         CFBundleDisplayName: Tinykast Preview
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
@@ -243,15 +243,15 @@ targets:
             QLSupportsSearchableItems: false
             QLIsDataBasedPreview: false
     entitlements:
-      path: Tinycast/Features/Tinykast/QuickLook/Extension/TinykastQuickLook.entitlements
+      path: Tinycast/Features/Tinykast/Editor/QuickLook/Extension/TinykastQuickLook.entitlements
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.files.user-selected.read-only: true
     sources:
-      - Tinycast/Features/Tinykast/QuickLook/Extension/PreviewViewController.swift
-      - Tinycast/Features/Tinykast/QuickLook/Model/QuickLookPreviewPolicy.swift
-      - Tinycast/Features/Tinykast/QuickLook/Service/QuickLookPreviewReader.swift
-      - Tinycast/Features/Tinykast/QuickLook/UI/QuickLookPreviewView.swift
+      - Tinycast/Features/Tinykast/Editor/QuickLook/Extension/PreviewViewController.swift
+      - Tinycast/Features/Tinykast/Editor/QuickLook/Model/QuickLookPreviewPolicy.swift
+      - Tinycast/Features/Tinykast/Editor/QuickLook/Service/QuickLookPreviewReader.swift
+      - Tinycast/Features/Tinykast/Editor/QuickLook/UI/QuickLookPreviewView.swift
       - Tinycast/Features/Tinykast/Editor/Model/EditorFileBytes.swift
       - Tinycast/Features/Tinykast/Editor/Model/EditorInlineScanner.swift
       - Tinycast/Features/Tinykast/Editor/Model/EditorLineEnding.swift
@@ -265,7 +265,7 @@ targets:
       - Tinycast/Features/Tinykast/Editor/UI/EditorCheckboxGeometry.swift
       - Tinycast/Features/Tinykast/Editor/UI/EditorLayoutFragmentProvider.swift
       - Tinycast/Features/Tinykast/Editor/UI/EditorMarkdownStyler.swift
-      - Tinycast/Features/Tinykast/Editor/UI/EditorMarkdownTypography.swift
+      - Tinycast/Features/Tinykast/Editor/UI/EditorTypography.swift
       - Tinycast/Features/Tinykast/Tinykast.xcstrings
       # What the styler's colour tokens need, compiled in as upstream wrote it.
       - Tinycast/DesignSystem/Theme.swift

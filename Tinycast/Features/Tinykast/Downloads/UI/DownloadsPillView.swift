@@ -8,7 +8,7 @@ struct DownloadsPillView: View {
     private static let ringWidth: CGFloat = 2
 
     let content: DownloadsPillContent
-    let actions: DownloadsPill.Actions
+    let actions: DownloadsPillActions
     @State private var hovered = false
     @Environment(\.metrics) private var metrics
 

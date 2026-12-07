@@ -28,7 +28,7 @@ final class TinykastHost {
         addons: [any TinykastAddon.Type], defaults: UserDefaults,
         feedback: TinykastFeedback = TinykastFeedback(), services: TinykastServices = TinykastServices(),
         tapHub: TinykastTapHub? = nil, windows: TinykastWindowHooks = TinykastWindowHooks(),
-        runTool: @escaping TinykastToolRunner = TinykastTool.none,
+        runTool: @escaping TinykastToolRunner = ToolLocator.noTool,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         let store = TinykastSwitchStore(defaults: defaults, switches: addons.flatMap { $0.switches })
@@ -65,7 +65,7 @@ final class TinykastHost {
     func stop() {
         guard isRunning else { return }
         isRunning = false
-        apply([])
+        apply([], reason: .terminating)
     }
 
     /// False when the id is no enabled add-on command.
@@ -88,61 +88,59 @@ final class TinykastHost {
 
     /// False for a link outside the add-on corner, which the app's own handling then takes.
     func open(_ url: URL, scheme: String) -> Bool {
-        if let claim = slots.lazy.compactMap({ slot in slot.addon.switchID(opening: url).map { (slot, $0) } }).first {
-            return openClaimed(url, by: claim.0, switchID: claim.1)
-        }
-        if url.isFileURL {
-            if !slots.contains(where: { $0.context.openFiles?([url]) == true }) {
-                feedback.message(String(localized: "Editor is off", table: "Tinykast"), .neutral)
-            }
+        let foreign = url.scheme?.lowercased() != scheme
+        let corner = url.host(percentEncoded: false)?.lowercased() == TinykastLink.host
+        guard foreign ? !corner : TinykastLink.claims(url, scheme: scheme) else { return false }
+        guard let (slot, switchID) = slots.lazy.compactMap({ slot in slot.addon.claim(url).map { (slot, $0) } }).first
+        else {
+            guard url.isFileURL || !foreign else { return false }
+            feedback.message(String(localized: "No add-on opens this link", table: "Tinykast"), .danger)
             return true
         }
-        guard TinykastLink.claims(url, scheme: scheme) else { return false }
-        if !slots.contains(where: { $0.context.openLink?(url) == true }) {
+        guard enabled.contains(switchID), let module = slot.context.module else {
+            let title = switches.first { $0.id == switchID }?.title ?? slot.addon.section.title
+            feedback.message(String(localized: "\(title) is off", table: "Tinykast"), .neutral)
+            return true
+        }
+        if !module.open(url) {
             feedback.message(String(localized: "No add-on opens this link", table: "Tinykast"), .danger)
         }
         return true
     }
 
-    /// An opened magnet link or file an add-on declared: its switch being off is said, never silent.
-    private func openClaimed(_ url: URL, by slot: Slot, switchID: String) -> Bool {
-        guard !enabled.contains(switchID) else {
-            _ = slot.context.openURL?(url)
-            return true
-        }
-        let title = switches.first { $0.id == switchID }?.title ?? slot.addon.title
-        feedback.message(String(localized: "\(title) is off", table: "Tinykast"), .neutral)
-        return true
-    }
-
     /// True when an add-on brought a window of its own forward, so the palette stays away.
     func focusExisting() -> Bool {
-        slots.contains { $0.context.focusExisting?() == true }
+        slots.contains { $0.context.module?.focusExisting() == true }
     }
 
     func prepareForTermination() async {
-        for slot in slots { await slot.context.terminate?() }
+        for slot in slots { await slot.context.module?.prepareForTermination() }
     }
 
     private func reconcile() {
         guard isRunning else { return }
-        apply(Set(switches.map(\.id).filter(switchStore.isEnabled)))
+        apply(Set(switches.map(\.id).filter(switchStore.isEnabled)), reason: .disabled)
     }
 
-    private func apply(_ now: Set<String>) {
+    private func apply(_ now: Set<String>, reason: TinykastStopReason) {
+        let changed = now != enabled
         enabled = now
+        var started: Set<ObjectIdentifier> = []
         for slot in slots {
             let wanted = slot.addon.switches.contains { now.contains($0.id) }
             if !wanted, let module = slot.context.module {
-                module.stop()
+                module.stop(reason: reason)
                 slot.context.detach()
             } else if wanted, slot.context.module == nil, let module = slot.addon.makeModule(slot.context) {
                 slot.context.attach(module)
                 module.start()
+                started.insert(slot.id)
             }
         }
         applyTaps()
         publishCommands()
+        guard changed else { return }
+        for slot in slots where !started.contains(slot.id) { slot.context.module?.switchesChanged() }
     }
 
     private func applyTaps() {

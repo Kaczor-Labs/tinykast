@@ -17,7 +17,8 @@ if [ -n "$app" ]; then
     app=$(cd "$app" && pwd)
 fi
 cd "$(dirname "$0")/.."
-app="${app:-build/DerivedData/Build/Products/Debug/Tinykast Dev.app}"
+source tinykast/constants.sh
+app="${app:-$DEBUG_APP}"
 
 [ -d "$app/Contents/MacOS" ] || { echo "✗ $app is not a built app; build it first" >&2; exit 66; }
 head=$(git -C "$checkout" rev-parse HEAD)

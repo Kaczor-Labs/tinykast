@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 extension TorrentManager.Environment {
     /// The real Mac: aria2c from the user's own install, state in the add-on's private folder.
     static func live(
-        downloads: @escaping @MainActor () -> URL, state: URL, tools: DownloadToolLookup,
+        downloads: @escaping @MainActor () -> URL, state: URL, tools: ToolLocator,
         resolve: @escaping PublicWebProxy.Resolve = PublicWebProxy.anyPort
     ) -> Self {
         let tools = tools.withOwnChildren()
@@ -17,13 +17,12 @@ extension TorrentManager.Environment {
                     tools: tools, downloads: folder, state: state, extra: extra, resolve: resolve)
             },
             read: { try await TorrentFileReader.read($0) },
-            quarantine: TorrentFileReader.quarantine,
+            quarantine: FilePublisher.quarantine,
             pick: TorrentFileReader.pick,
             reveal: { NSWorkspace.shared.activateFileViewerSelecting($0) },
             load: { (try? JSONDecoder().decode([TorrentInput].self, from: Data(contentsOf: inputs))) ?? [] },
             save: { active in
-                try? FileManager.default.createDirectory(
-                    at: state, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+                try? PrivateStorage.directory(state)
                 try? JSONEncoder().encode(active).write(to: inputs, options: .atomic)
             },
             halt: { tools.children.terminateAll() })
@@ -78,24 +77,9 @@ nonisolated enum TorrentFileReader {
         return data
     }
 
-    /// The same mark a browser leaves, so Gatekeeper treats the files like any download.
-    static func quarantine(_ files: [URL]) {
-        let value = String(format: "0083;%08x;Tinykast;", Int(Date().timeIntervalSince1970))
-        for file in files {
-            _ = value.withCString { setxattr(file.path, "com.apple.quarantine", $0, strlen($0), 0, 0) }
-        }
-    }
-
     /// The multi-select Open panel for `.torrent` files.
     @MainActor
     static func pick() async -> [URL] {
-        guard NSApp.modalWindow == nil else { return [] }
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        panel.allowedContentTypes = [UTType(filenameExtension: "torrent") ?? .data]
-        // An accessory app's panel opens behind the frontmost app without this.
-        NSApp.activate()
-        return panel.runModal() == .OK ? panel.urls : []
+        AccessoryFilePanel.choose(multiple: true, types: [UTType(filenameExtension: "torrent") ?? .data])
     }
 }

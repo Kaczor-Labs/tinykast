@@ -26,12 +26,23 @@ final class ChildProcess: Sendable {
         var errorDescription: String? { String(localized: "The tool stopped responding.", table: "Tinykast") }
     }
 
+    /// What the child reads: nothing, a descriptor the caller keeps, bytes written once, or `write` calls.
+    enum Input: Sendable {
+        case null
+        case descriptor(Int32)
+        case data(Data)
+        case pipe
+    }
+
     private struct State {
         var started = false
         var cancelled = false
         var timedOut = false
+        var terminating = false
         /// Set from spawn until reaped, so a signal never reaches a recycled pid.
         var pid: pid_t?
+        /// The parent's end of an `.pipe` input, until `closeInput`.
+        var input: Int32?
     }
 
     private let executable: URL
@@ -40,15 +51,19 @@ final class ChildProcess: Sendable {
     private let workingDirectory: URL?
     private let grace: Duration
     private let limits: Limits
-    private let standardInput: Int32?
+    private let input: Input
     private let standardOutput: Int32?
     private let reaper: ChildProcessReaper?
+    private let signal: @Sendable (_ group: pid_t, _ signal: Int32) -> Void
     private let state = Mutex(State())
+    /// Entered at spawn and left once reaped, so a synchronous wait needs no polling.
+    private let reaped = DispatchGroup()
 
     init(
         executable: URL, arguments: [String], environment: [String: String],
         workingDirectory: URL? = nil, grace: Duration = .milliseconds(250), limits: Limits = .none,
-        standardInput: Int32? = nil, standardOutput: Int32? = nil, reaper: ChildProcessReaper? = nil
+        input: Input = .null, standardOutput: Int32? = nil, reaper: ChildProcessReaper? = nil,
+        signal: @escaping @Sendable (_ group: pid_t, _ signal: Int32) -> Void = { _ = killpg($0, $1) }
     ) {
         self.executable = executable
         self.arguments = arguments
@@ -56,14 +71,17 @@ final class ChildProcess: Sendable {
         self.workingDirectory = workingDirectory
         self.grace = grace
         self.limits = limits
-        self.standardInput = standardInput
+        self.input = input
         self.standardOutput = standardOutput
         self.reaper = reaper
+        self.signal = signal
     }
 
     var pid: pid_t? { state.withLock { $0.pid } }
 
-    func run(onLine: (@Sendable (String) -> Void)? = nil) async throws -> DownloadProcessResult {
+    var isRunning: Bool { pid != nil }
+
+    func run(onLine: (@Sendable (String) -> Void)? = nil) async throws -> ToolProcessResult {
         try await run(onLine: onLine, onOutput: nil)
     }
 
@@ -96,44 +114,59 @@ final class ChildProcess: Sendable {
         }
     }
 
+    /// Spawns now and returns: standard output reaches `onOutput` in order, then `onExit` runs once.
+    @discardableResult
+    func start(
+        onOutput: @escaping @Sendable (Data) -> Void, onExit: @escaping @Sendable (ToolProcessResult) -> Void
+    ) throws -> pid_t {
+        try launch(onLine: nil, onOutput: { onOutput($0); return true }, done: onExit)
+    }
+
+    /// False when the child no longer reads, or would not take the bytes without blocking.
+    @discardableResult
+    func write(_ data: Data) -> Bool {
+        state.withLock { state in
+            guard let fd = state.input else { return false }
+            return Self.write(data, to: fd)
+        }
+    }
+
+    func closeInput() {
+        state.withLock { state in
+            if let fd = state.input { close(fd) }
+            state.input = nil
+        }
+    }
+
+    /// Ends the whole group and returns once the child is reaped; a group that ignores SIGTERM is killed
+    /// after `grace`, so the calling thread waits that long at most before the kill.
+    func terminate(grace: Duration? = nil) {
+        closeInput()
+        let first = state.withLock { state -> Bool in
+            state.cancelled = true
+            guard let pid = state.pid, !state.terminating else { return false }
+            state.terminating = true
+            signal(pid, SIGTERM)
+            return true
+        }
+        if first, reaped.wait(timeout: .now() + (grace ?? self.grace).timeInterval) == .timedOut {
+            state.withLock { if let pid = $0.pid { signal(pid, SIGKILL) } }
+        }
+        reaped.wait()
+    }
+
     private func run(
         onLine: (@Sendable (String) -> Void)?, onOutput: (@Sendable (Data) -> Bool)?
-    ) async throws -> DownloadProcessResult {
+    ) async throws -> ToolProcessResult {
         try await withTaskCancellationHandler {
             try Task.checkCancellation()
-            let errors = try Self.pipe()
-            var owned = [errors.read, errors.write]
-            let pid: pid_t
-            // A passed descriptor takes the output whole: no pipe is made and nothing is split into lines.
-            var output: (read: Int32, write: Int32)?
-            do {
-                let target: Int32
-                if let standardOutput {
-                    target = standardOutput
-                } else {
-                    let pipe = try Self.pipe()
-                    owned += [pipe.read, pipe.write]
-                    output = pipe
-                    target = pipe.write
+            let result = try await withCheckedThrowingContinuation { continuation in
+                do {
+                    _ = try launch(onLine: onLine, onOutput: onOutput) { continuation.resume(returning: $0) }
+                } catch {
+                    continuation.resume(throwing: error)
                 }
-                pid = try state.withLock { state in
-                    guard !state.cancelled else { throw CancellationError() }
-                    guard !state.started else { throw POSIXError(.EINVAL) }
-                    state.started = true
-                    let pid = try spawn(output: target, errors: errors.write)
-                    state.pid = pid
-                    reaper?.track(self)
-                    return pid
-                }
-            } catch {
-                for fd in owned { close(fd) }
-                throw error
             }
-            if let output { close(output.write) }
-            close(errors.write)
-            defer { reaper?.forget(self) }
-            let result = await collect(pid: pid, output: output?.read, errors: errors.read,
-                                       onLine: onLine, onOutput: onOutput)
             let ended = state.withLock { (cancelled: $0.cancelled, timedOut: $0.timedOut) }
             if ended.timedOut {
                 try Task.checkCancellation()
@@ -144,16 +177,80 @@ final class ChildProcess: Sendable {
         } onCancel: { cancel() }
     }
 
+    /// Spawns with every pipe in place; `done` gets the result once the pipes and the process have ended.
+    private func launch(
+        onLine: (@Sendable (String) -> Void)?, onOutput: (@Sendable (Data) -> Bool)?,
+        done: @escaping @Sendable (ToolProcessResult) -> Void
+    ) throws -> pid_t {
+        let errors = try Self.pipe()
+        var owned = [errors.read, errors.write]
+        let pid: pid_t
+        // A passed descriptor takes the output whole: no pipe is made and nothing is split into lines.
+        var output: (read: Int32, write: Int32)?
+        var feed: (read: Int32, write: Int32)?
+        do {
+            let target: Int32
+            if let standardOutput {
+                target = standardOutput
+            } else {
+                let pipe = try Self.pipe()
+                owned += [pipe.read, pipe.write]
+                output = pipe
+                target = pipe.write
+            }
+            switch input {
+            case .pipe, .data:
+                let pipe = try Self.pipe()
+                owned += [pipe.read, pipe.write]
+                feed = pipe
+                _ = fcntl(pipe.write, F_SETNOSIGPIPE, 1)
+            case .null, .descriptor: break
+            }
+            pid = try state.withLock { state in
+                guard !state.cancelled else { throw CancellationError() }
+                guard !state.started else { throw POSIXError(.EINVAL) }
+                state.started = true
+                let pid = try spawn(output: target, errors: errors.write, input: feed?.read)
+                state.pid = pid
+                reaped.enter()
+                reaper?.track(self)
+                if case .pipe = input, let feed {
+                    _ = fcntl(feed.write, F_SETFL, fcntl(feed.write, F_GETFL) | O_NONBLOCK)
+                    state.input = feed.write
+                }
+                return pid
+            }
+        } catch {
+            for fd in owned { close(fd) }
+            throw error
+        }
+        if let output { close(output.write) }
+        close(errors.write)
+        if let feed {
+            close(feed.read)
+            if case .data(let bytes) = input {
+                _ = Self.write(bytes, to: feed.write)
+                close(feed.write)
+            }
+        }
+        collect(pid: pid, output: output?.read, errors: errors.read, onLine: onLine, onOutput: onOutput) { [self] in
+            reaper?.forget(self)
+            closeInput()
+            done($0)
+        }
+        return pid
+    }
+
     func cancel() {
         let pid = state.withLock { state -> pid_t? in
             state.cancelled = true
             guard let pid = state.pid else { return nil }
-            kill(-pid, SIGTERM)
+            signal(pid, SIGTERM)
             return pid
         }
         guard let pid else { return }
         DispatchQueue.global().asyncAfter(deadline: .now() + grace.timeInterval) { [self] in
-            state.withLock { if $0.pid == pid { kill(-pid, SIGKILL) } }
+            state.withLock { if $0.pid == pid { signal(pid, SIGKILL) } }
         }
     }
 
@@ -165,18 +262,21 @@ final class ChildProcess: Sendable {
 
     /// The group's SIGKILL now, for a shutdown that cannot wait for the grace period.
     fileprivate func killGroup() {
-        state.withLock { if let pid = $0.pid { kill(-pid, SIGKILL) } }
+        state.withLock { if let pid = $0.pid { signal(pid, SIGKILL) } }
     }
 
-    private func spawn(output: Int32, errors: Int32) throws -> pid_t {
+    /// Waits for the reap until `deadline`; true once the child is gone.
+    fileprivate func waitReaped(until deadline: DispatchTime) -> Bool { reaped.wait(timeout: deadline) == .success }
+
+    private func spawn(output: Int32, errors: Int32, input: Int32?) throws -> pid_t {
         var actions = posix_spawn_file_actions_t(bitPattern: 0)
         posix_spawn_file_actions_init(&actions)
         defer { posix_spawn_file_actions_destroy(&actions) }
         // A passed descriptor stays the caller's to close; one it reads shares its offset with the child.
-        if let standardInput {
-            posix_spawn_file_actions_adddup2(&actions, standardInput, 0)
-        } else {
-            posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+        switch (self.input, input) {
+        case (.descriptor(let fd), _): posix_spawn_file_actions_adddup2(&actions, fd, 0)
+        case (_, let fd?): posix_spawn_file_actions_adddup2(&actions, fd, 0)
+        default: posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
         }
         posix_spawn_file_actions_adddup2(&actions, output, 1)
         posix_spawn_file_actions_adddup2(&actions, errors, 2)
@@ -205,76 +305,77 @@ final class ChildProcess: Sendable {
     /// Reads both pipes and reaps the child from dispatch sources, so no thread waits for the run's whole life.
     private func collect(
         pid: pid_t, output: Int32?, errors: Int32,
-        onLine: (@Sendable (String) -> Void)?, onOutput: (@Sendable (Data) -> Bool)?
-    ) async -> DownloadProcessResult {
-        await withCheckedContinuation { continuation in
-            let queue = DispatchQueue(label: "tinykast.downloads.child", qos: .utility)
-            let collected = Collected(continuation, open: output == nil ? 2 : 3)
-            let quiet = limits.quiet.map { limit -> DispatchSourceTimer in
-                let timer = DispatchSource.makeTimerSource(queue: queue)
-                timer.schedule(deadline: .now() + limit.timeInterval)
-                timer.setEventHandler { [self] in expire() }
-                return timer
-            }
-            let deadline = limits.deadline.map { limit -> DispatchWorkItem in
-                let work = DispatchWorkItem { [self] in expire() }
-                queue.asyncAfter(deadline: .now() + limit.timeInterval, execute: work)
-                return work
-            }
-            let heard = { [limit = limits.quiet] in
-                if let limit { quiet?.schedule(deadline: .now() + limit.timeInterval) }
-            }
-            let ended = {
-                guard collected.close() else { return }
-                quiet?.cancel()
-                deadline?.cancel()
-            }
-            let lines = output.map { output in
-                Self.reader(output, queue: queue, ended: {
-                    if let rest = collected.rest() { onLine?(rest) }
-                    ended()
-                }, body: { chunk in
-                    heard()
-                    if let onOutput { return onOutput(chunk) }
-                    for line in collected.append(chunk, splitting: onLine != nil) { onLine?(line) }
-                    return true
-                })
-            }
-            let diagnostics = Self.reader(errors, queue: queue, ended: ended) { chunk in
+        onLine: (@Sendable (String) -> Void)?, onOutput: (@Sendable (Data) -> Bool)?,
+        done: @escaping @Sendable (ToolProcessResult) -> Void
+    ) {
+        let queue = DispatchQueue(label: "tinykast.child", qos: .utility)
+        let collected = Collected(done, open: output == nil ? 2 : 3)
+        let quiet = limits.quiet.map { limit -> DispatchSourceTimer in
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            timer.schedule(deadline: .now() + limit.timeInterval)
+            timer.setEventHandler { [self] in expire() }
+            return timer
+        }
+        let deadline = limits.deadline.map { limit -> DispatchWorkItem in
+            let work = DispatchWorkItem { [self] in expire() }
+            queue.asyncAfter(deadline: .now() + limit.timeInterval, execute: work)
+            return work
+        }
+        let heard = { [limit = limits.quiet] in
+            if let limit { quiet?.schedule(deadline: .now() + limit.timeInterval) }
+        }
+        let ended = {
+            guard collected.close() else { return }
+            quiet?.cancel()
+            deadline?.cancel()
+        }
+        let lines = output.map { output in
+            Self.reader(output, queue: queue, ended: {
+                if let rest = collected.rest() { onLine?(rest) }
+                ended()
+            }, body: { chunk in
                 heard()
-                collected.appendErrors(chunk)
+                if let onOutput { return onOutput(chunk) }
+                for line in collected.append(chunk, splitting: onLine != nil) { onLine?(line) }
                 return true
+            })
+        }
+        let diagnostics = Self.reader(errors, queue: queue, ended: ended) { chunk in
+            heard()
+            collected.appendErrors(chunk)
+            return true
+        }
+        let exit = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: queue)
+        let reap: @Sendable () -> Void = { [self] in
+            guard collected.markReaped() else { return }
+            // Helpers left behind would hold the pipes open; the group dies with its leader.
+            let raw = state.withLock { state -> Int32 in
+                signal(pid, SIGKILL)
+                var raw: Int32 = 0
+                while waitpid(pid, &raw, 0) == -1, errno == EINTR {}
+                state.pid = nil
+                return raw
             }
-            let exit = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: queue)
-            let reap: @Sendable () -> Void = { [self] in
-                guard collected.markReaped() else { return }
-                // Helpers left behind would hold the pipes open; the group dies with its leader.
-                let code = state.withLock { state -> Int32 in
-                    kill(-pid, SIGKILL)
-                    var raw: Int32 = 0
-                    while waitpid(pid, &raw, 0) == -1, errno == EINTR {}
-                    state.pid = nil
-                    return raw & 0x7F == 0 ? (raw >> 8) & 0xFF : 128 + (raw & 0x7F)
-                }
-                collected.exit(code)
-                exit.cancel()
-                // A helper that left the group keeps a pipe open; what it holds is not waited for.
-                queue.asyncAfter(deadline: .now() + .seconds(1)) {
-                    lines?.cancel()
-                    diagnostics.cancel()
-                }
+            reaped.leave()
+            let ended = raw & 0x7F
+            collected.exit(ended == 0 ? (raw >> 8) & 0xFF : 128 + ended, signal: ended == 0 ? nil : ended)
+            exit.cancel()
+            // A helper that left the group keeps a pipe open; what it holds is not waited for.
+            queue.asyncAfter(deadline: .now() + .seconds(1)) {
+                lines?.cancel()
+                diagnostics.cancel()
             }
-            exit.setEventHandler(handler: reap)
-            exit.setCancelHandler(handler: ended)
-            quiet?.activate()
-            lines?.activate()
-            diagnostics.activate()
-            exit.activate()
-            // A child gone before its source was armed is still seen: the wait leaves it to `reap`.
-            queue.async {
-                var info = siginfo_t()
-                if waitid(P_PID, id_t(pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0, info.si_pid == pid { reap() }
-            }
+        }
+        exit.setEventHandler(handler: reap)
+        exit.setCancelHandler(handler: ended)
+        quiet?.activate()
+        lines?.activate()
+        diagnostics.activate()
+        exit.activate()
+        // A child gone before its source was armed is still seen: the wait leaves it to `reap`.
+        queue.async {
+            var info = siginfo_t()
+            if waitid(P_PID, id_t(pid), &info, WEXITED | WNOHANG | WNOWAIT) == 0, info.si_pid == pid { reap() }
         }
     }
 
@@ -305,6 +406,22 @@ final class ChildProcess: Sendable {
         return source
     }
 
+    /// Every byte, retrying an interrupted write; a full non-blocking pipe stops it with false.
+    private static func write(_ data: Data, to fd: Int32) -> Bool {
+        data.withUnsafeBytes { bytes in
+            var sent = 0
+            while sent < bytes.count {
+                let count = Darwin.write(fd, bytes.baseAddress.map { $0 + sent }, bytes.count - sent)
+                if count > 0 {
+                    sent += count
+                } else if errno != EINTR {
+                    return false
+                }
+            }
+            return true
+        }
+    }
+
     /// Invalid UTF-8 from a tool becomes replacement characters rather than a dropped line.
     fileprivate static func text(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
 
@@ -316,10 +433,23 @@ final class ChildProcess: Sendable {
     }
 }
 
-struct DownloadProcessResult: Sendable, Equatable {
+/// How a tool ended: `status` is its exit code, or 128 plus the signal that ended it.
+struct ToolProcessResult: Sendable, Equatable {
     let status: Int32
     let output: String
     let errors: String
+    var signal: Int32?
+}
+
+/// A tool that exited non-zero; it reads as the last line the tool wrote to standard error.
+struct ToolProcessFailure: LocalizedError {
+    let result: ToolProcessResult
+
+    var errorDescription: String? {
+        result.errors.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty }
+            ?? String(localized: "Tool exited with status \(result.status).", table: "Tinykast")
+    }
 }
 
 /// The children one tool lookup started, so a shutdown can end every group before it returns.
@@ -335,9 +465,8 @@ final class ChildProcessReaper: Sendable {
         let children = live.withLock { Array($0.values) }
         guard !children.isEmpty else { return }
         for child in children { child.cancel() }
-        let deadline = ContinuousClock.now.advanced(by: grace)
-        while ContinuousClock.now < deadline, children.contains(where: { $0.pid != nil }) { usleep(2_000) }
-        for child in children { child.killGroup() }
+        let deadline = DispatchTime.now() + grace.timeInterval
+        for child in children where !child.waitReaped(until: deadline) { child.killGroup() }
     }
 }
 
@@ -352,16 +481,17 @@ private final class Collected: Sendable {
         var errors = OutputTail()
         var pending = Data()
         var status: Int32 = 0
+        var signal: Int32?
         var reaped = false
         /// The pipes that are read and the process: the run is over when each has ended.
         var open: Int
-        var continuation: CheckedContinuation<DownloadProcessResult, Never>?
+        var done: (@Sendable (ToolProcessResult) -> Void)?
     }
 
     private let state: Mutex<State>
 
-    init(_ continuation: CheckedContinuation<DownloadProcessResult, Never>, open: Int) {
-        state = Mutex(State(open: open, continuation: continuation))
+    init(_ done: @escaping @Sendable (ToolProcessResult) -> Void, open: Int) {
+        state = Mutex(State(open: open, done: done))
     }
 
     /// The whole lines `chunk` completes; yt-dlp redraws its progress with a bare CR, so CR ends one too.
@@ -396,19 +526,24 @@ private final class Collected: Sendable {
         }
     }
 
-    func exit(_ code: Int32) { state.withLock { $0.status = code } }
+    func exit(_ code: Int32, signal: Int32?) {
+        state.withLock {
+            $0.status = code
+            $0.signal = signal
+        }
+    }
 
     /// True when this was the last one, after the run's result went to its caller.
     func close() -> Bool {
-        let finished = state.withLock { state -> (CheckedContinuation<DownloadProcessResult, Never>, DownloadProcessResult)? in
+        let finished = state.withLock { state -> (@Sendable (ToolProcessResult) -> Void, ToolProcessResult)? in
             state.open -= 1
-            guard state.open == 0, let continuation = state.continuation else { return nil }
-            state.continuation = nil
-            return (continuation, DownloadProcessResult(
-                status: state.status, output: state.output.text, errors: state.errors.text))
+            guard state.open == 0, let done = state.done else { return nil }
+            state.done = nil
+            return (done, ToolProcessResult(
+                status: state.status, output: state.output.text, errors: state.errors.text, signal: state.signal))
         }
         guard let finished else { return false }
-        finished.0.resume(returning: finished.1)
+        finished.0(finished.1)
         return true
     }
 }

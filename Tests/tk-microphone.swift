@@ -352,7 +352,7 @@ struct TinykastMicrophoneModuleTests {
         #expect(audio.current == Self.loud && !module.isMuted)
         #expect(rig.messages.last == String(localized: "Microphone Unmuted", table: "Tinykast"))
         #expect(rig.scratch.defaults.data(forKey: MicrophoneMuteModule.restoreKey) == nil)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func theDictationKeyIsTakenOnlyWhileTheTapIsLive() async {
@@ -366,7 +366,7 @@ struct TinykastMicrophoneModuleTests {
         await rig.settle()
         #expect(remaps.calls == [true])
 
-        module.stop()
+        module.stop(reason: .disabled)
         #expect(remaps.calls == [true, false])
         #expect(rig.hub.subscriberCount == 0 && !rig.hub.isLive)
     }
@@ -399,7 +399,7 @@ struct TinykastMicrophoneModuleTests {
         await rig.settle()
         #expect(audio.current.map(\.isSilenced) == [true, true])
 
-        module.stop()
+        module.stop(reason: .disabled)
         await rig.settle()
         #expect(audio.current == Self.loud)
         #expect(!audio.state.withLock { $0.isListening })
@@ -413,7 +413,7 @@ struct TinykastMicrophoneModuleTests {
         await rig.settle()
         #expect(audio.current.map(\.isSilenced) == [true, true] && module.isMuted)
         #expect(rig.messages.isEmpty)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func aMicrophoneThatCannotBeMutedIsReported() async {
@@ -423,6 +423,6 @@ struct TinykastMicrophoneModuleTests {
         module.setMuted(true)
         await rig.settle()
         #expect(rig.messages == [String(localized: "Couldn't mute every microphone", table: "Tinykast")])
-        module.stop()
+        module.stop(reason: .disabled)
     }
 }

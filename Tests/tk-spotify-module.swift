@@ -57,18 +57,6 @@ struct SpotifyModuleTests {
         return status.withLock { $0 }
     }
 
-    @Test func theSwitchShipsOffAndAnOffSwitchBuildsNothing() throws {
-        let defaults = try ScratchDefaults("spotify-off")
-        let host = TinykastHost(addons: [SpotifyAddon.self], defaults: defaults.defaults)
-        host.start()
-        defer { host.stop() }
-
-        #expect(SpotifyAddon.switches.map(\.defaultEnabled) == [false])
-        #expect(host.slots.allSatisfy { $0.context.module == nil })
-        #expect(host.launcherCommands.isEmpty)
-        #expect(TinykastRegistry.addons.contains { $0 == SpotifyAddon.self })
-    }
-
     @Test func turningOffLeavesNoProcessSocketOrRegistration() async throws {
         let server = try await SoloistMockServer(greeting: [SpotifyFixture.authState, SpotifyFixture.playbackState()])
         let rig = try TinykastTapRig("spotify-module", switches: SpotifyAddon.switches)
@@ -85,7 +73,7 @@ struct SpotifyModuleTests {
         #expect(module.player.isConnected)
         #expect(rig.values.string(SpotifyAddon.statusKey).flatMap(SpotifyStatus.init(stored:))?.phase == .ready)
 
-        module.stop()
+        module.stop(reason: .disabled)
         #expect(module.supervisor.processID == nil)
         #expect(module.engine.processID == nil)
         #expect(!module.player.isRunning)
@@ -105,7 +93,7 @@ struct SpotifyModuleTests {
         let rig = try TinykastTapRig("spotify-idle", switches: SpotifyAddon.switches)
         let module = try module(rig, server: server)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         await settle { module.player.playback.isLoggedIn }
         #expect(!surface.isRegistered)
@@ -127,7 +115,7 @@ struct SpotifyModuleTests {
         let rig = try TinykastTapRig("spotify-nokey", switches: SpotifyAddon.switches)
         let module = try module(rig, server: server, key: nil)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         #expect(module.supervisor.phase == .failed(.needsKey))
         #expect(rig.values.string(SpotifyAddon.statusKey).flatMap(SpotifyStatus.init(stored:))?.phase == .needsKey)
@@ -150,11 +138,11 @@ struct SpotifyModuleTests {
                 directory: scratch.url("spotify"), engine: { engine }, apiKey: { key.value }, verify: { _ in },
                 sleep: { [sleeps] in try await sleeps.sleep($0) }, surface: surface, open: { _ in }))
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         #expect(module.supervisor.phase == .failed(.needsKey))
 
         key.value = "soloist-test-key"
-        rig.values.set(UUID().uuidString, for: SpotifyAddon.keyRevisionKey)
+        rig.values.signal(SpotifyAddon.keyChangedSignal)
         await settle { module.player.playback.isLoggedIn }
         #expect(scratch.text("setup-stdin") == "soloist-test-key")
     }
@@ -171,7 +159,7 @@ struct SpotifyModuleTests {
         let module = try module(rig, server: server)
         module.feedback = feedback
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         await settle { module.player.playback.isLoggedIn }
 
         await module.search("daft punk")
@@ -196,7 +184,7 @@ struct SpotifyModuleTests {
         let module = try module(rig, server: server, searchLogin: false, opened: opened)
         module.feedback = feedback
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         await settle { module.player.playback.isLoggedIn }
 
         module.run(.setUp)
@@ -223,7 +211,7 @@ struct SpotifyModuleTests {
         let module = try module(rig, server: server, searchLogin: false)
         module.feedback = feedback
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         await settle { module.player.playback.isLoggedIn }
 
         module.run(.setUp)
@@ -246,7 +234,7 @@ struct SpotifyModuleTests {
         let module = try module(rig, server: server)
         module.feedback = feedback
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         await settle { module.player.playback.isLoggedIn }
 
         #expect(module.open(try #require(URL(string: "tinykast://addons/spotify/search?q=daft%20punk"))))
@@ -263,7 +251,7 @@ struct SpotifyModuleTests {
         let clock = SpotifyBox(Date(timeIntervalSince1970: 59 * 86_400))
         let module = try module(rig, server: server, clock: clock)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         await settle { module.player.playback.isLoggedIn }
         let first = try #require(module.supervisor.processID)
 

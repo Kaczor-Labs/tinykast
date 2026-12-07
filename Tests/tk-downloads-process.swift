@@ -10,7 +10,7 @@ struct DownloadsProcessTests {
 
     /// A tool that starts a helper, names it, then waits on it, as yt-dlp waits on ffmpeg or aria2c.
     private struct ToolRun {
-        let run: Task<DownloadProcessResult, any Error>
+        let run: Task<ToolProcessResult, any Error>
         let helper: pid_t
 
         init(limits: ChildProcess.Limits = .none, reaper: ChildProcessReaper? = nil) async throws {
@@ -29,7 +29,7 @@ struct DownloadsProcessTests {
             executable: Self.shell, arguments: ["-c", "echo out; echo err >&2; exit 3"], environment: [:]
         ).run()
 
-        #expect(result == DownloadProcessResult(status: 3, output: "out\n", errors: "err\n"))
+        #expect(result == ToolProcessResult(status: 3, output: "out\n", errors: "err\n"))
     }
 
     @Test func aRunHandsOverEachLineAsItIsPrinted() async throws {
@@ -97,7 +97,7 @@ struct DownloadsProcessTests {
         let tool = scratch.url.appending(path: "yt-dlp")
         try Data("#!/bin/sh\n".utf8).write(to: tool)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
-        var lookup = DownloadToolLookup(directories: [scratch.url], home: scratch.url, environment: [:])
+        var lookup = ToolLocator(directories: [scratch.url], home: scratch.url, environment: [:])
         let asked = AsyncStream<String>.makeStream()
         lookup.locate = { name in
             asked.continuation.yield(name)
@@ -107,7 +107,7 @@ struct DownloadsProcessTests {
         #expect(lookup.find(.ytDlp) == tool)
         #expect(await lookup.resolve(.ffmpeg) == nil)
         #expect(await lookup.resolve(.ffmpeg) == nil)
-        #expect(await lookup.resolve(DownloadTool(name: "../yt-dlp", installCommand: "")) == nil)
+        #expect(await lookup.resolve(ExternalTool(name: "../yt-dlp", installCommand: "")) == nil)
         asked.continuation.finish()
         var names: [String] = []
         for await name in asked.stream { names.append(name) }

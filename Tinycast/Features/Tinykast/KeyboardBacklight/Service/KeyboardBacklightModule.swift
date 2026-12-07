@@ -17,7 +17,7 @@ final class KeyboardBacklightModule: TinykastModule {
 
     func start() { isRunning = true }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         isRunning = false
         askTask?.cancel()
         askTask = nil

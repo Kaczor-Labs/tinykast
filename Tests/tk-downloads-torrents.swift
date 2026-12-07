@@ -71,32 +71,6 @@ struct DownloadsTorrentTests {
     }
 
     @MainActor
-    private final class OpenProbeModule: TinykastModule {
-        let context: TinykastContext
-        var opened: [URL] = []
-        var accepts = true
-
-        init(_ context: TinykastContext) { self.context = context }
-
-        func start() {
-            context.handleOpenURL { [weak self] url in
-                self?.opened.append(url)
-                return self?.accepts ?? false
-            }
-        }
-
-        func stop() {}
-    }
-
-    private enum OpenProbeAddon: TinykastAddon {
-        static let title = "Probe"
-        static let switches = [TinykastSwitch(id: "openprobe.main", title: "Probe Links")]
-
-        static func switchID(opening url: URL) -> String? { url.scheme == "magnet" ? "openprobe.main" : nil }
-        static func makeModule(_ context: TinykastContext) -> (any TinykastModule)? { OpenProbeModule(context) }
-    }
-
-    @MainActor
     private final class LaunchServices {
         var current: [TorrentDefaultKind: String] = [.magnet: "com.example.other", .file: "com.example.other"]
         var changes: [String] = []
@@ -197,16 +171,6 @@ struct DownloadsTorrentTests {
         #expect(try String(contentsOf: arguments.configuration, encoding: .utf8) == arguments.configurationText)
     }
 
-    @Test func aLinkOrFileOpenedWithTheAppBelongsToTheTorrentsSwitch() throws {
-        let magnet = try #require(URL(string: Self.magnet))
-
-        #expect(DownloadsAddon.switchID(opening: magnet) == DownloadsModule.torrentsSwitchID)
-        #expect(DownloadsAddon.switchID(opening: URL(filePath: "/tmp/Disk.TORRENT")) == DownloadsModule.torrentsSwitchID)
-        #expect(DownloadsAddon.switchID(opening: URL(filePath: "/tmp/notes.txt")) == nil)
-        #expect(DownloadsAddon.switchID(opening: try #require(URL(string: "https://example.com/a.torrent"))) == nil)
-        #expect(DownloadsAddon.switchID(opening: try #require(URL(string: "tinykast://run/show-downloads"))) == nil)
-    }
-
     @Test func theAppDeclaresMagnetLinksAndTorrentFilesWithoutClaimingThem() throws {
         let info = try #require(Bundle.main.infoDictionary)
         let schemes = (info["CFBundleURLTypes"] as? [[String: Any]] ?? [])
@@ -237,27 +201,12 @@ struct DownloadsTorrentTests {
         #expect(host.slots[0].context.module == nil)
     }
 
-    @Test func theHostHandsAnOpenedLinkToTheAddonWhoseSwitchIsOn() throws {
-        let host = TinykastHost(addons: [OpenProbeAddon.self], defaults: world.defaults, feedback: world.replies)
-        let magnet = try #require(URL(string: Self.magnet))
-        host.start()
-        defer { host.stop() }
-
-        #expect(host.open(magnet, scheme: "tinykast"))
-        #expect(world.feedback.shown == ["Probe Links is off"])
-
-        host.switchStore.set("openprobe.main", on: true)
-        #expect(host.open(magnet, scheme: "tinykast"))
-        #expect(host.slots[0].context.module(OpenProbeModule.self)?.opened == [magnet])
-        #expect(world.feedback.shown == ["Probe Links is off"])
-    }
-
     @Test func anOpenedMagnetLinkStartsNothingUntilTheUserAgrees() async throws {
-        world.enable(DownloadsModule.switchID, DownloadsModule.torrentsSwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.torrentsSwitchID)
         let module = module()
         let magnet = try #require(URL(string: Self.magnet))
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         world.feedback.answer = false
         #expect(module.open(magnet))
@@ -274,10 +223,10 @@ struct DownloadsTorrentTests {
     }
 
     @Test func torrentCommandsDoNothingWhileTheirSwitchIsOff() throws {
-        world.enable(DownloadsModule.switchID)
+        world.enable(DownloadsAddon.switchID)
         let module = module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         world.clipboard = Self.magnet
 
         module.perform(.clipboard)
@@ -289,10 +238,10 @@ struct DownloadsTorrentTests {
     }
 
     @Test func aMagnetStartsOneBondedEngineAndCancelDownloadsEndsIt() async throws {
-        world.enable(DownloadsModule.switchID, DownloadsModule.torrentsSwitchID, DownloadsModule.bondingSwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.torrentsSwitchID, DownloadsAddon.bondingSwitchID)
         let module = module(interfaces: [Self.wifi, Self.iPhone])
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         #expect(module.torrents.isRunning)
         #expect(engine.starts.isEmpty)
 
@@ -323,10 +272,10 @@ struct DownloadsTorrentTests {
     }
 
     @Test func aFinishedTorrentIsSaidOnceAndTheEngineGoes() async throws {
-        world.enable(DownloadsModule.switchID, DownloadsModule.torrentsSwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.torrentsSwitchID)
         let module = module()
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         world.clipboard = Self.magnet
         module.perform(.clipboard)
         _ = await DownloadsTestSupport.value { module.torrents.jobs.first { $0.gid != nil } }
@@ -401,7 +350,7 @@ struct DownloadsTorrentTests {
 
     @Test func theDefaultTorrentAppIsTakenWithTheSwitchAndGivenBackWithIt() async {
         let services = LaunchServices()
-        let handler = TorrentDefaultHandler(defaults: world.defaults, system: services.system, report: { _ in })
+        let handler = TorrentDefaultHandler(values: world.context.values, system: services.system, report: { _ in })
 
         handler.follow(enabled: true)
         await handler.change?.value
@@ -416,7 +365,7 @@ struct DownloadsTorrentTests {
     @Test func withoutAria2cTheDefaultTorrentAppIsLeftAlone() async {
         let services = LaunchServices()
         services.hasAria2c = false
-        let handler = TorrentDefaultHandler(defaults: world.defaults, system: services.system, report: { _ in })
+        let handler = TorrentDefaultHandler(values: world.context.values, system: services.system, report: { _ in })
 
         handler.follow(enabled: true)
         await handler.change?.value
@@ -532,10 +481,10 @@ struct DownloadsTorrentTests {
         let folder = Folder(world.downloads)
         var environment = world.environment(torrents: engine.environment(downloads: world.downloads))
         environment.downloads = { folder.url }
-        world.enable(DownloadsModule.switchID, DownloadsModule.torrentsSwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.torrentsSwitchID)
         let module = DownloadsModule(context: world.context, environment: environment, pill: pill)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         folder.url = world.scratch.url.appending(path: "Moved", directoryHint: .isDirectory)
         world.clipboard = Self.magnet
@@ -553,23 +502,9 @@ struct DownloadsTorrentTests {
         #expect(await pill.nextResult() == .init(text: "Saved Disk Image", tone: .success, files: [file]))
     }
 
-    @Test func anEnabledAddonThatDeclinesALinkIsNotCalledOff() throws {
-        let host = TinykastHost(addons: [OpenProbeAddon.self], defaults: world.defaults, feedback: world.replies)
-        let magnet = try #require(URL(string: Self.magnet))
-        host.start()
-        defer { host.stop() }
-        host.switchStore.set("openprobe.main", on: true)
-        host.slots[0].context.module(OpenProbeModule.self)?.accepts = false
-
-        #expect(host.open(magnet, scheme: "tinykast"))
-
-        #expect(host.slots[0].context.module(OpenProbeModule.self)?.opened == [magnet])
-        #expect(world.feedback.shown.isEmpty)
-    }
-
     @Test func theDefaultAppCheckFindsAnAria2cOnlyTheLoginShellKnows() async throws {
         let elsewhere = try world.tool("aria2c", "exit 0")
-        var tools = DownloadToolLookup(
+        var tools = ToolLocator(
             directories: [world.scratch.url.appending(path: "empty")], home: world.scratch.url, environment: [:])
         tools.locate = { $0 == "aria2c" ? elsewhere : nil }
 

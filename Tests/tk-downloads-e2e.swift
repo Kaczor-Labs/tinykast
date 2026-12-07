@@ -10,12 +10,12 @@ struct DownloadsE2ETests {
     /// Downloads its source over HTTP and saves it under the name the link ends in.
     private struct FetchRunner: DownloadRunner {
         let kind = "fetch"
-        let tools: [DownloadTool] = []
+        let tools: [ExternalTool] = []
 
         func run(_ job: DownloadJob, context: DownloadRunContext) async throws -> URL? {
             let url = try #require(URL(string: job.source))
             let data = try await DownloadsE2ETests.fetch(url)
-            return try JobOutput.publish(
+            return try FilePublisher.publish(
                 data, in: context.destination, stem: url.deletingPathExtension().lastPathComponent,
                 suffix: "." + url.pathExtension)
         }
@@ -195,12 +195,12 @@ struct DownloadsE2ETests {
         let world = try DownloadsWorld("e2e")
         let clip = try await Self.clip(in: world)
         let server = try await LocalHTTPServer.start(["/clip.mp4": .init(type: "video/mp4", body: clip)])
-        world.enable(DownloadsModule.switchID, DownloadsModule.aria2SwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.aria2SwitchID)
         let pill = RecordingPill()
         let module = DownloadsModule(
             context: world.context, environment: world.environment(tools: world.installedTools), pill: pill)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let queue = try await world.queue(module)
 
         world.clipboard = server.url("/clip.mp4").absoluteString
@@ -221,12 +221,12 @@ struct DownloadsE2ETests {
         let world = try DownloadsWorld("e2e")
         let server = try await LocalHTTPServer.start(["/slow.mp4": .init(type: "video/mp4", trickles: true)])
         let marker = "127.0.0.1:\(server.port)"
-        world.enable(DownloadsModule.switchID)
+        world.enable(DownloadsAddon.switchID)
         let pill = RecordingPill()
         let module = DownloadsModule(
             context: world.context, environment: world.environment(tools: world.installedTools), pill: pill)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let queue = try await world.queue(module)
 
         world.clipboard = server.url("/slow.mp4").absoluteString
@@ -250,11 +250,11 @@ struct DownloadsE2ETests {
         let world = try DownloadsWorld("e2e")
         let server = try await LocalHTTPServer.start(["/slow.mp4": .init(type: "video/mp4", trickles: true)])
         let marker = "127.0.0.1:\(server.port)"
-        world.enable(DownloadsModule.switchID, DownloadsModule.aria2SwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.aria2SwitchID)
         let module = DownloadsModule(
             context: world.context, environment: world.environment(tools: world.installedTools), pill: RecordingPill())
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let queue = try await world.queue(module)
 
         world.clipboard = server.url("/slow.mp4").absoluteString
@@ -282,11 +282,11 @@ struct DownloadsE2ETests {
         let server = try await LocalHTTPServer.start(["/talk.mp3": .init(type: "audio/mpeg", body: tone)])
         let notes = world.scratch.url.appending(path: "Notes", directoryHint: .isDirectory)
         world.defaults.set(notes.path, forKey: DistillNotes.folderKey)
-        world.enable(DownloadsModule.switchID, DownloadsModule.distillSwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.distillSwitchID)
         let module = DownloadsModule(
             context: world.context, environment: world.environment(tools: world.installedTools), pill: RecordingPill())
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let queue = try await world.queue(module, .distill)
 
         world.clipboard = server.url("/talk.mp3").absoluteString
@@ -312,11 +312,11 @@ struct DownloadsE2ETests {
         let world = try DownloadsWorld("e2e")
         let tone = try await Self.media("talk.mp3", in: world, ["-f", "lavfi", "-i", "sine=frequency=440:duration=1"])
         let server = try await LocalHTTPServer.start(["/talk.mp3": .init(type: "audio/mpeg", body: tone)])
-        world.enable(DownloadsModule.switchID, DownloadsModule.distillSwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.distillSwitchID)
         let module = DownloadsModule(
             context: world.context, environment: world.environment(tools: world.installedTools), pill: RecordingPill())
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let queue = try await world.queue(module, .distill)
 
         world.clipboard = server.url("/talk.mp3").absoluteString

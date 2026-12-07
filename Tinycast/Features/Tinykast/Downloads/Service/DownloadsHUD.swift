@@ -6,13 +6,6 @@ nonisolated enum DownloadsPillContent: Equatable, Sendable {
     case result(DownloadsPillModel.Result)
 }
 
-/// The Downloads pill as the module sees it; a suite records what would be shown.
-@MainActor
-protocol DownloadsPillPresenting: AnyObject {
-    func show(_ content: DownloadsPillContent)
-    func dismiss()
-}
-
 /// Mirrors both queues and the torrents onto the Downloads pill while the module runs.
 @MainActor
 final class DownloadsHUD {
@@ -20,7 +13,7 @@ final class DownloadsHUD {
     private let distill: DownloadsQueueController
     private let torrents: TorrentManager
     private let bonding: BondingState
-    private let pill: (any DownloadsPillPresenting)?
+    private let pill: (any TinykastPillPresenting<DownloadsPillContent>)?
     private let message: @MainActor (String, DialogTone) -> Void
     private var model = DownloadsPillModel()
     private var shown: DownloadsPillModel.Progress?
@@ -28,7 +21,7 @@ final class DownloadsHUD {
 
     init(
         downloads: DownloadsQueueController, distill: DownloadsQueueController, torrents: TorrentManager,
-        bonding: BondingState, pill: (any DownloadsPillPresenting)?,
+        bonding: BondingState, pill: (any TinykastPillPresenting<DownloadsPillContent>)?,
         message: @escaping @MainActor (String, DialogTone) -> Void
     ) {
         self.downloads = downloads

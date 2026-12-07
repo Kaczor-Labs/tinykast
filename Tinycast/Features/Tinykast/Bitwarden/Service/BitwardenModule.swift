@@ -5,10 +5,6 @@ import Observation
 @MainActor
 @Observable
 final class BitwardenModule: TinykastModule {
-    static let switchID = "bitwarden.enabled"
-    static let pickerSlug = "bitwarden-search"
-    static let lockSlug = "bitwarden-lock"
-    static let setupSlug = "bitwarden-setup"
 
     private(set) var state: BitwardenState
     private(set) var results: [BitwardenItemSummary] = []
@@ -50,13 +46,13 @@ final class BitwardenModule: TinykastModule {
     @ObservationIgnored private(set) var codeSource: BitwardenCodeSource?
     /// Bumped whenever a prompt starts or ends, so a late check can never answer a newer prompt.
     @ObservationIgnored private var repromptToken = 0
-    @ObservationIgnored private var clipboard = ClipboardClearPolicy()
-    @ObservationIgnored private var clearTimer: Task<Void, Never>?
+    @ObservationIgnored private let lease: BitwardenClipboardLease
     @ObservationIgnored private var monitor: BitwardenLockMonitor?
 
     init(context: TinykastContext, system: BitwardenSystem, policy: BitwardenLockPolicy = BitwardenLockPolicy()) {
         self.context = context
         self.system = system
+        lease = BitwardenClipboardLease(context: context, system: system)
         state = BitwardenState(policy: policy)
     }
 
@@ -71,7 +67,6 @@ final class BitwardenModule: TinykastModule {
         if picker == nil, let makeWindow = context.services.makeWindow {
             picker = BitwardenPicker(module: self, makeWindow: makeWindow)
         }
-        context.onTermination { [weak self] in await self?.lockForQuit() }
         monitor = BitwardenLockMonitor(centers: system.notificationCenters()) { [weak self] in self?.handle($0) }
         switch system.prepare() {
         case .success(let setup):
@@ -83,10 +78,10 @@ final class BitwardenModule: TinykastModule {
     }
 
     /// Switch off: wiped at once; the folder is given up after the trailing `bw lock`.
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         guard started else { return }
         started = false
-        send(.lock(.switchOff))
+        send(.lock(reason == .terminating ? .quit : .switchOff))
         monitor?.stop()
         monitor = nil
         timer?.cancel()
@@ -100,7 +95,7 @@ final class BitwardenModule: TinykastModule {
         }
     }
 
-    func lockForQuit() async {
+    func prepareForTermination() async {
         send(.lock(.quit))
         await lastLock?.value
     }
@@ -137,18 +132,7 @@ final class BitwardenModule: TinykastModule {
     func showCode(itemID: String) { request(BitwardenRequest(itemID: itemID, action: .showCode)) }
 
     /// The shown code and the seconds it has left, made from the seed in RAM on every call.
-    func codeReading(at date: Date) -> BitwardenCodeReading? { codeSource.flatMap { Self.reading($0, at: date) } }
-
-    private static func reading(_ source: BitwardenCodeSource, at date: Date) -> BitwardenCodeReading? {
-        switch source {
-        case .seed(let uri):
-            return BitwardenCodeReading(
-                code: TOTPGenerator.code(uri, at: date), remaining: TOTPGenerator.remaining(period: uri.period, at: date))
-        case .fetched(let code, let until):
-            let left = until.timeIntervalSince(date)
-            return left > 0 ? BitwardenCodeReading(code: code, remaining: Int(left.rounded(.up))) : nil
-        }
-    }
+    func codeReading(at date: Date) -> BitwardenCodeReading? { codeSource?.reading(at: date) }
 
     func cancelReprompt() { endReprompt() }
 
@@ -343,7 +327,7 @@ final class BitwardenModule: TinykastModule {
     /// One code for a copy; the seed it came from is zeroed before this returns.
     static func copyReading(_ source: BitwardenCodeSource, at date: Date) -> BitwardenCodeReading? {
         defer { source.wipe() }
-        return reading(source, at: date)
+        return source.reading(at: date)
     }
 
     private func isCurrent(_ generation: Int) -> Bool { state.generation == generation && state.hasSession }
@@ -353,42 +337,11 @@ final class BitwardenModule: TinykastModule {
     }
 
     private func copySecret(_ text: String, message: String) {
-        let board = system.pasteboard()
-        guard let changeCount = SecretPasteboard.copy(text, to: board, services: context.services) else {
+        guard lease.copy(text) else {
             return context.feedback.message(String(localized: "Could not copy to the clipboard.", table: "Tinykast"), .danger)
-        }
-        clearTimer?.cancel()
-        clearTimer = nil
-        let seconds = ClipboardClearPolicy.seconds(stored: context.values.string(ClipboardClearPolicy.settingKey))
-        if let deadline = clipboard.arm(changeCount: changeCount, now: system.now(), seconds: seconds) {
-            let sleep = system.sleep
-            clearTimer = Task { [weak self] in
-                do {
-                    try await sleep(deadline)
-                } catch {
-                    return
-                }
-                self?.clearClipboard(force: false)
-            }
         }
         context.feedback.message(message, .success)
         picker?.close()
-    }
-
-    /// Clears only while the board still holds our copy; a newer copy by any app is left alone.
-    private func clearClipboard(force: Bool) {
-        defer {
-            if clipboard.armed == nil {
-                clearTimer?.cancel()
-                clearTimer = nil
-            }
-        }
-        guard clipboard.armed != nil else { return }
-        let board = system.pasteboard()
-        guard clipboard.shouldClear(changeCount: board.changeCount, now: system.now(), force: force) else { return }
-        context.services.prepareClipboardWrite()
-        board.clearContents()
-        context.services.didWriteClipboard(board.changeCount)
     }
 
     private func dropCode() {
@@ -423,9 +376,7 @@ final class BitwardenModule: TinykastModule {
         dropCode()
         endReprompt()
         showsSetup = false
-        clearClipboard(force: true)
-        clearTimer?.cancel()
-        clearTimer = nil
+        lease.end()
         timer?.cancel()
         timer = nil
         picker?.close()
@@ -541,39 +492,5 @@ final class BitwardenModule: TinykastModule {
         let status = BitwardenStatus(
             state: state.status, bwVersion: version, lastError: state.lastError, updatedAt: context.now())
         for (key, value) in status.published { context.values.set(value, for: key) }
-    }
-}
-
-/// What the picker asked for one item; the item's UUID is the only handle `bw` is given.
-struct BitwardenRequest: Sendable, Equatable {
-    enum Action: Sendable, Equatable {
-        case copy(BitwardenField)
-        case showCode
-    }
-
-    let itemID: String
-    let action: Action
-
-    var field: BitwardenField {
-        switch action {
-        case .copy(let field): field
-        case .showCode: .totp
-        }
-    }
-}
-
-/// A code as the picker shows it: never the seed it came from.
-struct BitwardenCodeReading: Sendable, Equatable {
-    let code: String
-    let remaining: Int
-}
-
-/// Where the shown code comes from: the seed in RAM, or one code `bw get totp` made.
-enum BitwardenCodeSource {
-    case seed(OTPAuthURI)
-    case fetched(code: String, until: Date)
-
-    func wipe() {
-        if case .seed(let uri) = self { uri.secret.wipe() }
     }
 }

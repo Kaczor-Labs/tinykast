@@ -1,7 +1,9 @@
+import OSLog
 import SwiftUI
 
 /// One direction's ranked list: its order, what is connected and which device is in use.
 struct AudioPriorityRows: View {
+    private static let logger = Logger(subsystem: TinykastIdentity.bundleID, category: "Audio")
     let context: TinykastContext
     let direction: AudioPriorityDevice.Direction
     /// Nil until the first read, so no device shows as disconnected before anything is known.
@@ -48,7 +50,10 @@ struct AudioPriorityRows: View {
                 guard let snapshot = try? await transport.snapshot() else { continue }
                 inventory = snapshot
             }
-        } catch {}
+        } catch is CancellationError {
+        } catch {
+            Self.logger.error("Audio device changes stopped: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func move(_ uid: String, by offset: Int) {

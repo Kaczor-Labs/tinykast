@@ -5,7 +5,7 @@ extension DownloadsModule {
     var rows: [DownloadsList.Row] {
         DownloadsList.rows(
             downloads: downloads.queue?.jobs ?? [],
-            distill: context.isEnabled(Self.distillSwitchID) ? distill.queue?.jobs ?? [] : [],
+            distill: context.isEnabled(DownloadsAddon.distillSwitchID) ? distill.queue?.jobs ?? [] : [],
             torrents: torrents.jobs)
     }
 

@@ -41,7 +41,7 @@ struct TailnetPumpTests {
         let result = try await child.run()
         close(pipe.write)
 
-        #expect(result == DownloadProcessResult(status: 3, output: "", errors: "err"))
+        #expect(result == ToolProcessResult(status: 3, output: "", errors: "err"))
         #expect(await Self.drain(pipe.read) == Data("out".utf8))
     }
 

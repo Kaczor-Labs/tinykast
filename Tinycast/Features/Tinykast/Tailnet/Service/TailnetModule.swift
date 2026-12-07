@@ -1,5 +1,5 @@
-import Foundation
 import Observation
+import SwiftUI
 
 /// Owns the send queue and the receiver, each while its own switch is on; idle, Send holds nothing.
 @MainActor
@@ -11,17 +11,13 @@ final class TailnetModule: TinykastModule {
     /// Asks which device gets the files; nil when the user closed the picker.
     typealias Pick = @MainActor (_ peers: [TailnetPeer], _ fileCount: Int) async -> TailnetPeer?
 
-    nonisolated static let sendSwitchID = "tailnetSend"
-    nonisolated static let receiveSwitchID = "tailnetReceive"
-    nonisolated static let cancelSlug = "tailnet-cancel-transfer"
-    nonisolated static let revealSlug = "tailnet-reveal-last-received"
-
     let context: TinykastContext
     private let system: TailnetSystem
     private let receive: TailnetReceiveSystem
     private let sender: TailnetSender
     private let receiver: TailnetReceiver
-    private let pill: TailnetPill?
+    private let pill: TinykastHUDPill<TailnetPillContent>?
+    private let buttons: TailnetPillButtons
     private let picker: TailnetPicker?
     private let pick: Pick
     private var preparing: Task<Void, Never>?
@@ -30,20 +26,35 @@ final class TailnetModule: TinykastModule {
     private(set) var isSendActive = false
     private(set) var isReceiveActive = false
     private var valuesToken: UUID?
-    private var retryToken: String?
+    private var retryToken: UUID?
     private var receiveFolder: String?
 
     /// `pill` and `pick` stand in for the app's own in a suite; nil asks the host for them.
     init(
         context: TinykastContext, system: TailnetSystem, receive: TailnetReceiveSystem,
-        pill: (any TailnetPillPresenting)? = nil, pick: Pick? = nil
+        pill: (any TinykastPillPresenting<TailnetPillContent>)? = nil, pick: Pick? = nil
     ) {
         self.context = context
         self.system = system
         self.receive = receive
-        let own = pill == nil ? context.services.makeHUD.map {
-            TailnetPill(presenter: $0(TailnetPill.resultDwell, .tailnet))
-        } : nil
+        let buttons = TailnetPillButtons()
+        self.buttons = buttons
+        let render: @MainActor (TailnetPillContent) -> TinykastPillFace = { content in
+            TinykastPillFace(
+                view: AnyView(TailnetPillView(
+                    content: content, cancel: { buttons.cancel() },
+                    reveal: { urls in
+                        receive.reveal(urls)
+                        buttons.dismiss()
+                    },
+                    open: { url in
+                        receive.open(url)
+                        buttons.dismiss()
+                    })),
+                dwells: !content.isRunning, interactive: content.takesClicks)
+        }
+        let own = pill == nil ? context.services.hud?.pill(dwell: TailnetPillButtons.resultDwell, render: render) : nil
+        buttons.dismiss = { [weak own] in own?.dismiss() }
         self.pill = own
         let picker = pick == nil ? TailnetPicker(makeWindow: context.services.makeWindow) : nil
         self.picker = picker
@@ -51,10 +62,8 @@ final class TailnetModule: TinykastModule {
         sender = TailnetSender(system: system, pill: pill ?? own)
         let values = context.values
         receiver = TailnetReceiver(system: receive, pill: pill ?? own, feedback: context.feedback) {
-            DownloadsFolders.downloads(chosen: values.string(TailnetAddon.receiveFolderKey), fallback: receive.downloads)
+            FilePublisher.destination(chosen: values.string(TailnetAddon.receiveFolderKey), fallback: receive.downloads)
         }
-        own?.reveal = { receive.reveal($0) }
-        own?.open = { receive.open($0) }
     }
 
     var isSending: Bool { sender.isSending }
@@ -62,20 +71,23 @@ final class TailnetModule: TinykastModule {
     func start() {
         guard !running else { return }
         running = true
-        pill?.cancel = { [weak self] in self?.cancel() }
+        buttons.cancel = { [weak self] in self?.cancel() }
         sender.onChange = { [weak self] in self?.publishAvailability() }
         receiver.onReceived = { [weak self] in self?.publishAvailability() }
         receiver.isPillBusy = { [weak self] in self?.sender.isSending == true }
         receiver.onStatus = { [weak self] in self?.context.values.set($0?.stored, for: TailnetAddon.receiveStatusKey) }
-        context.onTermination { [system, receive] in
-            system.terminateAll()
-            receive.terminateAll()
-        }
         follow()
     }
 
+    func prepareForTermination() async {
+        system.terminateAll()
+        receive.terminateAll()
+    }
+
+    func switchesChanged() { follow() }
+
     /// Ends every child's process group before it returns, so a quit or a switch leaves no orphan.
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         guard running else { return }
         running = false
         stopSend()
@@ -176,30 +188,14 @@ final class TailnetModule: TinykastModule {
     }
 
     private func selectionFailed(_ error: any Error) {
-        switch error {
-        case is CancellationError:
-            return
-        case let failure as TinykastFinderStatus.Failure where failure == .refused:
-            let open = String(localized: "Open System Settings", table: "Tinykast")
-            let title = String(localized: "Allow Automation access for Finder.", table: "Tinykast")
-            Task { [context, system] in
-                if await context.feedback.confirm(title, nil, open) { system.openAutomationSettings() }
-            }
-        case let failure as TinykastFinderStatus.Failure where failure == .timedOut:
-            context.feedback.message(String(localized: "Finder did not answer.", table: "Tinykast"), .danger)
-        default:
-            context.feedback.message(String(localized: "Unavailable", table: "Tinykast"), .danger)
-        }
+        TinykastFinder.reportFailure(error, feedback: context.feedback, openSettings: system.openAutomationSettings)
     }
 
     /// Each half follows its own switch, so one going off never stops the other.
     private func follow() {
         guard running else { return }
-        let enabled = withObservationTracking {
-            (send: context.isEnabled(Self.sendSwitchID), receive: context.isEnabled(Self.receiveSwitchID))
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in self?.follow() }
-        }
+        let enabled = (
+            send: context.isEnabled(TailnetAddon.sendSwitchID), receive: context.isEnabled(TailnetAddon.receiveSwitchID))
         let wasReceiving = isReceiveActive
         if enabled.send != isSendActive {
             isSendActive = enabled.send
@@ -215,30 +211,25 @@ final class TailnetModule: TinykastModule {
     }
 
     private func startReceive() {
-        retryToken = context.values.string(TailnetAddon.retryTokenKey)
         receiveFolder = context.values.string(TailnetAddon.receiveFolderKey)
         valuesToken = context.values.observe { [weak self] in self?.valuesChanged() }
+        retryToken = context.values.onSignal(TailnetAddon.retrySignal) { [weak self] in self?.receiver.nudge() }
         receiver.start()
     }
 
     /// Ends the waiter or mover before it returns; Send and its transfer are not touched.
     private func stopReceive() {
-        if let valuesToken { context.values.removeObserver(valuesToken) }
-        valuesToken = nil
+        for token in [valuesToken, retryToken].compactMap(\.self) { context.values.removeObserver(token) }
+        (valuesToken, retryToken) = (nil, nil)
         receiver.stop()
     }
 
-    /// Settings runs in another process: its new folder or Try Again token arrives in the values.
+    /// Settings runs in another process: its new folder arrives in the values.
     private func valuesChanged() {
         let folder = context.values.string(TailnetAddon.receiveFolderKey)
-        if folder != receiveFolder {
-            receiveFolder = folder
-            receiver.folderChanged()
-        }
-        let token = context.values.string(TailnetAddon.retryTokenKey)
-        guard token != retryToken else { return }
-        retryToken = token
-        receiver.nudge()
+        guard folder != receiveFolder else { return }
+        receiveFolder = folder
+        receiver.folderChanged()
     }
 
     private func stopSend() {
@@ -251,8 +242,8 @@ final class TailnetModule: TinykastModule {
 
     /// Cancel and Reveal are listed only while there is something for them; a shortcut still answers.
     private func publishAvailability() {
-        var unavailable: Set<String> = sender.isSending ? [] : [TinykastCommand.idPrefix + Self.cancelSlug]
-        if isReceiveActive, receiver.lastReceived.isEmpty { unavailable.insert(TinykastCommand.idPrefix + Self.revealSlug) }
+        var unavailable: Set<String> = sender.isSending ? [] : [TinykastCommand.idPrefix + TailnetAddon.cancelSlug]
+        if isReceiveActive, receiver.lastReceived.isEmpty { unavailable.insert(TinykastCommand.idPrefix + TailnetAddon.revealSlug) }
         context.setUnavailable(unavailable)
     }
 }
