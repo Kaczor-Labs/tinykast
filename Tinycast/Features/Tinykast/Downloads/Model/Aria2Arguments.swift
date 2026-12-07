@@ -24,9 +24,14 @@ nonisolated struct Aria2Arguments: Equatable, Sendable {
         """
     }
 
+    /// What aria2c prints once its RPC port listens; `--disable-ipv6` leaves the IPv4 line only.
+    static func listeningLine(port: Int) -> String { "RPC: listening on TCP port \(port)" }
+
     var arguments: [String] {
         [
-            "--conf-path=\(configuration.path)", "--daemon=false", "--quiet=true", "--enable-rpc=true",
+            // Notices only, without colour or readouts: the line that says the RPC port listens is the readiness signal.
+            "--conf-path=\(configuration.path)", "--daemon=false", "--console-log-level=notice", "--enable-color=false",
+            "--summary-interval=0", "--show-console-readout=false", "--enable-rpc=true",
             "--rpc-listen-port=\(port)", "--rpc-listen-all=false",
             "--rpc-allow-origin-all=false", "--rpc-max-request-size=32M", "--disable-ipv6=true",
             "--stop-with-process=\(parent)",

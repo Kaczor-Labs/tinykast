@@ -245,11 +245,11 @@ struct DownloadsDistillTests {
         try Data("<p>Old</p>".utf8).write(to: old)
         world.defaults.set(notes.path, forKey: DistillNotes.folderKey)
         world.defaults.set(true, forKey: DistillNotes.convertKey)
-        world.enable(DownloadsModule.switchID, DownloadsModule.distillSwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.distillSwitchID)
         let pill = RecordingPill()
         let module = DownloadsModule(context: world.context, environment: world.environment(), pill: pill)
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let queue = try await world.queue(module, .distill)
         let nothing = "No Links Waiting for Distill"
 
@@ -275,10 +275,10 @@ struct DownloadsDistillTests {
     }
 
     @Test func distillHoldsLinksUntilRunAndRefusesAPrivateOne() async throws {
-        world.enable(DownloadsModule.switchID, DownloadsModule.distillSwitchID)
+        world.enable(DownloadsAddon.switchID, DownloadsAddon.distillSwitchID)
         let module = DownloadsModule(context: world.context, environment: world.environment(), pill: RecordingPill())
         module.start()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let queue = try await world.queue(module, .distill)
         let router = "http://\(DownloadsTestSupport.ipv4(192, 168, 1, 1))/router"
         world.clipboard = router

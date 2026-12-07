@@ -29,7 +29,7 @@ final class MusicBlockModule: TinykastModule {
             { [weak self] in self?.launched($0) }, { [weak self] in self?.heard($0, state: $1) })
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         guard let tapToken else { return }
         context.unsubscribe(tapToken)
         self.tapToken = nil

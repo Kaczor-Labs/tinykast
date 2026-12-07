@@ -13,14 +13,13 @@ struct TailnetPublisher: Sendable {
     /// The name held another file than the one that was checked; it was moved back out.
     struct Swapped: Error {}
 
-    static let quarantineName = "com.apple.quarantine"
     private static let unsafeBits = S_IXUSR | S_IXGRP | S_IXOTH | S_ISUID | S_ISGID | S_ISVTX
     private static let chunk = 1 << 16
 
     var exclusiveRename: @Sendable (String, String) -> Int32 = { renamex_np($0, $1, UInt32(RENAME_EXCL)) }
     /// Writes the mark on a descriptor; false where the volume keeps no extended attributes.
     var setMark: @Sendable (Int32, [UInt8]) -> Bool = { descriptor, value in
-        fsetxattr(descriptor, TailnetPublisher.quarantineName, value, value.count, 0, 0) == 0
+        fsetxattr(descriptor, FilePublisher.quarantineName, value, value.count, 0, 0) == 0
     }
     var sync: @Sendable (Int32) -> Int32 = { fsync($0) }
     var owner = getuid()
@@ -47,7 +46,7 @@ struct TailnetPublisher: Sendable {
         guard stat(folder.path, &destination) == 0 else { throw Self.failure() }
         // Asked up front: a volume without exclusive rename may not answer the rename with `EXDEV`.
         guard destination.st_dev == info.st_dev else { return try copy(descriptor, of: staged, to: name, in: folder) }
-        let marked = Self.mark(on: descriptor) != nil || setMark(descriptor, Self.ownMark())
+        let marked = FilePublisher.quarantineMark(on: descriptor) != nil || setMark(descriptor, FilePublisher.quarantineMark())
         do {
             let target = try rename(staged, to: name, in: folder)
             try confirm(target, holds: info, movingBackTo: staged)
@@ -59,7 +58,7 @@ struct TailnetPublisher: Sendable {
 
     private func rename(_ file: URL, to name: String, in folder: URL) throws -> URL {
         let dot = name.lastIndex(of: ".").flatMap { $0 == name.startIndex ? nil : $0 } ?? name.endIndex
-        return try JobOutput.publish(
+        return try FilePublisher.publish(
             file, in: folder, stem: String(name[..<dot]), suffix: String(name[dot...]), exclusiveRename: exclusiveRename)
     }
 
@@ -84,7 +83,7 @@ struct TailnetPublisher: Sendable {
             if !isPublished { unlink(partial.path) }
         }
         try Self.transfer(from: source, to: copy)
-        let marked = setMark(copy, Self.mark(on: source) ?? Self.ownMark())
+        let marked = setMark(copy, FilePublisher.quarantineMark(on: source) ?? FilePublisher.quarantineMark())
         // Synced after the mark, so the file never takes its name before the mark is on disk.
         guard sync(copy) == 0 else { throw Self.failure() }
         var info = stat()
@@ -115,17 +114,6 @@ struct TailnetPublisher: Sendable {
             }
             offset += off_t(count)
         }
-    }
-
-    private static func mark(on descriptor: Int32) -> [UInt8]? {
-        var buffer = [UInt8](repeating: 0, count: 256)
-        let count = fgetxattr(descriptor, quarantineName, &buffer, buffer.count, 0, 0)
-        return count > 0 ? Array(buffer[..<count]) : nil
-    }
-
-    /// The mark a browser leaves, so Gatekeeper treats the file like any download.
-    private static func ownMark() -> [UInt8] {
-        Array(String(format: "0083;%08x;Tinykast;", Int(time(nil))).utf8)
     }
 
     private static func failure() -> POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }

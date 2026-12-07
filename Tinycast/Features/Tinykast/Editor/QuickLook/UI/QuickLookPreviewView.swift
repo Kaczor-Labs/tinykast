@@ -119,12 +119,13 @@ final class QuickLookPreviewView: NSView {
             if let markdown {
                 let text = storage.mutableString
                 for index in markdown.lines.indices {
-                    let look = EditorMarkdownStyler.style(at: index, in: markdown, text: text, isRevealed: false)
+                    let look = EditorMarkdownStyler.style(
+                        at: index, in: markdown, text: text, isRevealed: false, typography: .standard)
                     storage.setAttributes(look.base, range: markdown.lines[index].range)
                     for run in look.runs { storage.addAttributes(run.attributes, range: run.range) }
                 }
             } else {
-                storage.setAttributes(EditorMarkdownStyler.plain, range: whole)
+                storage.setAttributes(EditorTypography.standard.plainLook, range: whole)
             }
             storage.endEditing()
         }

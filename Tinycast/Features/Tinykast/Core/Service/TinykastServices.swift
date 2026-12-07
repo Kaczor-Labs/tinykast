@@ -1,11 +1,5 @@
 import Foundation
 
-/// One place above the message pill per add-on that shows a pill of its own.
-enum TinykastHUDSlot: Int, CaseIterable, Sendable {
-    case downloads = 1
-    case tailnet
-}
-
 /// App services an add-on borrows through its context; inert where no app runs, as in a suite.
 @MainActor
 struct TinykastServices {
@@ -19,7 +13,9 @@ struct TinykastServices {
     var transcribe: @MainActor @Sendable (URL) async throws -> String = { _ in
         throw TinykastTranscribeError.unavailable
     }
-    /// A pill of the add-on's own in the slot it names, so it replaces no message and no other pill.
-    var makeHUD: (@MainActor (_ dwell: TimeInterval, _ slot: TinykastHUDSlot) -> HUDPresenter)?
+    /// The gap the app's window commands keep, read when asked so a change in Settings counts at once.
+    var windowGap: @MainActor () -> CGFloat = { 0 }
+    /// The pills above the message pill; nil where no app draws, as in a suite.
+    var hud: TinykastHUDStack?
     var makeWindow: (@MainActor (_ title: String, _ size: CGSize, _ autosaveName: String) -> AppWindowController)?
 }

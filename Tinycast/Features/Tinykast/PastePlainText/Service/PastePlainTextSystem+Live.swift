@@ -13,10 +13,7 @@ extension PastePlainTextSystem {
         makeBoard: { GeneralPlainPasteBoard() },
         postCommandV: { Paster.postCommandV() },
         ensureAccessibility: { Permissions.ensureAccessibility() },
-        modifiersHeld: {
-            !CGEventSource.flagsState(.combinedSessionState)
-                .isDisjoint(with: [.maskCommand, .maskAlternate, .maskShift, .maskControl])
-        },
+        whenModifiersUp: { cap, work in ModifierRelease(cap: cap, work: work) },
         pressMatchStyle: { pressNativeMatchStyle() },
         now: { .now },
         after: { delay, work in
@@ -27,6 +24,60 @@ extension PastePlainTextSystem {
             }
         }
     )
+}
+
+/// Heard from the keyboard's own flag changes rather than polled; the cap covers a release it missed.
+@MainActor
+final class ModifierRelease: @MainActor PlainPasteTimer {
+    private var work: (@MainActor () -> Void)?
+    private var monitors: [Any] = []
+    private var cap: Task<Void, Never>?
+
+    init(cap: Duration, held: Bool = ModifierRelease.isHeld(), work: @escaping @MainActor () -> Void) {
+        self.work = work
+        guard held else {
+            fire()
+            return
+        }
+        let global = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            guard Self.isUp(event) else { return }
+            MainActor.assumeIsolated { self?.fire() }
+        }
+        // A global monitor never hears keys pressed while this app is frontmost.
+        let local = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            if Self.isUp(event) { MainActor.assumeIsolated { self?.fire() } }
+            return event
+        }
+        monitors = [global, local].compactMap { $0 }
+        self.cap = Task { [weak self] in
+            try? await Task.sleep(for: cap)
+            guard !Task.isCancelled else { return }
+            self?.fire()
+        }
+    }
+
+    func cancel() {
+        work = nil
+        for monitor in monitors { NSEvent.removeMonitor(monitor) }
+        monitors = []
+        cap?.cancel()
+        cap = nil
+    }
+
+    static func isHeld() -> Bool {
+        !CGEventSource.flagsState(.combinedSessionState).isDisjoint(
+            with: [.maskCommand, .maskAlternate, .maskShift, .maskControl])
+    }
+
+    private nonisolated static func isUp(_ event: NSEvent) -> Bool {
+        event.modifierFlags.isDisjoint(with: [.command, .option, .shift, .control])
+    }
+
+    private func fire() {
+        let work = work
+        cancel()
+        work?()
+    }
 }
 
 @MainActor

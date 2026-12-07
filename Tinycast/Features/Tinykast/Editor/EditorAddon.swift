@@ -4,7 +4,8 @@ import SwiftUI
 enum EditorAddon: TinykastAddon {
     static let switchID = "editor"
     static let notesSwitchID = "editor.notes"
-    static let title = String(localized: "Editor", table: "Tinykast")
+    static let section = TinykastSection.editor
+    nonisolated static let searchKeywords = ["editor", "text file", "notes folder"]
 
     static let switches = [
         TinykastSwitch(
@@ -41,6 +42,9 @@ enum EditorAddon: TinykastAddon {
         TinykastSettingsRow(switchID: switchID) { _ in AnyView(EditorDefaultAppRow()) },
         TinykastSettingsRow(switchID: notesSwitchID) { AnyView(EditorSettingsView(context: $0)) }
     ]
+
+    /// Every file the app is asked to open that no earlier add-on claimed.
+    static func claim(_ url: URL) -> String? { url.isFileURL ? switchID : nil }
 
     static func makeModule(_ context: TinykastContext) -> (any TinykastModule)? {
         EditorModule(context: context)

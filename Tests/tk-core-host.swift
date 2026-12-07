@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -9,15 +10,30 @@ struct TinykastHostTests {
         let context: TinykastContext
         private(set) var events: [String] = []
         var runs = 0
+        private(set) var opened: [URL] = []
+        var accepts = true
 
         init(_ context: TinykastContext) { self.context = context }
 
         func start() { events.append("start") }
-        func stop() { events.append("stop") }
+        func stop(reason: TinykastStopReason) { events.append("stop \(reason)") }
+        func switchesChanged() { events.append("switches") }
+
+        func open(_ url: URL) -> Bool {
+            opened.append(url)
+            return accepts
+        }
+
+        func focusExisting() -> Bool {
+            events.append("focus")
+            return true
+        }
+
+        func prepareForTermination() async { events.append("quit") }
     }
 
     private enum ProbeAddon: TinykastAddon {
-        static let title = "Probe"
+        static let section = TinykastSection.commands
         static let switches = [
             TinykastSwitch(id: "probe.main", title: "Main"),
             TinykastSwitch(id: "probe.extra", title: "Extra", dependencies: ["probe.main"])
@@ -31,11 +47,16 @@ struct TinykastHostTests {
             }
         ]
 
+        static func claim(_ url: URL) -> String? {
+            let own = url.isFileURL ? url.pathExtension == "md" : url.pathComponents.dropFirst().first == "probe"
+            return own ? "probe.main" : nil
+        }
+
         static func makeModule(_ context: TinykastContext) -> (any TinykastModule)? { ProbeModule(context) }
     }
 
     private enum PlainAddon: TinykastAddon {
-        static let title = "Plain"
+        static let section = TinykastSection.commands
         static let switches = [TinykastSwitch(id: "plain.main", title: "Plain", defaultEnabled: true)]
         static let commands = [
             TinykastCommand(slug: "plain-run", name: "Run Plain", symbol: "bolt", switchID: "plain.main") { _ in }
@@ -43,10 +64,10 @@ struct TinykastHostTests {
     }
 
     private enum ClaimAddon: TinykastAddon {
-        static let title = "Claim"
+        static let section = TinykastSection.downloads
         static let switches = [TinykastSwitch(id: "claim.main", title: "Claimed Files")]
 
-        static func switchID(opening url: URL) -> String? { url.pathExtension == "torrent" ? "claim.main" : nil }
+        static func claim(_ url: URL) -> String? { url.pathExtension == "torrent" ? "claim.main" : nil }
     }
 
     private final class Messages {
@@ -78,10 +99,10 @@ struct TinykastHostTests {
         #expect(module.events == ["start"])
 
         host.switchStore.set("probe.extra", on: true)
-        #expect(module.events == ["start"])
+        #expect(module.events == ["start", "switches"])
 
         host.switchStore.set("probe.main", on: false)
-        #expect(module.events == ["start", "stop"])
+        #expect(module.events == ["start", "switches", "stop disabled"])
         #expect(probe.module == nil)
     }
 
@@ -94,7 +115,7 @@ struct TinykastHostTests {
         let module = try runningModule()
         host.stop()
 
-        #expect(module.events == ["start", "stop"])
+        #expect(module.events == ["start", "stop terminating"])
         #expect(host.launcherCommands.isEmpty)
         #expect(!host.run(entryID: "command:tk-probe-run"))
     }
@@ -161,13 +182,8 @@ struct TinykastHostTests {
     }
 
     @Test func aLinkReachesModulesOnlyInsideTheAddonCorner() throws {
-        var opened: [URL] = []
         host.start()
         host.switchStore.set("probe.main", on: true)
-        probe.handleLinks {
-            opened.append($0)
-            return true
-        }
         let addon = try #require(URL(string: "tinykast://addons/probe/open?x=1"))
         let stock = try #require(URL(string: "tinykast://command/tk-probe-run"))
         let foreign = try #require(URL(string: "other://addons/probe"))
@@ -175,7 +191,7 @@ struct TinykastHostTests {
         #expect(host.open(addon, scheme: "tinykast"))
         #expect(!host.open(stock, scheme: "tinykast"))
         #expect(!host.open(foreign, scheme: "tinykast"))
-        #expect(opened == [addon])
+        #expect(try runningModule().opened == [addon])
         #expect(messages.shown.isEmpty)
     }
 
@@ -187,57 +203,53 @@ struct TinykastHostTests {
         #expect(messages.shown == ["No add-on opens this link"])
     }
 
-    @Test func aFileReachesTheModuleThatHandlesFiles() throws {
-        var opened: [URL] = []
+    @Test func aClaimedLinkTheModuleDeclinesIsReportedAndStillConsumed() throws {
         host.start()
         host.switchStore.set("probe.main", on: true)
-        probe.handleFiles {
-            opened += $0
-            return true
-        }
+        let module = try runningModule()
+        module.accepts = false
+        let url = try #require(URL(string: "tinykast://addons/probe/unknown"))
+
+        #expect(host.open(url, scheme: "tinykast"))
+        #expect(module.opened == [url])
+        #expect(messages.shown == ["No add-on opens this link"])
+    }
+
+    @Test func aFileReachesTheModuleThatClaimsIt() throws {
+        host.start()
+        host.switchStore.set("probe.main", on: true)
         let file = URL(fileURLWithPath: "/tmp/notes/a.md")
 
         #expect(host.open(file, scheme: "tinykast"))
-        #expect(opened == [file])
+        #expect(try runningModule().opened == [file])
         #expect(messages.shown.isEmpty)
     }
 
-    @Test func aFileNoModuleHandlesSaysTheEditorIsOffAndIsStillConsumed() {
+    @Test func aFileNoAddonClaimsIsReportedAndStillConsumed() {
         host.start()
         host.switchStore.set("probe.main", on: true)
 
-        #expect(host.open(URL(fileURLWithPath: "/tmp/notes/a.md"), scheme: "tinykast"))
-        #expect(messages.shown == ["Editor is off"])
+        #expect(host.open(URL(fileURLWithPath: "/tmp/notes/a.txt"), scheme: "tinykast"))
+        #expect(messages.shown == ["No add-on opens this link"])
     }
 
-    @Test func aFileAnAddonDeclaredNeverReachesTheFileHandler() {
+    @Test func aFileClaimedByAnOffSwitchSaysSoAndReachesNoOtherModule() throws {
         var feedback = TinykastFeedback()
         feedback.message = { [messages] text, _ in messages.shown.append(text) }
         let host = TinykastHost(
             addons: [ProbeAddon.self, ClaimAddon.self], defaults: scratch.defaults, feedback: feedback)
-        var opened: [URL] = []
         host.start()
         host.switchStore.set("probe.main", on: true)
-        host.slots[0].context.handleFiles {
-            opened += $0
-            return true
-        }
 
         #expect(host.open(URL(fileURLWithPath: "/tmp/a.torrent"), scheme: "tinykast"))
-        #expect(opened.isEmpty)
+        #expect(try #require(host.slots[0].context.module(ProbeModule.self)).opened.isEmpty)
         #expect(messages.shown == ["Claimed Files is off"])
     }
 
-    @Test func aStoppedModuleNoLongerTakesFilesFocusOrTheQuit() async {
-        var asked: [String] = []
+    @Test func aStoppedModuleNoLongerTakesFilesFocusOrTheQuit() async throws {
         host.start()
         host.switchStore.set("probe.main", on: true)
-        probe.handleFiles { _ in true }
-        probe.onFocusExisting {
-            asked.append("focus")
-            return true
-        }
-        probe.onTermination { asked.append("quit") }
+        let module = try runningModule()
 
         #expect(host.focusExisting())
         await host.prepareForTermination()
@@ -245,30 +257,34 @@ struct TinykastHostTests {
 
         #expect(!host.focusExisting())
         await host.prepareForTermination()
-        #expect(asked == ["focus", "quit"])
-        #expect(probe.openFiles == nil)
+        #expect(host.open(URL(fileURLWithPath: "/tmp/notes/a.md"), scheme: "tinykast"))
+        #expect(module.events == ["start", "focus", "quit", "stop disabled"])
+        #expect(module.opened.isEmpty)
+        #expect(messages.shown == ["Main is off"])
     }
 
     @Test func theEditorTakesAFileTheAppWasAskedToOpen() async throws {
         let rig = try EditorModuleRig("editor-dispatch")
         let path = try rig.files.write("doc.md", "# Title")
 
-        #expect(rig.context.openFiles?([URL(fileURLWithPath: path)]) == true)
+        #expect(rig.module.open(URL(fileURLWithPath: path)))
         await rig.module.quiesce()
 
         #expect(rig.module.controllers.map(\.session.path) == [path])
     }
+}
 
-    @Test func theRegistryDeclaresEverySwitchAndCommandOnce() {
-        let addons = TinykastRegistry.addons
-        let switches = addons.flatMap { $0.switches }.map(\.id)
-        let commands = addons.flatMap { $0.commands }
-        #expect(Set(switches).count == switches.count)
-        #expect(Set(commands.map(\.id)).count == commands.count)
-        for addon in addons {
-            let own = Set(addon.switches.map(\.id))
-            #expect(addon.commands.allSatisfy { own.contains($0.switchID) })
-            #expect(addon.settings.allSatisfy { own.contains($0.switchID) })
-        }
+@MainActor
+struct TinykastRetirementTests {
+    @Test func aFadeNobodyReportsStillLetsThePresenterGoAtTheBound() async {
+        let clock = TinykastTestClock()
+        let retirement = TinykastRetirement(holding: NSObject(), sleep: { try await clock.pause() }) { false }
+        let expiry = retirement.expiry
+        #expect(retirement.isHolding)
+
+        clock.tick()
+        await expiry?.value
+
+        #expect(!retirement.isHolding)
     }
 }

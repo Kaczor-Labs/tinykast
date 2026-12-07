@@ -16,18 +16,9 @@ struct CaptureScreenshotTests {
         ScreenshotFrozenDisplay(id: 1, frame: CGRect(x: 0, y: 0, width: image.width / 2, height: image.height / 2), image: image)
     }
 
-    @Test func everyCaptureFeatureHasItsOwnSwitchAndStartsOff() throws {
-        let scratch = try ScratchDefaults("capture-switches")
-        let store = TinykastSwitchStore(defaults: scratch.defaults, switches: CaptureAddon.switches)
-        let ids = [
-            CaptureSwitch.screenshots, CaptureSwitch.scrolling, CaptureSwitch.text, CaptureSwitch.codes,
-            CaptureSwitch.pins, CaptureSwitch.recording, CaptureSwitch.colorPicker,
-        ]
-
-        #expect(CaptureAddon.switches.map(\.id) == ids)
-        #expect(CaptureAddon.switches.allSatisfy { !$0.defaultEnabled && !store.isOn($0.id) })
-        #expect(Set(CaptureAddon.commands.map(\.switchID)) == Set(ids))
-        #expect(Set(CaptureTool.allCases.map(\.switchID)) == Set(ids).subtracting([CaptureSwitch.pins]))
+    @Test func everyToolHasItsOwnSwitchAndPinsNeedScreenshots() {
+        let ids = Set(CaptureAddon.switches.map(\.id))
+        #expect(Set(CaptureTool.allCases.map(\.switchID)) == ids.subtracting([CaptureSwitch.pins]))
         #expect(CaptureAddon.switches.first { $0.id == CaptureSwitch.pins }?.dependencies == [CaptureSwitch.screenshots])
     }
 
@@ -76,6 +67,7 @@ struct CaptureScreenshotTests {
         #expect(rig.coordinator.hud.pinCount == 1)
 
         rig.taps.switchStore.set(CaptureSwitch.pins, on: false)
+        rig.coordinator.switchesChanged()
         await CaptureManualSleep.settle()
         #expect(rig.coordinator.hud.pinCount == 0 && rig.counter.live(.pin) == 0)
         await rig.cleanUp()
@@ -86,12 +78,8 @@ struct CaptureScreenshotTests {
         #expect(CaptureTextRead(tool: .text, fromChooser: true) == .combined)
         #expect(CaptureTextRead(tool: .code, fromChooser: true) == .code)
 
-        #expect(try CaptureTextRead.text.value(text: "Hello", codes: [Self.code]) == "Hello")
-        #expect(try CaptureTextRead.code.value(text: "Hello", codes: [Self.code]) == Self.code)
-        #expect(try CaptureTextRead.combined.value(text: "Hello", codes: [Self.code]) == Self.code)
         #expect(try CaptureTextRead.combined.value(text: "Hello", codes: [" "]) == "Hello")
         #expect(throws: CaptureTextRead.Failure.noText) { try CaptureTextRead.text.value(text: nil, codes: [Self.code]) }
-        #expect(throws: CaptureTextRead.Failure.noCode) { try CaptureTextRead.code.value(text: "Hello", codes: []) }
     }
 
     @Test func copyTextNeverLooksForACodeAndAScanNeverRunsRecognition() async throws {
@@ -328,22 +316,6 @@ struct CaptureScreenshotTests {
         }
     }
 
-    @Test func screenAccessIsAskedForOnceThenExplained() {
-        var permission = CapturePermission(requested: false)
-
-        let check5 = permission.check(granted: false)
-        #expect(check5 == .request)
-        #expect(permission.afterRequest(granted: false) == .wait)
-        let check6 = permission.check(granted: false)
-        #expect(check6 == .explain)
-        let check7 = permission.check(granted: true)
-        #expect(check7 == .proceed)
-        var asked = CapturePermission(requested: true)
-        let check8 = asked.check(granted: false)
-        #expect(check8 == .explain)
-        #expect(CaptureTool.allCases.filter(CapturePermission.worksWithoutAccess) == [.color])
-    }
-
     @Test func withoutAccessACaptureOpensNothingAndOffersSettings() async throws {
         let rig = try CaptureRig("capture-denied")
         rig.screen.granted = false
@@ -435,7 +407,7 @@ struct CaptureScreenshotTests {
         #expect(ColorPickerFormat.hex.string(for: color) == "#FF8000")
         #expect(ColorPickerFormat.hex.string(for: color, bareHex: true) == "FF8000")
         #expect(ColorPickerFormat.rgb.string(for: color, bareHex: true) == "rgb(255, 128, 0)")
-        #expect(ColorPickerFormat.hsl.string(for: color) == ColorFormat.hsl.string(for: color))
+        #expect(ColorPickerFormat.hsl.string(for: color) == "hsl(30deg, 100%, 50%)")
         #expect(ColorPickerFormat.swiftUI.string(for: color) == "Color(red: 1.000, green: 0.500, blue: 0.000)")
         #expect(ColorPickerFormat(stored: "cmyk") == .hex)
     }

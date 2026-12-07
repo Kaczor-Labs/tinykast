@@ -290,11 +290,12 @@ final class SpotifySleeps {
     private(set) var asked: [Duration] = []
     /// How many sleeps return at once; a later one lasts until its task is cancelled.
     var immediate = Int.max
+    private let never = TinykastTestClock()
 
     func sleep(_ duration: Duration) async throws {
         asked.append(duration)
         try Task.checkCancellation()
-        if asked.count > immediate { try await Task.sleep(for: .seconds(86_400)) }
+        if asked.count > immediate { try await never.pause() }
         await Task.yield()
     }
 }
@@ -321,20 +322,20 @@ final class SpotifyFakeSurface: SpotifyNowPlayingSurface {
 enum SpotifyFixture {
     static let authState = #"{"type":"auth_state","logged_in":true,"is_active":true,"device_name":"Tinykast"}"#
 
-    static func entity(_ title: String, uri: String = "spotify:track:one", durationMS: Int = 210_000) -> String {
+    static func entity(_ title: String) -> String {
         """
-        {"uri":"\(uri)","entity_type":"track","decorations":{"identity":{"name":"\(title)"},\
+        {"uri":"spotify:track:one","entity_type":"track","decorations":{"identity":{"name":"\(title)"},\
         "parent":{"entity":{"uri":"spotify:album:a","decorations":{"identity":{"name":"Album"}}}},\
         "creators":[{"entity":{"decorations":{"identity":{"name":"First"}}}},\
         {"entity":{"decorations":{"identity":{"name":"Second"}}}}],\
-        "playback":{"duration_ms":\(durationMS),"content_ratings":[]}}}
+        "playback":{"duration_ms":210000,"content_ratings":[]}}}
         """
     }
 
-    static func playbackState(_ title: String = "My Song", status: String = "playing", volume: Int = 65) -> String {
+    static func playbackState(_ title: String = "My Song") -> String {
         """
-        {"type":"playback_state","status":"\(status)","item":\(entity(title)),\
-        "position":{"position_ms":45000,"timestamp_ms":1000000,"speed":1.0},"volume":\(volume),\
+        {"type":"playback_state","status":"playing","item":\(entity(title)),\
+        "position":{"position_ms":45000,"timestamp_ms":1000000,"speed":1.0},"volume":65,\
         "is_active":true,"options":{"shuffle":false,"repeat":"off"}}
         """
     }

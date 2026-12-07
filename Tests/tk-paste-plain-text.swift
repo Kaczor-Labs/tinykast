@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -107,7 +108,11 @@ struct PastePlainTextTests {
                     desk.module?.paste()
                 },
                 ensureAccessibility: { desk.trusted },
-                modifiersHeld: { false },
+                whenModifiersUp: { _, work in
+                    let timer = Timer(due: desk.now, work: work)
+                    desk.timers.append(timer)
+                    return timer
+                },
                 pressMatchStyle: { false },
                 now: { desk.now },
                 after: { delay, work in
@@ -143,7 +148,7 @@ struct PastePlainTextTests {
             desk.fireAll(cap: 1)
         }
         #expect(!desk.shortcutBound)
-        module.stop()
+        module.stop(reason: .disabled)
         #expect(desk.shortcutBound)
         #expect(desk.board.items == Self.styled)
     }
@@ -164,5 +169,19 @@ struct PastePlainTextTests {
             types: ["public.file-url", "public.utf8-plain-text"], string: { "/tmp/a" }, rtf: { nil }, rtfd: { nil },
             html: { nil })
         #expect(files == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func aReleaseWhileThisAppIsFrontmostEndsTheWait() async throws {
+        let (fired, done) = AsyncStream<Void>.makeStream()
+        let release = ModifierRelease(cap: .seconds(3_600), held: true) { done.finish() }
+        defer { release.cancel() }
+        let event = try #require(NSEvent.keyEvent(
+            with: .flagsChanged, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55))
+
+        NSApp.postEvent(event, atStart: false)
+
+        for await _ in fired {}
     }
 }

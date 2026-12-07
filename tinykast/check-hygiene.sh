@@ -6,8 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-UPSTREAM_URL="https://github.com/abue-ammar/tinycast.git"
-UPSTREAM_REPOSITORY="abue-ammar/tinycast"
+source tinykast/constants.sh
 HOOKS="tinykast/upstream-hooks.txt"
 OWNED='^(tinykast/|Tinycast/Features/Tinykast/|Tests/tk-[^/]+\.swift$|\.github/workflows/(sync-upstream|tinykast-ci)\.yml$)'
 

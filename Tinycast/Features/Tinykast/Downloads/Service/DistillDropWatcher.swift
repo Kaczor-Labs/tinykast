@@ -6,23 +6,23 @@ import Foundation
 final class DistillDropWatcher {
     typealias Sleep = @Sendable (TimeInterval) async throws -> Void
 
-    private let defaults: UserDefaults
+    private let values: TinykastValueStore
     private let now: @MainActor () -> Date
     private let sleep: Sleep
     private let distill: DownloadsQueueController
     private(set) var folder: URL?
     private var stream: FileSystemWatcher?
-    private var observer: NotificationToken?
+    private var observer: UUID?
     private var recheck: Task<Void, Never>?
     private var scan: Task<Void, Never>?
     private var seen: [String: DistillDrop.Sighting] = [:]
     private var existing: [String: UInt64]?
 
     init(
-        defaults: UserDefaults, now: @escaping @MainActor () -> Date, distill: DownloadsQueueController,
+        values: TinykastValueStore, now: @escaping @MainActor () -> Date, distill: DownloadsQueueController,
         sleep: @escaping Sleep = { try await Task.sleep(for: .seconds($0)) }
     ) {
-        self.defaults = defaults
+        self.values = values
         self.now = now
         self.sleep = sleep
         self.distill = distill
@@ -30,15 +30,12 @@ final class DistillDropWatcher {
 
     func start() {
         guard observer == nil else { return }
-        observer = NotificationToken(NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification, object: defaults, queue: nil
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.follow() }
-        }, center: .default)
+        observer = values.observe { [weak self] in self?.follow() }
         follow()
     }
 
     func stop() {
+        if let observer { values.removeObserver(observer) }
         observer = nil
         watch(nil)
     }
@@ -72,14 +69,11 @@ final class DistillDropWatcher {
         }
     }
 
-    /// A change Settings made in its own process, which posts no notification here.
-    func refresh() { follow() }
-
-    /// Any change in the suite lands here; only a new folder, or the option going off, restarts the watch.
+    /// Any value change, either process's; only a new folder, or the option going off, restarts the watch.
     private func follow() {
         // A change queued just before stop arrives after it, and must not start the watch again.
         guard observer != nil else { return }
-        let wanted = DistillNotes.dropFolder(in: defaults)
+        let wanted = DistillNotes.dropFolder(in: values)
         if let queue = distill.queue {
             for id in DistillDrop.orphans(queue.jobs, kind: DistillRunner.kind, folder: wanted) { queue.cancel(id) }
         }
@@ -102,7 +96,7 @@ final class DistillDropWatcher {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in self?.rescan() }
         }
-        // Unwatched, the folder stays unset so the next change in the suite tries again.
+        // Unwatched, the folder stays unset so the next value change tries again.
         guard stream != nil else {
             folder = nil
             return

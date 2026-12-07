@@ -4,7 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-UPSTREAM_URL="${TINYKAST_UPSTREAM_URL:-https://github.com/abue-ammar/tinycast.git}"
+source tinykast/constants.sh
+UPSTREAM_URL="${TINYKAST_UPSTREAM_URL:-$UPSTREAM_URL}"
 BRANCH="sync/upstream-main"
 PR_TITLE="Sync upstream main into custom"
 ISSUE_TITLE="Upstream sync needs a hand"

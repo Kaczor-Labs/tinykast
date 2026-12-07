@@ -1,12 +1,5 @@
 import Foundation
 
-/// The Tailnet pill as the sender sees it; a suite records what would be shown.
-@MainActor
-protocol TailnetPillPresenting: AnyObject {
-    func show(_ content: TailnetPillContent)
-    func dismiss()
-}
-
 /// Sends a plan's items in turn: a file as its child's standard input, a folder streamed as a zip.
 @MainActor
 final class TailnetSender {
@@ -33,14 +26,14 @@ final class TailnetSender {
     /// Runs when a send starts or ends.
     var onChange: @MainActor () -> Void = {}
     private let system: TailnetSystem
-    private let pill: (any TailnetPillPresenting)?
+    private let pill: (any TinykastPillPresenting<TailnetPillContent>)?
     private var run: Task<Void, Never>?
     private var operation = UUID()
     private var shown: TailnetPillContent?
     private var watch = TailnetStallWatch(now: 0)
     private var stalled = false
 
-    init(system: TailnetSystem, pill: (any TailnetPillPresenting)?) {
+    init(system: TailnetSystem, pill: (any TinykastPillPresenting<TailnetPillContent>)?) {
         self.system = system
         self.pill = pill
     }

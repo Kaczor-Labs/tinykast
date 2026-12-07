@@ -46,7 +46,7 @@ struct HideCommandMTests {
         await rig.settle()
         #expect(desk.hidden == [42])
 
-        module.stop()
+        module.stop(reason: .disabled)
         #expect(rig.hub.subscriberCount == 0 && !rig.hub.isLive)
     }
 
@@ -129,7 +129,7 @@ struct ShowDesktopTests {
         await rig.settle()
         #expect(dock.toggles == 1)
 
-        module.stop()
+        module.stop(reason: .disabled)
         #expect(rig.hub.subscriberCount == 0 && !rig.hub.isLive)
     }
 
@@ -143,7 +143,7 @@ struct ShowDesktopTests {
         center.post(name: Notification.Name(ShowDesktopPolicy.standardFunctionKeysChanged), object: nil)
         await rig.settle()
         #expect(try rig.press(ShowDesktopPolicy.functionKeyCode) == .pass)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func f3StaysMissionControlsWhenTheDockCallIsMissing() {
@@ -152,7 +152,7 @@ struct ShowDesktopTests {
         #expect(rig.hub.subscriberCount == 0 && rig.sessions.isEmpty)
         #expect(
             rig.messages == [String(localized: "Show Desktop isn't available on this macOS", table: "Tinykast")])
-        module.stop()
+        module.stop(reason: .disabled)
     }
 }
 
@@ -205,7 +205,7 @@ struct QuitProtectionTests {
         #expect(desk.terminated == [42] && desk.replayed.isEmpty)
         module.update()
         #expect(desk.terminated == [42])
-        module.stop()
+        module.stop(reason: .disabled)
         #expect(rig.hub.subscriberCount == 0 && !rig.hub.isLive)
     }
 
@@ -218,7 +218,7 @@ struct QuitProtectionTests {
         clock.now += 2
         module.update()
         #expect(desk.terminated.isEmpty && desk.replayed.isEmpty)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func twoPressesQuitInDoublePressMode() async throws {
@@ -233,7 +233,7 @@ struct QuitProtectionTests {
         #expect(try rig.press(12, flags: .maskCommand) == .swallow)
         await rig.settle()
         #expect(desk.terminated == [42])
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func anAppThatPassesKeysOnGetsTheKeyBackInsteadOfAQuitRequest() async throws {
@@ -242,7 +242,7 @@ struct QuitProtectionTests {
         #expect(try await holdCommandQ() == .swallow)
         #expect(desk.terminated.isEmpty)
         #expect(desk.replayed == [42])
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func aRefusedQuitRequestFallsBackToTheKey() async throws {
@@ -250,7 +250,7 @@ struct QuitProtectionTests {
         module.start()
         _ = try await holdCommandQ()
         #expect(desk.terminated == [42] && desk.replayed == [42])
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
     @Test func finderIsNeverHeldBackOrQuit() async throws {
@@ -258,17 +258,15 @@ struct QuitProtectionTests {
         module.start()
         #expect(try await holdCommandQ() == .pass)
         #expect(desk.terminated.isEmpty && desk.replayed.isEmpty)
-        module.stop()
+        module.stop(reason: .disabled)
     }
 
-    @Test func everyKeyForwardingAppAndSteamIsReplayed() {
-        #expect(TinykastKeyForwarding.bundleIdentifiers.count == 27)
-        let replayed = TinykastKeyForwarding.bundleIdentifiers.union([TinykastKeyForwarding.steamBundleIdentifier])
+    @Test func aRemoteScreenAndSteamGetTheKeyBackAndOtherAppsQuit() {
+        let replayed = ["com.valvesoftware.steam", "com.apple.ScreenSharing", "com.microsoft.rdc.macos", "com.utmapp.UTM"]
         for bundleID in replayed {
             #expect(QuitProtectionPolicy.route(bundleIdentifier: bundleID) == .replay, "\(bundleID)")
         }
         #expect(QuitProtectionPolicy.route(bundleIdentifier: "com.apple.Safari") == .terminate)
-        #expect(!QuitProtectionPolicy.protects(bundleIdentifier: "com.apple.finder"))
         #expect(QuitProtectionPolicy.protects(bundleIdentifier: "com.apple.Safari"))
     }
 

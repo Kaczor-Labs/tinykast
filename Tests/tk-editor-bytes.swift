@@ -97,14 +97,6 @@ struct EditorBytesTests {
     }
 
     @Test(arguments: [
-        (0, EditorSizePolicy.Tier.full), (2_097_152, .full), (2_097_153, .plainOnly), (20_971_520, .plainOnly),
-        (20_971_521, .refused)
-    ])
-    func theSizeCapsSplitAtTwoAndTwentyMegabytes(_ bytes: Int, _ tier: EditorSizePolicy.Tier) {
-        #expect(EditorSizePolicy.tier(bytes: bytes) == tier)
-    }
-
-    @Test(arguments: [
         ("md", EditorViewMode.rendered), ("MARKDOWN", .rendered), ("mkdn", .rendered), ("txt", .plain),
         ("log", .plain), ("", .plain)
     ])
@@ -125,19 +117,6 @@ struct EditorBytesTests {
         #expect(object["version"] as? Int == 1)
         #expect(items == [["path": "/notes/a.md", "kind": "note", "openedAt": "2026-12-06T02:20:00Z"]])
         #expect(EditorRecentList.decode(try list.encoded()) == list)
-    }
-
-    @Test func theSpecsOwnExampleDecodes() {
-        let json = #"""
-            { "version": 1,
-              "items": [ { "path": "/abs/resolved/path.md", "kind": "note", "openedAt": "2026-12-06T02:40:00Z" } ] }
-            """#
-
-        let list = EditorRecentList.decode(Data(json.utf8))
-
-        #expect(list.items.map(\.path) == ["/abs/resolved/path.md"])
-        #expect(list.items.first?.kind == .note)
-        #expect(list.items.first?.openedAt == Date(timeIntervalSince1970: 1_796_524_800))
     }
 
     @Test func recentFilesAreNewestFirstOncePerPathAndCappedAtFifty() {

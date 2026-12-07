@@ -13,8 +13,9 @@ struct PastePlainTextSystem: Sendable {
     let postCommandV: @MainActor @Sendable () -> Void
     /// Reads Accessibility trust, raising the system prompt when it is missing.
     let ensureAccessibility: @MainActor @Sendable () -> Bool
-    /// True while ⌘, ⌥, ⇧ or ⌃ is down, so ⌘V waits for the hotkey's keys to come up.
-    let modifiersHeld: @MainActor @Sendable () -> Bool
+    /// Runs the work once ⌘, ⌥, ⇧ and ⌃ are all up, so ⌘V waits for the hotkey's keys, or at the cap.
+    let whenModifiersUp: @MainActor @Sendable (_ cap: Duration, _ work: @escaping @MainActor () -> Void)
+        -> any PlainPasteTimer
     /// Tries the front app's own ⌥⇧⌘V menu item before the fallback paste.
     let pressMatchStyle: @MainActor @Sendable () -> Bool
     let now: @MainActor @Sendable () -> ContinuousClock.Instant

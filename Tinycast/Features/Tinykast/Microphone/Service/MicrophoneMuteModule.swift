@@ -22,16 +22,18 @@ final class MicrophoneMuteModule: TinykastModule {
     ) {
         self.context = context
         self.remap = remap
-        nonisolated(unsafe) let defaults = context.values.defaults
-        wanted = defaults.bool(forKey: Self.mutedKey)
+        let values = context.values.writer()
+        wanted = context.values.bool(Self.mutedKey)
         let feedback = context.feedback
         let relay = Relay()
         worker = MicrophoneMuteWorker(
-            audio: audio, wanted: wanted, saved: defaults.data(forKey: Self.restoreKey),
+            audio: audio, wanted: wanted, saved: context.values.data(Self.restoreKey),
             environment: environment(.init(
                 save: { wanted, records in
-                    defaults.set(wanted, forKey: Self.mutedKey)
-                    defaults.set(records, forKey: Self.restoreKey)
+                    values.update {
+                        $0.set(wanted, for: Self.mutedKey)
+                        $0.set(records, for: Self.restoreKey)
+                    }
                 },
                 report: { report in
                     Task { @MainActor in
@@ -67,7 +69,7 @@ final class MicrophoneMuteModule: TinykastModule {
         followTap()
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         guard let subscription else { return }
         context.unsubscribe(subscription)
         self.subscription = nil

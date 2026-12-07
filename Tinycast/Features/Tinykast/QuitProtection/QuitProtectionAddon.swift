@@ -4,7 +4,8 @@ import SwiftUI
 enum QuitProtectionAddon: TinykastAddon {
     static let switchID = "quitProtection"
     static let modeKey = "quitProtection.mode"
-    static let title = String(localized: "Keyboard", table: "Tinykast")
+    static let section = TinykastSection.keyboard
+    nonisolated static let searchKeywords = ["quit protection"]
 
     static let switches = [
         TinykastSwitch(
@@ -39,10 +40,7 @@ struct QuitProtectionSettingsView: View {
 
     private var mode: Binding<QuitProtectionEngine.Mode> {
         Binding(
-            get: {
-                _ = values.revision
-                return QuitProtectionAddon.mode(in: values)
-            },
+            get: { QuitProtectionAddon.mode(in: values) },
             set: { values.set($0.rawValue, for: QuitProtectionAddon.modeKey) })
     }
 }

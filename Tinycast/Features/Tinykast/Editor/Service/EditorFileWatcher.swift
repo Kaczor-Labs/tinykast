@@ -32,9 +32,6 @@ final class EditorFileWatcher {
     private var watches: [UUID: Watch] = [:]
     private var folders: [String: Folder] = [:]
 
-    /// Live kqueue sources; zero once the last window closed.
-    var sourceCount: Int { watches.values.count { $0.source != nil } + folders.count }
-
     func watch(_ path: String, handler: @escaping @MainActor (Event) -> Void) -> UUID {
         let id = UUID()
         let watch = Watch(path: path, handler: handler)
@@ -81,7 +78,7 @@ final class EditorFileWatcher {
 
     private func arm(_ watch: Watch) {
         let events: DispatchSource.FileSystemEvent = [.write, .extend, .delete, .rename, .attrib]
-        guard let source = Self.source(watch.path, events: events) else { return }
+        guard let source = KQueueWatch.source(watch.path, events: events) else { return }
         watch.descriptor = Int32(source.handle)
         source.setEventHandler { [weak watch, weak source] in
             MainActor.assumeIsolated {
@@ -104,7 +101,7 @@ final class EditorFileWatcher {
             folders[folder]?.watchers.insert(id)
             return
         }
-        guard let source = Self.source(folder, events: .write) else { return }
+        guard let source = KQueueWatch.source(folder, events: .write) else { return }
         source.setEventHandler { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, let watchers = self.folders[folder]?.watchers else { return }
@@ -126,15 +123,4 @@ final class EditorFileWatcher {
         }
     }
 
-    /// `O_EVTONLY` neither reads the file nor keeps its volume from unmounting.
-    private static func source(
-        _ path: String, events: DispatchSource.FileSystemEvent
-    ) -> (any DispatchSourceFileSystemObject)? {
-        let descriptor = open(path, O_EVTONLY)
-        guard descriptor >= 0 else { return nil }
-        let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: descriptor, eventMask: events, queue: .main)
-        source.setCancelHandler { close(descriptor) }
-        return source
-    }
 }

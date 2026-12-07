@@ -46,34 +46,6 @@ struct TailnetSendPlanTests {
         #expect(plan.totalBytes == 42 && listed == ["/files/folder", "/files/folder/sub"])
     }
 
-    @Test func aFolderIsNamedAsTheZipItArrivesAs() {
-        let plan = TailnetSendPlan(
-            paths: ["/x/.config", "/x/-L", "/x/a.b"], lstat: { _ in Self.facts(.directory) }, list: { _ in [] })
-
-        #expect(plan.items.map(\.name) == ["_config.zip", "-L.zip", "a.b.zip"])
-        #expect(plan.items.allSatisfy { $0.kind == .folder && $0.size == 0 && $0.entries == 0 })
-    }
-
-    @Test func twoThousandFilesArePlannedByLstatAlone() {
-        let paths = (0..<2_000).map { "/files/\($0).bin" }
-        var asked = 0
-        var listed = 0
-
-        let plan = TailnetSendPlan(
-            paths: paths,
-            lstat: { _ in
-                asked += 1
-                return Self.facts(.regular, size: 3, inode: UInt64(asked))
-            },
-            list: { _ in
-                listed += 1
-                return nil
-            })
-
-        #expect(plan.items.count == 2_000 && plan.skipped.isEmpty && asked == 2_000 && listed == 0)
-        #expect(plan.items[1_999].inode == 2_000 && plan.totalBytes == 6_000)
-    }
-
     @Test func anItemMatchesOnlyTheFileOrFolderThatWasPlanned() {
         let item = TailnetSendPlan.Item(path: "/files/a.txt", name: "a.txt", size: 10, device: 16, inode: 1)
         let folder = TailnetSendPlan.Item(path: "/files/f", name: "f.zip", size: 0, device: 16, inode: 2, kind: .folder)

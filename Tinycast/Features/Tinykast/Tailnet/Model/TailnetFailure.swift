@@ -16,7 +16,7 @@ enum TailnetFailure: Error, Equatable, Sendable {
 
     var text: String {
         switch self {
-        case .toolMissing: DownloadTool.tailscale.missingDetail
+        case .toolMissing: ExternalTool.tailscale.missingDetail
         case .notRunning: String(localized: "Tailscale is not running.", table: "Tinykast")
         case .noAnswer: String(localized: "Tailscale did not answer.", table: "Tinykast")
         case .noDevices: String(localized: "None of your devices can receive files right now.", table: "Tinykast")
@@ -35,6 +35,6 @@ enum TailnetFailure: Error, Equatable, Sendable {
     }
 }
 
-extension DownloadTool {
-    static let tailscale = DownloadTool(name: "tailscale", installCommand: "brew install tailscale")
+extension ExternalTool {
+    static let tailscale = ExternalTool(name: "tailscale", installCommand: "brew install tailscale")
 }

@@ -104,6 +104,6 @@ struct SpotifySettingsRows: View {
 
     private func keyChanged() {
         hasKey = SpotifyKeyStore.live.hasKey
-        context.values.set(UUID().uuidString, for: SpotifyAddon.keyRevisionKey)
+        context.values.signal(SpotifyAddon.keyChangedSignal)
     }
 }

@@ -13,43 +13,10 @@ enum EditorMarkdownStyler {
         let runs: [(range: NSRange, attributes: Attributes)]
     }
 
-    /// What depends on the body size, built once per size rather than once per line.
-    private struct Looks {
-        let bodySize: CGFloat
-        let literal: Attributes
-        let plain: Attributes
-        let hiddenEmptyListMarker: Attributes
-        let listSlot: CGFloat
-
-        @MainActor
-        init() {
-            bodySize = EditorMarkdownTypography.bodySize
-            let text = NSColor(Theme.Colors.noteText)
-            literal = [.font: EditorMarkdownTypography.body, .foregroundColor: text]
-            plain = [.font: EditorMarkdownTypography.plain, .foregroundColor: text]
-            hiddenEmptyListMarker = [.font: EditorMarkdownTypography.body, .foregroundColor: NSColor.clear]
-            listSlot = EditorCheckboxGeometry.slot(bodyPointSize: bodySize)
-        }
-    }
-
-    private static var cachedLooks = Looks()
-
-    private static var looks: Looks {
-        if cachedLooks.bodySize != EditorMarkdownTypography.bodySize { cachedLooks = Looks() }
-        return cachedLooks
-    }
-
-    /// The base every rendered line starts from, and what newly typed text carries.
-    static var literal: Attributes { looks.literal }
-    /// Plain view: monospace, every character as typed.
-    static var plain: Attributes { looks.plain }
-
     private static let hidden: Attributes = [
-        .font: EditorMarkdownTypography.hidden,
+        .font: EditorTypography.hidden,
         .foregroundColor: NSColor.clear
     ]
-    private static var hiddenEmptyListMarker: Attributes { looks.hiddenEmptyListMarker }
-    private static var listSlot: CGFloat { looks.listSlot }
     private static let quoteStep = Theme.Size.markdownQuoteBar + Theme.Spacing.lg
     private static let codeInset = Theme.Spacing.lg
     /// Space after each list item, kept when revealed so moving the caret never shifts the rows.
@@ -59,10 +26,11 @@ enum EditorMarkdownStyler {
 
     /// Colours the fragment draws with are resolved now, under the caller's drawing appearance.
     static func style(
-        at index: Int, in markdown: EditorMarkdown, text: NSString, isRevealed: Bool
+        at index: Int, in markdown: EditorMarkdown, text: NSString, isRevealed: Bool, typography: EditorTypography
     ) -> LineStyle {
         let line = markdown.lines[index]
-        var base = literal
+        let body = typography.body
+        var base = typography.literal
         var runs: [(range: NSRange, attributes: Attributes)] = []
         let markerLook = isRevealed ? revealedMarker : hidden
 
@@ -70,7 +38,7 @@ enum EditorMarkdownStyler {
         case .blank, .paragraph:
             break
         case .heading(let level):
-            base[.font] = EditorMarkdownTypography.heading(level)
+            base[.font] = typography.heading(level)
             base[.paragraphStyle] = paragraph {
                 $0.paragraphSpacingBefore =
                     index == 0 ? 0 : level <= 2 ? Theme.Spacing.xl : Theme.Spacing.md
@@ -84,30 +52,31 @@ enum EditorMarkdownStyler {
                 let listMarkerLook: Attributes =
                     revealsMarker
                     ? [.foregroundColor: color(Theme.Colors.textSecondary)]
-                    : (isEmpty ? hiddenEmptyListMarker : hidden)
+                    : (isEmpty ? typography.hiddenEmptyListMarker : hidden)
                 runs.append((marker, listMarkerLook))
             }
             if case .task(checked: true) = line.kind {
                 runs.append((line.contentRange, checkedTask))
             }
-            let contentIndent = CGFloat(line.level + 1) * listSlot
+            let contentIndent = CGFloat(line.level + 1) * typography.listSlot
             base[.paragraphStyle] =
                 revealsMarker || isEmpty
                 ? hanging(
-                    line.markerRange, in: text, contentIndent: contentIndent, spacingAfter: listItemSpacing)
+                    line.markerRange, in: text, body: body, contentIndent: contentIndent,
+                    spacingAfter: listItemSpacing)
                 : indented(by: contentIndent, spacingAfter: listItemSpacing)
-            if !revealsMarker { base[.editorBlockDecoration] = listDecoration(line, text: text) }
+            if !revealsMarker { base[.editorBlockDecoration] = listDecoration(line, text: text, body: body) }
         case .quote(let depth):
             if let marker = line.markerRange { runs.append((marker, markerLook)) }
             runs.append((line.contentRange, [.foregroundColor: color(Theme.Colors.textSecondary)]))
             guard !isRevealed else {
                 base[.paragraphStyle] = hanging(
-                    line.markerRange, in: text, contentIndent: CGFloat(depth) * quoteStep)
+                    line.markerRange, in: text, body: body, contentIndent: CGFloat(depth) * quoteStep)
                 break
             }
             base[.paragraphStyle] = indented(by: CGFloat(depth) * quoteStep)
             base[.editorBlockDecoration] = decoration(
-                .quote(depth: depth), fill: Theme.Colors.border, ink: Theme.Colors.border)
+                .quote(depth: depth), fill: Theme.Colors.border, ink: Theme.Colors.border, body: body)
         case .rule:
             guard !isRevealed else {
                 base[.foregroundColor] = color(Theme.Colors.textTertiary)
@@ -115,30 +84,32 @@ enum EditorMarkdownStyler {
             }
             base[.foregroundColor] = NSColor.clear
             base[.editorBlockDecoration] = decoration(
-                .rule, fill: Theme.Colors.separator, ink: Theme.Colors.separator)
+                .rule, fill: Theme.Colors.separator, ink: Theme.Colors.separator, body: body)
         case .table:
-            base[.font] = EditorMarkdownTypography.codeBlock
+            base[.font] = typography.codeBlock
             base[.paragraphStyle] = tableRow
         case .fenceOpen, .fenceClose, .code:
-            base[.font] = EditorMarkdownTypography.codeBlock
+            base[.font] = typography.codeBlock
             base[.paragraphStyle] = codeParagraph
             if line.kind != .code {
                 base[.foregroundColor] = isRevealed ? color(Theme.Colors.textTertiary) : NSColor.clear
             }
             base[.editorBlockDecoration] = decoration(
                 .code(codeRow(index, markdown), language: language(line.kind)),
-                fill: Theme.Colors.cardFill, ink: Theme.Colors.textTertiary)
+                fill: Theme.Colors.cardFill, ink: Theme.Colors.textTertiary, body: body)
         }
 
-        let lineFont = base[.font] as? NSFont ?? EditorMarkdownTypography.body
-        runs += inlineRuns(markdown.inlines(of: line), lineFont: lineFont, text: text, isRevealed: isRevealed)
+        let lineFont = base[.font] as? NSFont ?? body
+        runs += inlineRuns(
+            markdown.inlines(of: line), lineFont: lineFont, text: text, isRevealed: isRevealed, typography: typography)
         return LineStyle(base: base, runs: runs)
     }
 
     // MARK: - Inlines
 
     private static func inlineRuns(
-        _ inlines: [EditorMarkdown.Inline], lineFont: NSFont, text: NSString, isRevealed: Bool
+        _ inlines: [EditorMarkdown.Inline], lineFont: NSFont, text: NSString, isRevealed: Bool,
+        typography: EditorTypography
     ) -> [(range: NSRange, attributes: Attributes)] {
         var runs: [(range: NSRange, attributes: Attributes)] = []
         for (position, inline) in inlines.enumerated() {
@@ -150,7 +121,7 @@ enum EditorMarkdownStyler {
             case .strikethrough:
                 runs.append((inline.contentRange, [.strikethroughStyle: NSUnderlineStyle.single.rawValue]))
             case .code:
-                let codeFont = EditorMarkdownTypography.inlineCode(matching: font)
+                let codeFont = typography.inlineCode(matching: font)
                 if isRevealed { markerLook[.font] = codeFont }
                 let background = color(Theme.Colors.controlSurface)
                 runs.append((inline.contentRange, [.font: codeFont, .backgroundColor: background]))
@@ -177,7 +148,7 @@ enum EditorMarkdownStyler {
             default: break
             }
         }
-        return traits.isEmpty ? lineFont : EditorMarkdownTypography.adding(traits, to: lineFont)
+        return traits.isEmpty ? lineFont : EditorTypography.adding(traits, to: lineFont)
     }
 
     /// A revealed link is plain coloured text, so a click places the caret to edit its URL.
@@ -221,10 +192,10 @@ enum EditorMarkdownStyler {
 
     /// A revealed marker hangs left of the content, so text stays where the rendered line had it.
     private static func hanging(
-        _ marker: NSRange?, in text: NSString, contentIndent: CGFloat, spacingAfter: CGFloat = 0
+        _ marker: NSRange?, in text: NSString, body: NSFont, contentIndent: CGFloat, spacingAfter: CGFloat = 0
     ) -> NSParagraphStyle {
         let markerText = marker.map { text.substring(with: $0) as NSString }
-        let width = markerText?.size(withAttributes: [.font: EditorMarkdownTypography.body]).width ?? 0
+        let width = markerText?.size(withAttributes: [.font: body]).width ?? 0
         return paragraph {
             $0.firstLineHeadIndent = max(0, contentIndent - width)
             $0.headIndent = contentIndent
@@ -238,7 +209,9 @@ enum EditorMarkdownStyler {
         return style
     }
 
-    private static func listDecoration(_ line: EditorMarkdown.Line, text: NSString) -> EditorBlockDecoration {
+    private static func listDecoration(
+        _ line: EditorMarkdown.Line, text: NSString, body: NSFont
+    ) -> EditorBlockDecoration {
         let shape: EditorBlockDecoration.Shape
         switch line.kind {
         case .task(let checked):
@@ -250,7 +223,7 @@ enum EditorMarkdownStyler {
         default:
             shape = .bullet(level: line.level)
         }
-        return decoration(shape, fill: Theme.Colors.textSecondary, ink: Theme.Colors.textSecondary)
+        return decoration(shape, fill: Theme.Colors.textSecondary, ink: Theme.Colors.textSecondary, body: body)
     }
 
     private static func codeRow(_ index: Int, _ markdown: EditorMarkdown) -> EditorBlockDecoration.Shape.CodeRow {
@@ -277,11 +250,11 @@ enum EditorMarkdownStyler {
     }
 
     private static func decoration(
-        _ shape: EditorBlockDecoration.Shape, fill: Color, ink: Color
+        _ shape: EditorBlockDecoration.Shape, fill: Color, ink: Color, body: NSFont
     ) -> EditorBlockDecoration {
         EditorBlockDecoration(
             shape: shape, fill: color(fill), ink: color(ink),
-            bodyPointSize: EditorMarkdownTypography.body.pointSize)
+            bodyPointSize: body.pointSize)
     }
 
     /// Pins a dynamic token to the current drawing appearance; the fragment cannot resolve one.

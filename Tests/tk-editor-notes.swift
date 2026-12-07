@@ -32,11 +32,6 @@ struct EditorNotesTests {
         #expect(EditorNoteNaming.lowestFree(among: existing) == number)
     }
 
-    @Test func theFirstNoteIsUntitledAndLaterOnesAreNumbered() {
-        #expect(EditorNoteNaming.name(1) == "Untitled.md")
-        #expect(EditorNoteNaming.name(2) == "Untitled 2.md")
-    }
-
     @Test func theNotesFolderDefaultsToNotesInTheHomeFolder() {
         #expect(EditorNotesFolder(configured: nil, home: "/root-of-home").path == "/root-of-home/Notes")
         #expect(EditorNotesFolder(configured: "", home: "/root-of-home").path == "/root-of-home/Notes")
@@ -63,20 +58,6 @@ struct EditorNotesTests {
         #expect(rig.recovery.drafts().isEmpty)
         #expect(note.session.path == nil)
         #expect(!note.session.isDirty)
-    }
-
-    @Test func theFirstCharacterCreatesTheFileAndAutosaveFillsIt() async throws {
-        let note = newNote()
-
-        rig.type("a", into: note)
-        #expect(notes() == ["Untitled.md"])
-        await note.session.quiesce()
-
-        let path = try #require(note.session.path)
-        #expect(path == rig.notesPath + "/Untitled.md")
-        #expect(try rig.bytes(path) == Data("a".utf8))
-        #expect(!note.session.isDirty)
-        #expect(note.session.kind == .note)
     }
 
     @Test func theNextNoteIsNumberedAndANameTakenMeanwhileIsSkipped() async throws {

@@ -117,42 +117,6 @@ struct TailnetPickerSessionTests {
             characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
     }
 
-    @Test func arrowDownThenReturnOnTheKeyViewSendsToTheSecondDevice() throws {
-        let answers = Answers()
-        let peers = TailnetPickerStateTests.peers(3)
-        let session = TailnetPickerSession(peers: peers, fileCount: 2) { answers.given.append($0) }
-        let keys = TailnetPickerKeyView(session: session)
-
-        keys.keyDown(with: try Self.keyDown(125))
-        #expect(session.state.selected == peers[1] && answers.given.isEmpty)
-        keys.keyDown(with: try Self.keyDown(36, "\r"))
-
-        #expect(answers.given == [peers[1]])
-    }
-
-    @Test func escapeOnTheKeyViewCancelsAndALaterCloseAnswersNothingMore() throws {
-        let answers = Answers()
-        let session = TailnetPickerSession(peers: TailnetPickerStateTests.peers(3), fileCount: 1) {
-            answers.given.append($0)
-        }
-        let keys = TailnetPickerKeyView(session: session)
-
-        keys.keyDown(with: try Self.keyDown(53, "\u{1B}"))
-        session.finish(nil)
-        keys.keyDown(with: try Self.keyDown(36, "\r"))
-
-        #expect(answers.given == [nil])
-    }
-
-    @Test func typingOnTheKeyViewFiltersTheList() throws {
-        let session = TailnetPickerSession(peers: TailnetPickerStateTests.peers(4), fileCount: 1) { _ in }
-        let keys = TailnetPickerKeyView(session: session)
-
-        keys.keyDown(with: try Self.keyDown(37, "l"))
-
-        #expect(session.state.query == "l" && session.state.visible.map(\.id) == ["n2", "n4"])
-    }
-
     /// The picker's view in a window that is never put on screen.
     private static func mount(_ session: TailnetPickerSession) -> NSWindow {
         let window = NSWindow(

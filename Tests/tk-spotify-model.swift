@@ -80,19 +80,12 @@ struct SpotifyModelTests {
         #expect(SoloistEvent.decode(#"{"type":"error","message":"\#(padding)"}"#) == nil)
     }
 
-    @Test func commandsAreSoloistFrames() throws {
-        func object(_ command: SoloistCommand) throws -> NSDictionary {
-            try #require(try JSONSerialization.jsonObject(with: Data(command.frame.utf8)) as? NSDictionary)
+    @Test func aVolumeIsClampedToWhatSoloistTakes() throws {
+        func volume(_ command: SoloistCommand) throws -> Int? {
+            try #require(try JSONSerialization.jsonObject(with: Data(command.frame.utf8)) as? [String: Any])["volume"] as? Int
         }
-        #expect(try object(.pause) == ["type": "command", "command": "pause"])
-        #expect(try object(.play(uri: nil)) == ["type": "command", "command": "play"])
-        #expect(
-            try object(.play(uri: "spotify:album:abc")) == ["type": "command", "command": "play", "uri": "spotify:album:abc"])
-        #expect(try object(.seek(positionMS: 30_000)) == ["type": "command", "command": "seek", "position_ms": 30_000])
-        #expect(try object(.setVolume(250)) == ["type": "command", "command": "set_volume", "volume": 100])
-        #expect(try object(.skipNext)["command"] as? String == "skip_next")
-        #expect(try object(.skipPrevious)["command"] as? String == "skip_prev")
-        #expect(try object(.getState)["command"] as? String == "get_state")
+        #expect(try volume(.setVolume(250)) == 100)
+        #expect(try volume(.setVolume(-5)) == 0)
     }
 
     @Test(arguments: [
@@ -158,7 +151,7 @@ struct SpotifyModelTests {
     }
 
     @Test func aRestartWaitsLongerEachTimeUpToACap() {
-        var backoff = SoloistBackoff(base: .milliseconds(500), cap: .seconds(4))
+        var backoff = ExponentialBackoff(base: .milliseconds(500), cap: .seconds(4))
         #expect((0..<5).map { _ in backoff.next() } == [.milliseconds(500), .seconds(1), .seconds(2), .seconds(4), .seconds(4)])
         #expect(backoff.attempts == 5)
         backoff.reset()

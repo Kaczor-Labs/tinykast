@@ -31,7 +31,7 @@ final class AudioModule: TinykastModule {
         sync(identity, atLaunch: true)
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         lifetime = nil
         if let valuesToken { context.values.removeObserver(valuesToken) }
         valuesToken = nil
@@ -43,15 +43,13 @@ final class AudioModule: TinykastModule {
         Set(AudioPriorityDevice.Direction.allCases.filter { context.isEnabled(AudioAddon.switchID(for: $0)) })
     }
 
+    func switchesChanged() {
+        guard let lifetime else { return }
+        sync(lifetime)
+    }
+
     private func sync(_ identity: UUID, atLaunch: Bool = false) {
-        let enabled = withObservationTracking {
-            self.enabled
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, self.lifetime == identity else { return }
-                self.sync(identity)
-            }
-        }
+        guard lifetime == identity else { return }
         priority.update(enabled: enabled, atLaunch: atLaunch)
     }
 

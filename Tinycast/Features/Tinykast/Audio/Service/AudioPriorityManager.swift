@@ -81,8 +81,8 @@ final class AudioPriorityManager {
 
     /// Stores what the engine decided and wakes it again when its next deadline falls.
     private func settle(_ identity: UUID) {
-        for direction in Direction.allCases { store.save(engine.list(for: direction), for: direction) }
-        store.save(names: engine.names)
+        store.save(
+            Dictionary(uniqueKeysWithValues: Direction.allCases.map { ($0, engine.list(for: $0)) }), names: engine.names)
         timer?.cancel()
         timer = nil
         guard let wake = engine.nextWake else { return }

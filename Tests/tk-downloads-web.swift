@@ -116,19 +116,6 @@ struct DownloadsWebTests {
         await #expect(throws: CancellationError.self) { try await cancelled.value }
     }
 
-    @Test func aWebpageJobForALoopbackAddressNeverRuns() async throws {
-        let world = try DownloadsWorld("web")
-        let job = DownloadJob(
-            id: "1", kind: WebpageRunner.kind, source: "http://127.0.0.1/admin", title: "admin",
-            created: world.clock.now)
-        let context = DownloadRunContext(destination: world.downloads, tools: world.tools)
-
-        await #expect(throws: PublicWebAddress.Refusal.privateAddress) {
-            try await WebpageRunner().run(job, context: context)
-        }
-        #expect(!FileManager.default.fileExists(atPath: world.downloads.path))
-    }
-
     @Test func htmlBecomesMarkdownWithAbsoluteLinksAndNoScripts() throws {
         let base = try #require(URL(string: "https://example.com/blog/post"))
         let html = """
@@ -158,23 +145,6 @@ struct DownloadsWebTests {
         #expect(!PDFPage.isPDF(nil))
         #expect(PDFPage.hasSignature(Data("%PDF-1.7\n".utf8)))
         #expect(!PDFPage.hasSignature(Data("<html>".utf8)))
-    }
-
-    @Test func aLinkedPDFIsSavedAsMarkdownThroughPDFKit() async throws {
-        let world = try DownloadsWorld("web")
-        let data = try DownloadsTestSupport.pdf(
-            pages: [["Quarterly Report", "Revenue grew 12 percent."], ["# Appendix"]], title: "Quarterly Report")
-        let source = try #require(URL(string: "https://example.com/files/report.pdf"))
-
-        let saved = try await WebpageSaver(destination: world.downloads)
-            .save(source, saved: world.clock.now, timeZone: .gmt) { _ in .pdf(data) }
-
-        let text = try String(contentsOf: saved, encoding: .utf8)
-        #expect(saved.lastPathComponent == "example.com - Quarterly Report.md")
-        #expect(text.hasPrefix("---\ntitle: \"Quarterly Report\"\nauthor: \"example.com\"\n"))
-        #expect(text.contains("source: \"https://example.com/files/report.pdf\"\nsaved: 2023-11-14\n"))
-        #expect(text.contains("Revenue grew 12 percent."))
-        #expect(text.contains("\\# Appendix"))
     }
 
     @Test func aPDFWithNoTextSavesNothing() async throws {

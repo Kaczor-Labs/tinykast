@@ -18,7 +18,7 @@ struct DownloadsQueueTests {
 
     /// The loaded downloads queue, with a runner of kind `gated` whose jobs end when the test says.
     private func started(reports: [Double] = [], failing: Set<String> = []) async throws -> DownloadQueue {
-        world.enable(DownloadsModule.switchID)
+        world.enable(DownloadsAddon.switchID)
         module.start()
         let queue = try await world.queue(module)
         queue.register(GatedRunner(kind: "gated", gates: gates, reports: reports, failing: failing))
@@ -31,29 +31,16 @@ struct DownloadsQueueTests {
             created: world.clock.now, finished: state.isFinished ? world.clock.now : nil)
     }
 
-    @Test func everySwitchShipsOffAndFollowsTheMainOne() {
+    @Test func everySubSwitchFollowsTheMainOne() {
         let ids = DownloadsAddon.switches.map(\.id)
-        #expect(DownloadsAddon.switches.allSatisfy { !$0.defaultEnabled })
-
-        for id in ids where id != DownloadsModule.switchID { world.store.set(id, on: true) }
+        for id in ids where id != DownloadsAddon.switchID { world.store.set(id, on: true) }
 
         #expect(ids.allSatisfy { !world.store.isEnabled($0) })
-        #expect(Set(DownloadsAddon.commands.map(\.switchID)).isSubset(of: Set(ids)))
-    }
-
-    @Test func noModuleExistsWhileEverySwitchIsOff() {
-        let host = TinykastHost(addons: [DownloadsAddon.self], defaults: world.defaults)
-
-        host.start()
-
-        #expect(host.slots[0].context.module == nil)
-        #expect(host.launcherCommands.isEmpty)
-        host.stop()
     }
 
     @Test func anIdleModuleShowsNothingAndStartsNoEngine() async throws {
         _ = try await started()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         #expect(pill.shown.isEmpty)
         #expect(module.queue(.distill) == nil)
@@ -63,7 +50,7 @@ struct DownloadsQueueTests {
 
     @Test func jobsRunThreeAtATimeAndTheRestStartInTheOrderQueued() async throws {
         let queue = try await started()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         queue.enqueue(kind: "gated", sources: ["a", "b", "c", "d", "e"])
         for source in ["a", "b", "c"] { await gates.begun(source) }
@@ -82,7 +69,7 @@ struct DownloadsQueueTests {
 
     @Test func thePillShowsEachPercentOnceAndOneResultPerBatch() async throws {
         let queue = try await started(reports: [0.101, 0.102, 0.103, 0.104])
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         queue.enqueue(kind: "gated", sources: ["a"])
         let line = await pill.nextProgress { $0.percent == 10 }
@@ -104,7 +91,7 @@ struct DownloadsQueueTests {
 
     @Test func thePillsCancelEndsTheJobItNamesAndLeavesTheRest() async throws {
         let queue = try await started()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         queue.enqueue(kind: "gated", sources: ["a", "b"])
         let line = try #require(await pill.nextProgress())
         #expect(line.target == .job(.downloads, queue.jobs[0].id))
@@ -118,9 +105,9 @@ struct DownloadsQueueTests {
     }
 
     @Test func cancelDownloadsEndsEveryRunningJobAndKeepsHeldDistillLinks() async throws {
-        world.enable(DownloadsModule.distillSwitchID)
+        world.enable(DownloadsAddon.distillSwitchID)
         let queue = try await started()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         let distill = try await world.queue(module, .distill)
         queue.enqueue(kind: "gated", sources: ["a", "b", "c", "d"])
         world.clipboard = "https://example.com/later"
@@ -140,7 +127,7 @@ struct DownloadsQueueTests {
 
     @Test func aFailureIsSaidAtOnceWithItsReason() async throws {
         let queue = try await started(failing: ["a"])
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         queue.enqueue(kind: "gated", sources: ["a", "b"])
         for source in ["a", "b"] { await gates.begun(source) }
 
@@ -154,7 +141,7 @@ struct DownloadsQueueTests {
 
     @Test func aCommandTakesEachCopiedLinkOnceAndSaysWhatIsMissing() async throws {
         let queue = try await started()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
 
         module.perform(.video)
         #expect(world.feedback.shown == ["No Web Links in Clipboard"])
@@ -168,11 +155,11 @@ struct DownloadsQueueTests {
 
     @Test func stoppingInterruptsWhatRunsAndWritesTheQueueBeforeItReturns() async throws {
         let queue = try await started()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         queue.enqueue(kind: "gated", sources: ["a", "b", "c", "d"])
         await gates.begun("a")
 
-        module.stop()
+        module.stop(reason: .disabled)
 
         let file = world.scratch.url.appending(path: "state/downloads.json")
         let saved = try JSONDecoder().decode([DownloadJob].self, from: Data(contentsOf: file))
@@ -207,7 +194,7 @@ struct DownloadsQueueTests {
 
     @Test func aRowsActionsReachTheQueueAndClearingAsksOnce() async throws {
         let queue = try await started()
-        defer { module.stop() }
+        defer { module.stop(reason: .disabled) }
         queue.enqueue(kind: "gated", sources: ["a", "b", "c"])
         for source in ["a", "b", "c"] { await gates.begun(source) }
 

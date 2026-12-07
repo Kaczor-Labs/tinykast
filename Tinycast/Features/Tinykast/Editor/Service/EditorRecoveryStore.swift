@@ -21,8 +21,7 @@ struct EditorRecoveryStore: Sendable {
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(draft) else { return false }
         let manager = FileManager.default
-        try? manager.createDirectory(
-            at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        try? PrivateStorage.directory(directory)
         let target = url(forPath: draft.path)
         let temporary = directory.appending(path: ".\(target.lastPathComponent).\(UUID().uuidString)")
         guard manager.createFile(atPath: temporary.path, contents: data, attributes: [.posixPermissions: 0o600])

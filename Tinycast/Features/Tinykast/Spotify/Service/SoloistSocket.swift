@@ -55,7 +55,7 @@ final class SoloistSocket {
     }
 
     private func run(_ session: URLSession) async {
-        var backoff = SoloistBackoff(base: .milliseconds(250), cap: .seconds(5))
+        var backoff = ExponentialBackoff(base: .milliseconds(250), cap: .seconds(5))
         while !Task.isCancelled {
             if let url = endpoint(), SoloistEndpoint.isLoopback(url) {
                 let task = session.webSocketTask(with: url)

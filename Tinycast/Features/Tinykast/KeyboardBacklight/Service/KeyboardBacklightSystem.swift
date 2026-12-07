@@ -62,7 +62,7 @@ struct CoreBrightnessKeyboard {
     /// A method whose types changed is treated as missing: calling it through the old ones would crash.
     private static func call(_ name: String, _ signatures: Set<String>, in type: AnyClass) -> Call? {
         let selector = NSSelectorFromString(name)
-        guard let signature = ObjCDispatch.signature(of: name, in: type), signatures.contains(signature),
+        guard let signature = ObjCRuntime.signature(of: name, in: type), signatures.contains(signature),
             let method = class_getInstanceMethod(type, selector)
         else { return nil }
         return (selector, method_getImplementation(method))

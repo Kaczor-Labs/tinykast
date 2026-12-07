@@ -14,13 +14,11 @@ extension TailnetSystem {
     }
 
     @MainActor static func live() -> Self {
-        var tools = DownloadToolLookup()
-        tools.locate = { await ExecutableLocator.locate($0) }
-        return live(tools: tools, bundledCLI: bundledCLI)
+        live(tools: .live(), bundledCLI: bundledCLI)
     }
 
     /// `tools` decides where the CLI is looked for; a suite hands in a folder of stand-ins.
-    static func live(tools: DownloadToolLookup, bundledCLI: @escaping @Sendable () async -> URL? = { nil }) -> Self {
+    static func live(tools: ToolLocator, bundledCLI: @escaping @Sendable () async -> URL? = { nil }) -> Self {
         Self(
             tailscale: {
                 if let found = await tools.resolve(.tailscale) { return found }
@@ -35,7 +33,7 @@ extension TailnetSystem {
             child: { cli, arguments, standardInput in
                 ChildProcess(
                     executable: cli, arguments: arguments, environment: tools.environment(running: cli),
-                    limits: .none, standardInput: standardInput, reaper: tools.children)
+                    limits: .none, input: .descriptor(standardInput), reaper: tools.children)
             },
             archiver: { arguments, standardOutput in
                 ChildProcess(
@@ -75,15 +73,7 @@ extension TailnetSystem {
                     forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
                 return urls ?? []
             },
-            chooseFiles: {
-                guard NSApp.modalWindow == nil else { return [] }
-                let panel = NSOpenPanel()
-                panel.allowsMultipleSelection = true
-                panel.canChooseDirectories = true
-                // An accessory app's panel opens behind the frontmost app without this.
-                NSApp.activate()
-                return panel.runModal() == .OK ? panel.urls : []
-            },
+            chooseFiles: { AccessoryFilePanel.choose(folders: true, multiple: true) },
             openAutomationSettings: { TinykastFinder.openAutomationSettings() })
     }
 

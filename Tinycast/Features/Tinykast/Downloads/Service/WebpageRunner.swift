@@ -3,7 +3,7 @@ import Foundation
 struct WebpageRunner: DownloadRunner {
     static let kind = "webpage"
     var kind: String { Self.kind }
-    let tools: [DownloadTool] = []
+    let tools: [ExternalTool] = []
 
     func run(_ job: DownloadJob, context: DownloadRunContext) async throws -> URL? {
         try Task.checkCancellation()

@@ -19,7 +19,7 @@ final class SmallCommandsModule: TinykastModule {
 
     func start() { isRunning = true }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         guard isRunning else { return }
         isRunning = false
         cancelRun()

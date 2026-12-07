@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 import Synchronization
 
 @MainActor
@@ -90,7 +89,6 @@ final class QuitProtectionModule: TinykastModule {
             self?.update(generation: generation)
         }
         let workspace = system.workspaceNotifications()
-        let inputSources = DistributedNotificationCenter.default()
         observers = [
             NotificationToken(
                 workspace.addObserver(
@@ -98,17 +96,11 @@ final class QuitProtectionModule: TinykastModule {
                 ) { [weak self] _ in
                     MainActor.assumeIsolated { self?.appActivated() }
                 }, center: workspace),
-            NotificationToken(
-                inputSources.addObserver(
-                    forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
-                    object: nil, queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.relayout() }
-                }, center: inputSources),
+            TinykastInput.observeLayout { [weak self] in self?.relayout() },
         ]
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         generation = UUID()
         ticker?.cancel()
         ticker = nil
@@ -133,9 +125,7 @@ final class QuitProtectionModule: TinykastModule {
     }
 
     private func relayout() {
-        let characters = (0..<128).reduce(into: [UInt16: String]()) { result, code in
-            result[UInt16(code)] = system.commandCharacter(code)
-        }
+        let characters = TinykastInput.characters(system.commandCharacter)
         session.value.withLock { $0.characters = characters }
     }
 

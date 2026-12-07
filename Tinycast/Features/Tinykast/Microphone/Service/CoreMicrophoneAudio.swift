@@ -10,7 +10,7 @@ final class CoreMicrophoneAudio: MicrophoneAudioAccess, @unchecked Sendable {
     private typealias Failure = MicrophoneInput.Failure
 
     private static let system = AudioObjectID(kAudioObjectSystemObject)
-    private var listeners: [Listener] = []
+    private var listening: [UUID] = []
 
     func inputs() -> MicrophoneInventory {
         let devices: [AudioObjectID]
@@ -54,24 +54,32 @@ final class CoreMicrophoneAudio: MicrophoneAudioAccess, @unchecked Sendable {
             (kAudioHardwarePropertyServiceRestarted, .restarted), (kAudioHardwarePropertyDevices, .topology),
             (kAudioHardwarePropertyDefaultInputDevice, .topology),
         ]
-        for (selector, kind) in systemWide {
-            listeners.append(Listener(Self.system, Self.address(selector), queue: queue) { notice(kind) })
-        }
+        var watched = systemWide.map { (Self.system, Self.address($0.0), $0.1) }
         for input in inputs {
-            let streams = Self.inputAddress(kAudioDevicePropertyStreamConfiguration)
-            listeners.append(Listener(input.id, streams, queue: queue) { notice(.topology) })
+            watched.append((input.id, Self.inputAddress(kAudioDevicePropertyStreamConfiguration), .topology))
             for (selector, levels) in [
                 (kAudioDevicePropertyMute, input.mute), (kAudioDevicePropertyVolumeScalar, input.volume),
             ] {
                 for level in levels {
-                    let address = Self.inputAddress(selector, element: level.element)
-                    listeners.append(Listener(input.id, address, queue: queue) { notice(.control) })
+                    watched.append((input.id, Self.inputAddress(selector, element: level.element), .control))
                 }
+            }
+        }
+        // Each on its own, so a property one device refuses never costs the others.
+        for (object, address, kind) in watched {
+            let id = UUID()
+            let property = CoreAudioListenerRelay.Property(object, address)
+            let relay = CoreAudioListenerRelay.shared
+            if (try? relay.listen(id, to: [property], onChange: { queue.async { notice(kind) } })) != nil {
+                listening.append(id)
             }
         }
     }
 
-    func stopListening() { listeners = [] }
+    func stopListening() {
+        for id in listening { try? CoreAudioListenerRelay.shared.unlisten(id) }
+        listening = []
+    }
 
     /// Nil for a device with no input channels.
     private static func input(_ device: AudioObjectID) throws(MicrophoneInput.Failure) -> MicrophoneInput? {
@@ -196,31 +204,5 @@ final class CoreMicrophoneAudio: MicrophoneAudioAccess, @unchecked Sendable {
         var value: DarwinBoolean = false
         return AudioObjectHasProperty(object, &property)
             && AudioObjectIsPropertySettable(object, &property, &value) == noErr && value.boolValue
-    }
-
-    /// One HAL registration, removed when it is released.
-    private final class Listener {
-        private let object: AudioObjectID
-        private var property: AudioObjectPropertyAddress
-        private let queue: DispatchQueue
-        private let block: AudioObjectPropertyListenerBlock
-        private let status: OSStatus
-
-        init(
-            _ object: AudioObjectID, _ property: AudioObjectPropertyAddress, queue: DispatchQueue,
-            change: @escaping @Sendable () -> Void
-        ) {
-            self.object = object
-            self.property = property
-            self.queue = queue
-            let block: AudioObjectPropertyListenerBlock = { _, _ in change() }
-            self.block = block
-            var registration = property
-            status = AudioObjectAddPropertyListenerBlock(object, &registration, queue, block)
-        }
-
-        deinit {
-            if status == noErr { AudioObjectRemovePropertyListenerBlock(object, &property, queue, block) }
-        }
     }
 }

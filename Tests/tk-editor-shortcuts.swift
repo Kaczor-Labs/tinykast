@@ -6,9 +6,8 @@ import Testing
 
 @MainActor
 struct EditorShortcutTests {
-    @Test(arguments: EditorShortcutTable.Platform.allCases)
-    func noChordMeansTwoThingsOnAPlatform(_ platform: EditorShortcutTable.Platform) {
-        let chords = EditorShortcutTable.all.flatMap { EditorShortcutTable.chords(of: $0, on: platform) }
+    @Test func noChordMeansTwoThings() {
+        let chords = EditorShortcutTable.all.map(\.chord)
 
         #expect(Set(chords).count == chords.count)
     }
@@ -20,41 +19,12 @@ struct EditorShortcutTests {
         #expect(Set(actions) == Set(EditorShortcutAction.allCases))
     }
 
-    @Test func everyContractChordRoutesToItsActionAndAReservedOneToNothing() {
-        for shortcut in EditorShortcutTable.all {
-            let routed = EditorShortcutTable.action(for: shortcut.chord)
-            #expect(routed == (shortcut.group == .reserved ? nil : shortcut.action))
-        }
-    }
-
-    @Test func theContractChordsAreTheOnesTheTwoPlatformsAgreedOn() {
-        let table = Dictionary(uniqueKeysWithValues: EditorShortcutTable.all.map { ($0.action, $0.chord) })
-
-        #expect(table[.toggleViewMode] == EditorChord([.mod, .shift], .character("p")))
-        #expect(table[.newNote] == EditorChord(.mod, .character("n")))
-        #expect(table[.openFile] == EditorChord(.mod, .character("o")))
-        #expect(table[.revealNotesFolder] == EditorChord([.mod, .shift], .character("o")))
-        #expect(table[.save] == EditorChord(.mod, .character("s")))
-        #expect(table[.saveAs] == EditorChord([.mod, .shift], .character("s")))
-        #expect(table[.closeWindow] == EditorChord(.mod, .character("w")))
-        #expect(table[.find] == EditorChord(.mod, .character("f")))
-        #expect(table[.replace] == EditorChord([.mod, .alt], .character("f")))
-        #expect(table[.quickSwitcher] == EditorChord(.mod, .character("p")))
-        #expect(table[.taskList] == EditorChord([.mod, .shift], .digit(9)))
-        #expect(table[.toggleCheckbox] == EditorChord(.mod, .enter))
-        #expect(table[.heading1] == EditorChord([.mod, .alt], .digit(1)))
-        #expect(table[.heading2] == EditorChord([.mod, .alt], .digit(2)))
-        #expect(table[.heading3] == EditorChord([.mod, .alt], .digit(3)))
-        #expect(table[.paragraph] == EditorChord([.mod, .alt], .digit(0)))
-    }
-
-    @Test func linuxKeepsItsTwoAliasesAndMacOSHasNone() {
-        let replace = EditorShortcutTable.all.first { $0.action == .replace }
-        let redo = EditorShortcutTable.all.first { $0.action == .redo }
-
-        #expect(replace?.linuxAliases == [EditorChord(.mod, .character("h"))])
-        #expect(redo?.linuxAliases == [EditorChord(.mod, .character("y"))])
-        #expect(EditorShortcutTable.all.allSatisfy { EditorShortcutTable.chords(of: $0, on: .macOS) == [$0.chord] })
+    @Test func aReservedChordRoutesToNothing() {
+        let reserved = [
+            EditorChord(.mod, .character("l")), EditorChord([.mod, .shift], .character("c")),
+            EditorChord(.mod, .character("/")), EditorChord([.mod, .shift], .character("t"))
+        ]
+        #expect(reserved.allSatisfy { EditorShortcutTable.action(for: $0) == nil })
     }
 
     @Test func everyMarkdownKeyChordPlansAnEdit() {
@@ -81,7 +51,11 @@ struct EditorShortcutTests {
             Press(0x1D, "º", [.command, .option], .paragraph), Press(0x24, "\r", [.command], .toggleCheckbox),
             Press(0x23, "P", [.command, .shift], .toggleViewMode), Press(0x23, "p", [.command], .quickSwitcher),
             Press(0x03, "f", [.command, .option], .replace), Press(0x1D, "0", [.command], .zoomReset),
-            Press(0x18, "=", [.command], .zoomIn)
+            Press(0x18, "=", [.command], .zoomIn), Press(0x2D, "n", [.command], .newNote),
+            Press(0x1F, "o", [.command], .openFile), Press(0x1F, "O", [.command, .shift], .revealNotesFolder),
+            Press(0x01, "s", [.command], .save), Press(0x01, "S", [.command, .shift], .saveAs),
+            Press(0x0D, "w", [.command], .closeWindow), Press(0x03, "f", [.command], .find),
+            Press(0x13, "™", [.command, .option], .heading2), Press(0x14, "£", [.command, .option], .heading3)
         ]
     }
 

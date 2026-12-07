@@ -33,14 +33,7 @@ extension CaptureHUDFactory {
         let screen = NSScreen.underCursor ?? .primary
         let presenter = HUDPresenter(anchor: anchor, dwell: 0, screen: { screen })
         presenter.show(view, dwells: false, interactive: interactive)
-        return CaptureHUDHandle {
-            presenter.dismiss()
-            // The fade holds its panel weakly, so the presenter outlives it by the fade only.
-            Task {
-                try? await Task.sleep(for: .seconds(Theme.Duration.exit * 2))
-                withExtendedLifetime(presenter) {}
-            }
-        }
+        return CaptureHUDHandle { TinykastHUDStack.retire(presenter) }
     }
 }
 

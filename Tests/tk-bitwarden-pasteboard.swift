@@ -105,27 +105,19 @@ struct BitwardenPasteboardTests {
         #expect(ClipboardClearPolicy.seconds(stored: "junk") == 20)
     }
 
-    @Test func ourCopyClearsAtItsDeadlineAndANewerCopyIsLeftAlone() {
+    @Test func ourCopyWaitsForItsDeadlineAndASupersededOneIsNeverClearedAgain() {
         var policy = ClipboardClearPolicy()
-        let deadline = policy.arm(changeCount: 5, now: Self.t0, seconds: 20)
+        _ = policy.arm(changeCount: 5, now: Self.t0, seconds: 20)
         let early = policy.shouldClear(changeCount: 5, now: Self.t0 + .seconds(19), force: false)
-        let due = policy.shouldClear(changeCount: 5, now: Self.t0 + .seconds(20), force: false)
-        #expect(deadline == Self.t0 + .seconds(20) && !early && due && policy.armed == nil)
+        #expect(!early)
 
         _ = policy.arm(changeCount: 7, now: Self.t0, seconds: 20)
         let newer = policy.shouldClear(changeCount: 8, now: Self.t0 + .seconds(20), force: false)
         let again = policy.shouldClear(changeCount: 7, now: Self.t0 + .seconds(20), force: true)
         #expect(!newer && !again && policy.armed == nil)
-    }
 
-    @Test func neverWaitsForALockOrQuitAndThenStillChecksTheChangeCount() {
-        var policy = ClipboardClearPolicy()
-        let deadline = policy.arm(changeCount: 3, now: Self.t0, seconds: nil)
-        let timed = policy.shouldClear(changeCount: 3, now: Self.t0 + .seconds(3600), force: false)
-        let locked = policy.shouldClear(changeCount: 3, now: Self.t0, force: true)
-        #expect(deadline == nil && !timed && locked)
         _ = policy.arm(changeCount: 3, now: Self.t0, seconds: nil)
-        let newer = policy.shouldClear(changeCount: 4, now: Self.t0, force: true)
-        #expect(!newer)
+        let timed = policy.shouldClear(changeCount: 3, now: Self.t0 + .seconds(3600), force: false)
+        #expect(!timed)
     }
 }

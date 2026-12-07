@@ -18,11 +18,11 @@ struct TinykastTapHubTests {
                 handler: .synchronous { _, _ in .pass }))
         }
 
-        func stop() {}
+        func stop(reason: TinykastStopReason) {}
     }
 
     private enum TapAddon: TinykastAddon {
-        static let title = "Tap"
+        static let section = TinykastSection.keyboard
         static let switches = [TinykastSwitch(id: "tapprobe.main", title: "Tap")]
 
         static func makeModule(_ context: TinykastContext) -> (any TinykastModule)? { TapModule(context) }
@@ -98,7 +98,7 @@ struct TinykastTapHubTests {
 
     @Test func aSessionThatEndedOnItsOwnIsRebuiltABoundedNumberOfTimes() async throws {
         rig.hub.setSubscribers([(first, tap("a"))])
-        for delay in TinykastTapPolicy.rebuildDelays {
+        for delay in [0.0, 1, 5] {
             try #require(rig.sessions.last).end()
             await rig.settle()
             #expect(!rig.hub.isLive)
@@ -111,7 +111,7 @@ struct TinykastTapHubTests {
         try #require(rig.sessions.last).end()
         await rig.settle()
         rig.runScheduled()
-        #expect(rig.scheduledDelays == TinykastTapPolicy.rebuildDelays)
+        #expect(rig.scheduledDelays == [0, 1, 5])
         #expect(!rig.hub.isLive && rig.sessions.count == 4)
         #expect(recorder.entries == Array(repeating: "reset a", count: 4))
 
@@ -229,8 +229,6 @@ struct TinykastTapHubTests {
         #expect(TinykastTapPolicy.isOnConsole([kCGSessionOnConsoleKey as String: true]))
         #expect(!TinykastTapPolicy.isOnConsole([kCGSessionOnConsoleKey as String: false]))
         #expect(TinykastTapPolicy.mask(rawType: 64) == 0)
-        #expect(!TinykastTapPolicy.shouldRun(hasSubscribers: true, trusted: true, sessionActive: false))
-        #expect(TinykastTapPolicy.rebuildDelay(attempt: TinykastTapPolicy.rebuildDelays.count) == nil)
     }
 
     @Test func aMediaKeyIsDecodedFromItsSystemEvent() throws {

@@ -1,13 +1,6 @@
 import Foundation
 
 extension TinykastServices {
-    private static let hudSlotHeight: CGFloat = 52
-
-    /// How far above the screen's edge a slot's pill sits; the message pill is at slot zero.
-    static func hudInset(_ slot: TinykastHUDSlot) -> CGFloat {
-        Theme.Size.hudEdgeOffset + hudSlotHeight * CGFloat(slot.rawValue)
-    }
-
     init(core: AppCore) {
         let transcription = TinykastTranscription(core: core)
         self.init(
@@ -29,9 +22,10 @@ extension TinykastServices {
                 }
             },
             transcribe: { try await transcription.transcribe($0) },
-            makeHUD: { [weak core] dwell, slot in
+            windowGap: { [weak core] in CGFloat(core?.settings.windowGap ?? 0) },
+            hud: TinykastHUDStack { [weak core] inset in
                 HUDPresenter(
-                    anchor: .edgeInset(Self.hudInset(slot)), dwell: dwell,
+                    anchor: .edgeInset(inset), dwell: 0,
                     screen: { core?.settings.openOnCursorScreen == true ? .underCursor : .primary })
             },
             makeWindow: { [weak core] title, size, autosaveName in

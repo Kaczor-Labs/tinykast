@@ -132,7 +132,7 @@ final class GreenMaximizeModule: TinykastModule {
         refresh()
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         guard let subscription else { return }
         context.unsubscribe(subscription)
         self.subscription = nil
@@ -236,7 +236,7 @@ final class GreenMaximizeModule: TinykastModule {
         }
         guard let screen = screens.max(by: { overlap($0) < overlap($1) }) else { return }
         let visible = geometry.flip(screen.visibleFrame)
-        let gap = CGFloat(UserDefaults.standard.integer(forKey: AppSettingsKey.windowGap.rawValue))
+        let gap = context.windowGap
         let canvas = WindowPlacementEngine.canvas(visible, gap: WindowPlacementEngine.sanitizedGap(gap, in: visible))
         guard let target = GreenMaximizeEngine.target(current: current, visible: canvas, memory: memory)
         else { return }

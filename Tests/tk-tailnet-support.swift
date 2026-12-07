@@ -5,97 +5,23 @@ import Testing
 
 @testable import Tinycast
 
-/// The sender's progress timer and uptime, moved by hand: a tick lets it read the offset once.
-final class TailnetTestClock: Sendable {
-    private struct State {
-        var permits = 0
-        var waiters: [UUID: CheckedContinuation<Void, any Error>] = [:]
-        var now: TimeInterval = 1_000
-        var pauses = 0
-    }
+typealias TailnetRecordingPill = TinykastRecordingPill<TailnetPillContent>
 
-    private let state = Mutex(State())
-
-    var now: TimeInterval { state.withLock { $0.now } }
-    /// How often a timer asked to wait; zero means none was ever armed.
-    var pauses: Int { state.withLock { $0.pauses } }
-
-    func advance(_ seconds: TimeInterval) { state.withLock { $0.now += seconds } }
-
-    func tick() {
-        let waiter = state.withLock { state -> CheckedContinuation<Void, any Error>? in
-            guard let id = state.waiters.keys.first else {
-                state.permits += 1
-                return nil
-            }
-            return state.waiters.removeValue(forKey: id)
-        }
-        waiter?.resume()
-    }
-
-    func pause() async throws {
-        let id = UUID()
-        try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                let proceed = state.withLock { state -> Bool in
-                    state.pauses += 1
-                    guard state.permits == 0 else {
-                        state.permits -= 1
-                        return true
-                    }
-                    state.waiters[id] = continuation
-                    return false
-                }
-                if proceed {
-                    continuation.resume()
-                } else if Task.isCancelled {
-                    state.withLock { $0.waiters.removeValue(forKey: id) }?.resume(throwing: CancellationError())
-                }
-            }
-        } onCancel: {
-            state.withLock { $0.waiters.removeValue(forKey: id) }?.resume(throwing: CancellationError())
-        }
-    }
-}
-
-/// Records what the sender would put on its pill, and lets a test wait for one.
-@MainActor
-final class TailnetRecordingPill: TailnetPillPresenting {
-    private(set) var shown: [TailnetPillContent] = []
-    private(set) var dismissals = 0
-    private let stream = AsyncStream<TailnetPillContent>.makeStream()
-
+extension TinykastRecordingPill<TailnetPillContent> {
     var progress: [TailnetProgress] {
         shown.compactMap { if case .sending(let value) = $0 { value } else { nil } }
     }
 
-    func show(_ content: TailnetPillContent) {
-        shown.append(content)
-        stream.continuation.yield(content)
-    }
-
-    func dismiss() { dismissals += 1 }
-
-    /// The next progress not yet handed to a test that `matches`.
     func nextProgress(where matches: (TailnetProgress) -> Bool) async -> TailnetProgress? {
-        for await content in stream.stream {
-            if case .sending(let value) = content, matches(value) { return value }
-        }
-        return nil
+        await take { if case .sending(let value) = $0, matches(value) { value } else { nil } }
     }
 
-    /// The next content not yet handed to a test that `matches`.
     func next(where matches: (TailnetPillContent) -> Bool) async -> TailnetPillContent? {
-        for await content in stream.stream where matches(content) { return content }
-        return nil
+        await take { matches($0) ? $0 : nil }
     }
 
-    /// The next result not yet handed to a test.
     func nextResult() async -> (text: String, tone: TailnetPillContent.Tone)? {
-        for await content in stream.stream {
-            if case .result(let text, let tone) = content { return (text, tone) }
-        }
-        return nil
+        await take { if case .result(let text, let tone) = $0 { (text: text, tone: tone) } else { nil } }
     }
 }
 
@@ -189,7 +115,7 @@ final class TailnetWorld {
     let store: TinykastSwitchStore
     let context: TinykastContext
     let feedback = Feedback()
-    let clock = TailnetTestClock()
+    let clock = TinykastTestClock(1_000)
     let pill = TailnetRecordingPill()
     let calls = TailnetCalls()
     var selection: [URL] = []
@@ -211,14 +137,14 @@ final class TailnetWorld {
             services: services, hub: .unavailable, now: { Date(timeIntervalSince1970: 0) }, onTapsChanged: {},
             onCommandsChanged: {})
         try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
-        if enabled { store.set(TailnetModule.sendSwitchID, on: true) }
+        if enabled { store.set(TailnetAddon.sendSwitchID, on: true) }
     }
 
     var bin: URL { scratch.url.appending(path: "bin", directoryHint: .isDirectory) }
     var files: URL { scratch.url.appending(path: "files", directoryHint: .isDirectory) }
 
     /// Only the scratch `bin`, so a suite never runs the Tailscale the machine happens to have.
-    var tools: DownloadToolLookup { DownloadToolLookup(directories: [bin], home: scratch.url, environment: [:]) }
+    var tools: ToolLocator { ToolLocator(directories: [bin], home: scratch.url, environment: [:]) }
 
     /// The real files, descriptors and children; the clock, the selection and the counts are the suite's.
     var system: TailnetSystem {

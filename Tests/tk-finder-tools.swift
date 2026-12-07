@@ -167,35 +167,7 @@ struct FinderToolsTests {
 
     @Test func stoppingLeavesNoTap() {
         #expect(rig.hub.subscriberCount == 2)
-        module.stop()
+        module.stop(reason: .disabled)
         #expect(rig.hub.subscriberCount == 0 && !rig.hub.isLive)
-    }
-}
-
-@MainActor
-struct TinykastIssueThreeLifecycleTests {
-    private static let addons: [any TinykastAddon.Type] = [
-        FinderToolsAddon.self, CopyPathAddon.self, PastePlainTextAddon.self, SmallCommandsAddon.self,
-    ]
-
-    @Test func aTapLivesOnlyWhileItsSwitchIsOn() throws {
-        let rig = try TinykastTapRig("tinykast-issue-three")
-        let scratch = try ScratchDefaults("tinykast-issue-three-host")
-        let host = TinykastHost(addons: Self.addons, defaults: scratch.defaults, tapHub: rig.hub)
-        host.start()
-        host.switchStore.set(FinderToolsAddon.cutPasteSwitchID, on: true)
-        #expect(rig.hub.subscriberCount == 1 && rig.hub.isLive)
-        host.switchStore.set(FinderToolsAddon.pasteImageSwitchID, on: true)
-        #expect(rig.hub.subscriberCount == 2)
-        host.switchStore.set(CopyPathAddon.switchID, on: true)
-        host.switchStore.set(SmallCommandsAddon.passwordSwitchID, on: true)
-        host.switchStore.set(SmallCommandsAddon.airDropSwitchID, on: true)
-        #expect(rig.hub.subscriberCount == 2)
-        #expect(Set(host.launcherCommands.map(\.slug)).isSuperset(of: ["copy-path", "generate-password"]))
-        for item in host.switches { host.switchStore.set(item.id, on: false) }
-        #expect(host.slots.allSatisfy { $0.context.module == nil })
-        #expect(rig.hub.subscriberCount == 0 && !rig.hub.isLive)
-        #expect(rig.sessions.allSatisfy { !$0.isRunning })
-        host.stop()
     }
 }

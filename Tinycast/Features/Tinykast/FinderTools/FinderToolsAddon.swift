@@ -4,7 +4,8 @@ import Foundation
 enum FinderToolsAddon: TinykastAddon {
     static let cutPasteSwitchID = "finderCutPaste"
     static let pasteImageSwitchID = "finderPasteImage"
-    static let title = String(localized: "Finder", table: "Tinykast")
+    static let section = TinykastSection.finder
+    nonisolated static let searchKeywords = ["finder", "cut", "move files", "paste image"]
 
     static let switches = [
         TinykastSwitch(

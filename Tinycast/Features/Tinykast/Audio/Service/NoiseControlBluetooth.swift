@@ -20,8 +20,8 @@ enum NoiseControlBluetooth {
 
         var state: NoiseControlHeadsetState {
             bridge.state(
-                address: address, name: ObjCDispatch.object("name", on: device) as? String ?? "",
-                audioDeviceID: ObjCDispatch.word("outputAudioDeviceID", on: device))
+                address: address, name: ObjCRuntime.object("name", on: device) as? String ?? "",
+                audioDeviceID: ObjCRuntime.word("outputAudioDeviceID", on: device))
         }
     }
 
@@ -33,7 +33,7 @@ enum NoiseControlBluetooth {
     /// Reading the authorization never prompts; only the first device read does.
     static var isDenied: Bool {
         guard isLoaded, let manager = NSClassFromString("CBManager"),
-            let (selector, method) = ObjCDispatch.method("authorization", "q@:", on: manager)
+            let (selector, method) = ObjCRuntime.method("authorization", "q@:", on: manager)
         else { return false }
         typealias Getter = @convention(c) (AnyObject, Selector) -> Int
         let authorization = unsafeBitCast(method, to: Getter.self)(manager, selector)
@@ -66,13 +66,13 @@ enum NoiseControlBluetooth {
 
     private static func headsets() -> [Headset] {
         guard isLoaded, let type = NSClassFromString("IOBluetoothDevice"),
-            let paired = ObjCDispatch.object("pairedDevices", on: type) as? [AnyObject]
+            let paired = ObjCRuntime.object("pairedDevices", on: type) as? [AnyObject]
         else { return [] }
         return paired.compactMap { device in
-            guard ObjCDispatch.flag("isConnected", on: device),
-                let peer = ObjCDispatch.object("classicPeer", on: device) as? NSObject,
+            guard ObjCRuntime.flag("isConnected", on: device),
+                let peer = ObjCRuntime.object("classicPeer", on: device) as? NSObject,
                 let bridge = ClassicPeerBridge(peer: peer),
-                let address = ObjCDispatch.object("addressString", on: device) as? String
+                let address = ObjCRuntime.object("addressString", on: device) as? String
             else { return nil }
             return Headset(device: device, bridge: bridge, address: address)
         }
@@ -90,7 +90,7 @@ private final class L2CAPLink: AACPLink {
 
     func open(psm: UInt16) throws {
         guard
-            let (selector, method) = ObjCDispatch.method(
+            let (selector, method) = ObjCRuntime.method(
                 "openL2CAPChannelSync:withPSM:delegate:", "i@:^@S@", on: device)
         else { throw NoiseControlError.channelUnavailable }
         typealias Open =
@@ -105,7 +105,7 @@ private final class L2CAPLink: AACPLink {
 
     func write(_ data: Data) throws {
         guard let channel, let length = UInt16(exactly: data.count),
-            let (selector, method) = ObjCDispatch.method("writeSync:length:", "i@:^vS", on: channel)
+            let (selector, method) = ObjCRuntime.method("writeSync:length:", "i@:^vS", on: channel)
         else { throw NoiseControlError.channelUnavailable }
         typealias Write = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer?, UInt16) -> Int32
         var bytes = [UInt8](data)
@@ -116,7 +116,7 @@ private final class L2CAPLink: AACPLink {
     }
 
     func close() {
-        guard let channel, let (selector, method) = ObjCDispatch.method("closeChannel", "i@:", on: channel)
+        guard let channel, let (selector, method) = ObjCRuntime.method("closeChannel", "i@:", on: channel)
         else { return }
         typealias Close = @convention(c) (AnyObject, Selector) -> Int32
         _ = unsafeBitCast(method, to: Close.self)(channel, selector)

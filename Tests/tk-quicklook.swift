@@ -105,10 +105,10 @@ struct QuickLookTests {
 
         #expect(renderedText.textLayoutManager != nil && !renderedText.isEditable)
         #expect(renderedText.string == source && plainText.string == source)
-        #expect(storage.attribute(.font, at: 2, effectiveRange: nil) as? NSFont == EditorMarkdownTypography.heading(1))
+        #expect(storage.attribute(.font, at: 2, effectiveRange: nil) as? NSFont == EditorTypography.standard.heading(1))
         let code = (source as NSString).range(of: "code").location
         #expect(storage.attribute(.editorBlockDecoration, at: code, effectiveRange: nil) != nil)
-        #expect(plainStorage.attribute(.font, at: 2, effectiveRange: nil) as? NSFont == EditorMarkdownTypography.plain)
+        #expect(plainStorage.attribute(.font, at: 2, effectiveRange: nil) as? NSFont == EditorTypography.standard.plain)
         #expect(plainStorage.attribute(.editorBlockDecoration, at: code, effectiveRange: nil) == nil)
     }
 

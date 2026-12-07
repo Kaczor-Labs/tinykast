@@ -73,7 +73,7 @@ extension RecordingSystem {
 
     /// Keyed by bundle id, so a Dev build and the installed app never share clips.
     private static let workFolders = RecordingWorkFolder(root: FileManager.default.temporaryDirectory.appending(
-        path: "\(Bundle.main.bundleIdentifier ?? "Tinykast")/Screen Recordings", directoryHint: .isDirectory))
+        path: "\(TinykastIdentity.bundleID)/Screen Recordings", directoryHint: .isDirectory))
 
     /// An unreadable volume never refuses a recording.
     @concurrent

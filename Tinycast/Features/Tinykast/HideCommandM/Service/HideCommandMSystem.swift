@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 
 /// The system side of ⌘M, injected so a suite can fake it.
 struct HideCommandMSystem: Sendable {
@@ -21,7 +20,7 @@ extension HideCommandMSystem {
                     canHide: $0.activationPolicy == .regular)
             }
         },
-        commandCharacter: { ASCIIKeyboardLayout.character(for: $0, modifiers: UInt32(cmdKey >> 8)) },
+        commandCharacter: { TinykastInput.commandCharacter($0) },
         hasWindows: { pid in
             let windows =
                 CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
@@ -31,14 +30,6 @@ extension HideCommandMSystem {
             }
         },
         hide: { pid in NSRunningApplication(processIdentifier: pid)?.hide() ?? false },
-        replay: { pid, keyCode in
-            for down in [true, false] {
-                guard let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(keyCode), keyDown: down)
-                else { continue }
-                event.flags = .maskCommand
-                event.setIntegerValueField(.eventSourceUserData, value: Paster.tinycastEventTag)
-                event.postToPid(pid)
-            }
-        }
+        replay: { pid, keyCode in TinykastInput.postKey(CGKeyCode(keyCode), flags: .maskCommand, to: pid) }
     )
 }

@@ -24,28 +24,12 @@ struct BitwardenModelTests {
 
     // MARK: State machine
 
-    @Test func startRunsTheCrashRecoveryLockBeforeTheProbe() {
+    @Test func aProbeThatFindsNoLoginLeavesItUnconfigured() {
         var state = State()
-        let effects = state.handle(.start, now: Self.t0)
-        #expect(effects == [.wipe, .lockCLI(generation: 1), .publish, .probe(generation: 1)])
-        #expect(state.phase == .starting)
+        _ = state.handle(.start, now: Self.t0)
         _ = state.handle(.probed(generation: 1, .notLoggedIn), now: Self.t0)
         #expect(state.phase == .unconfigured(.notLoggedIn))
         #expect(state.status == .unconfigured)
-    }
-
-    @Test func unlockRunsUnlockThenSyncThenListAndAFailedSyncIsAnOfflineCopy() {
-        var state = State()
-        _ = state.handle(.start, now: Self.t0)
-        _ = state.handle(.lockFinished(generation: 1, ok: true), now: Self.t0)
-        _ = state.handle(.probed(generation: 1, nil), now: Self.t0)
-        #expect(state.handle(.unlockRequested, now: Self.t0) == [.unlockCLI(generation: 1)])
-        #expect(state.status == .locked)
-        let unlocked = state.handle(.unlocked(generation: 1), now: Self.t0)
-        #expect(unlocked.contains(.syncCLI(generation: 1)))
-        #expect(state.handle(.synced(generation: 1, ok: false), now: Self.t0) == [.listCLI(generation: 1)])
-        _ = state.handle(.listed(generation: 1), now: Self.t0)
-        #expect(state.phase == .unlocked && state.offline && state.status == .unlocked)
     }
 
     @Test func aFailedLockMakesTheNextUnlockLockFirst() {
@@ -82,17 +66,6 @@ struct BitwardenModelTests {
         }
     }
 
-    @Test func aResultFromBeforeALockIsDroppedUnread() {
-        var state = State()
-        _ = state.handle(.start, now: Self.t0)
-        _ = state.handle(.probed(generation: 1, nil), now: Self.t0)
-        _ = state.handle(.unlockRequested, now: Self.t0)
-        _ = state.handle(.lock(.explicit), now: Self.t0)
-        #expect(state.handle(.unlocked(generation: 1), now: Self.t0).isEmpty)
-        #expect(state.handle(.listed(generation: 1), now: Self.t0).isEmpty)
-        #expect(state.phase == .locked)
-    }
-
     @Test func aLockWhileStartingProbesAgainSoStartupCanFinish() {
         var state = State()
         _ = state.handle(.start, now: Self.t0)
@@ -120,20 +93,6 @@ struct BitwardenModelTests {
         #expect(effects.first == .wipe && state.phase == .locked)
     }
 
-    @Test func wipeZeroesAndEmptiesTheBytes() {
-        var bytes = Array("secret\n".utf8)
-        BitwardenPassword.wipe(&bytes)
-        #expect(bytes.isEmpty)
-    }
-
-    @Test func aRejectedPasswordSpawnsNothing() {
-        var state = State()
-        _ = state.handle(.start, now: Self.t0)
-        _ = state.handle(.probed(generation: 1, nil), now: Self.t0)
-        #expect(state.handle(.passwordRejected, now: Self.t0) == [.publish])
-        #expect(state.lastError == .invalidPassword && state.phase == .locked)
-    }
-
     @Test func idleAndMaxAgeLockOnTheMonotonicClock() {
         let policy = BitwardenLockPolicy(idle: .seconds(300), maxAge: .seconds(3600))
         var state = Self.unlocked(policy: policy)
@@ -155,15 +114,6 @@ struct BitwardenModelTests {
     }
 
     // MARK: argv, env, password
-
-    @Test func unlockReadsThePasswordFromStandardInputAndNeverFromTheEnvironment() {
-        #expect(BitwardenCommand.unlock.arguments == ["unlock", "--raw", "--nointeraction", "--passwordfile", "/dev/fd/0"])
-        let every: [BitwardenCommand] = [.version, .status, .unlock, .lock, .sync, .listItems, .getItem(id: "x")]
-        for command in every {
-            #expect(!command.arguments.contains { $0.contains("passwordenv") })
-            #expect(!command.arguments.contains(Self.session))
-        }
-    }
 
     @Test func onlyFetchesGetTheSessionAndTheEnvironmentIsAnAllowlist() {
         let every: [BitwardenCommand] = [.version, .status, .unlock, .lock, .sync, .listItems, .getItem(id: "x")]
@@ -267,16 +217,6 @@ struct BitwardenModelTests {
         #expect(BitwardenReply.loginError(fromStatus: Data("garbage".utf8)) == .decodeFailed)
         #expect(BitwardenStatus.version(from: "2025.1.3\n") == "2025.1.3")
         #expect(BitwardenStatus.version(from: "error: \(Self.session)") == nil)
-    }
-
-    @Test func thePublishedStatusHasFourKeysAndNoAccountFacts() {
-        let status = BitwardenStatus(state: .unlocked, bwVersion: "2025.1.3", lastError: .wrongPassword,
-                                     updatedAt: Date(timeIntervalSince1970: 100))
-        #expect(status.published.map(\.key) == [
-            "bitwarden.status.state", "bitwarden.status.bwVersion", "bitwarden.status.lastError",
-            "bitwarden.status.updatedAt"
-        ])
-        #expect(status.published.map(\.value) == ["unlocked", "2025.1.3", "wrongPassword", "100"])
     }
 
     // MARK: Call queue

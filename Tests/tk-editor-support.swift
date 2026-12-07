@@ -34,9 +34,6 @@ final class EditorRig {
     let watcher = EditorFileWatcher()
     let recovery: EditorRecoveryStore
     let recents: EditorRecentStore
-    var normalizes = false
-    private(set) var normalizeQuestions = 0
-    private(set) var messages: [String] = []
 
     /// With `passesTime` every delay ends at once; without it the test releases each wait itself.
     init(_ label: String, passesTime: Bool = true) throws {
@@ -58,11 +55,8 @@ final class EditorRig {
             recovery: recovery, recents: recents,
             notesFolder: { [notesPath] in EditorNotesFolder(configured: notesPath, home: "/nonexistent") },
             watcher: watcher,
-            confirmNormalize: { [unowned self] _ in
-                self.normalizeQuestions += 1
-                return self.normalizes
-            },
-            report: { [unowned self] in self.messages.append($0) })
+            confirmNormalize: { _ in false },
+            report: { _ in })
     }
 
     @discardableResult
@@ -172,11 +166,11 @@ final class EditorModuleRig {
         module.start()
     }
 
-    isolated deinit { module.stop() }
+    isolated deinit { module.stop(reason: .disabled) }
 
     /// A second launch: the module is stopped and a new one starts over the same stores.
     func relaunch() {
-        module.stop()
+        module.stop(reason: .disabled)
         module = Self.makeModule(context, files, answers)
         module.start()
     }

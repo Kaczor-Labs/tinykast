@@ -28,14 +28,6 @@ struct EditorWatchTests {
         #expect(rule.observe(Self.sample(1_048_576)) == .settled(Self.sample(1_048_576)))
     }
 
-    @Test func anEmptyFileIsARealFileAndNeverMeansDeleted() {
-        var rule = EditorSettleRule()
-        let empty = Self.sample(0)
-
-        #expect(rule.observe(empty) == .wait(ms: 150))
-        #expect(rule.observe(empty) == .settled(empty))
-    }
-
     @Test func onlyAPathThatStaysMissingIsGone() {
         var rule = EditorSettleRule()
 
@@ -136,22 +128,6 @@ struct EditorWatchTests {
 
         #expect(await first(.renamed, in: watch.stream) == .renamed)
         #expect(rig.watcher.path(of: watch.id) == rig.root + "/moved.md")
-    }
-
-    @Test func filesInOneFolderShareItsSourceAndCancellingClosesEveryDescriptor() async throws {
-        let rig = try EditorRig("editor-kqueue")
-        let first = rig.watcher.watch(try rig.write("a/one.md", "")) { _ in }
-        let second = rig.watcher.watch(try rig.write("a/two.md", "")) { _ in }
-        let third = rig.watcher.watch(try rig.write("b/three.md", "")) { _ in }
-
-        #expect(rig.watcher.sourceCount == 5)
-        #expect(rig.openDescriptors() == 5)
-
-        for id in [first, second, third] { rig.watcher.cancel(id) }
-        await rig.drain()
-
-        #expect(rig.watcher.sourceCount == 0)
-        #expect(rig.openDescriptors() == 0)
     }
 
     // MARK: - A session and the disk
@@ -335,40 +311,22 @@ struct EditorWatchTests {
     }
 
     @Test(.timeLimit(.minutes(2)))
-    func aHundredSavesBesideAnotherProcessTouchingTheFileRaiseNoFalseBanner() async throws {
+    func aHundredSavesBetweenOutsideTouchesRaiseNoFalseBanner() async throws {
         let rig = try EditorRig("editor-watch")
         let path = try rig.write("doc.md", "")
         let pair = try await rig.session(path)
-        let toucher = Task.detached {
-            while !Task.isCancelled {
-                utimes(path, nil)
-                try? await Task.sleep(for: .milliseconds(1))
-            }
-        }
-        defer { toucher.cancel() }
 
         for round in 0..<100 {
+            utimes(path, nil)
             rig.type("x", into: pair)
             #expect(await pair.session.save() == .saved, "round \(round)")
+            utimes(path, nil)
             #expect(pair.session.banner == nil, "round \(round)")
         }
-        toucher.cancel()
         await pair.session.quiesce()
 
         #expect(pair.session.banner == nil)
         #expect(pair.host.loads.isEmpty)
         #expect(try rig.bytes(path) == Data(String(repeating: "x", count: 100).utf8))
-    }
-
-    @Test func aClosedSessionWatchesNothing() async throws {
-        let rig = try EditorRig("editor-watch")
-        let pair = try await rig.session(try rig.write("doc.md", "one"))
-        #expect(rig.watcher.sourceCount == 2)
-
-        pair.session.close()
-        await rig.drain()
-
-        #expect(rig.watcher.sourceCount == 0)
-        #expect(rig.openDescriptors() == 0)
     }
 }

@@ -15,7 +15,7 @@ final class TorrentDefaultHandler {
     }
 
     nonisolated static let recordKey = "downloads.torrentDefaultApps"
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let values: TinykastValueStore
     @ObservationIgnored private let system: System
     @ObservationIgnored private let report: @MainActor (String) -> Void
     @ObservationIgnored private var wanted = false
@@ -25,8 +25,8 @@ final class TorrentDefaultHandler {
     /// Bumped after each change, so a reader sees the new default.
     private var revision = 0
 
-    init(defaults: UserDefaults, system: System, report: @escaping @MainActor (String) -> Void) {
-        self.defaults = defaults
+    init(values: TinykastValueStore, system: System, report: @escaping @MainActor (String) -> Void) {
+        self.values = values
         self.system = system
         self.report = report
     }
@@ -51,16 +51,15 @@ final class TorrentDefaultHandler {
 
     private var record: TorrentDefaultPolicy.Record? {
         get {
-            (defaults.dictionary(forKey: Self.recordKey) as? [String: String]).map { saved in
+            values.strings(Self.recordKey).map { saved in
                 Dictionary(uniqueKeysWithValues: saved.compactMap { key, app in
                     TorrentDefaultKind(rawValue: key).map { ($0, app) }
                 })
             }
         }
         set {
-            guard let newValue else { return defaults.removeObject(forKey: Self.recordKey) }
-            defaults.set(
-                Dictionary(uniqueKeysWithValues: newValue.map { ($0.key.rawValue, $0.value) }), forKey: Self.recordKey)
+            let saved = newValue.map { Dictionary(uniqueKeysWithValues: $0.map { ($0.key.rawValue, $0.value) }) }
+            values.update { $0.set(saved, for: Self.recordKey) }
         }
     }
 

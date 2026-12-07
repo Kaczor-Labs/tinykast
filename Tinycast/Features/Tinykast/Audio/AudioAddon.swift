@@ -6,7 +6,10 @@ enum AudioAddon: TinykastAddon {
     static let microphonePriority = "audio.priority.microphones"
     static let noiseControl = "audio.noise-control"
 
-    static let title = String(localized: "Sound", table: "Tinykast")
+    static let section = TinykastSection.sound
+    nonisolated static let searchKeywords = [
+        "audio", "output", "device priority", "airpods", "beats", "noise control", "transparency"
+    ]
 
     static let switches = [
         TinykastSwitch(

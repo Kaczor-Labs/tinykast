@@ -158,9 +158,11 @@ struct SpotifyEngineTests {
     @Test(.enabled(if: realEngine != nil, "Set TEST_RUNNER_TINYKAST_SPOTIFY_ENGINE to a built spotify-engine."))
     func theRealHelperAnswersAndExitsWhenIdle() async throws {
         let binary = URL(filePath: try #require(Self.realEngine))
-        let version = try await SpotifyChild.run(binary, arguments: ["version"], timeout: .seconds(10))
-        #expect(version.exit == .init(code: 0, signal: nil))
-        #expect(String(decoding: version.output, as: UTF8.self).contains("omarchy-spotify-backend"))
+        let version = try await ChildProcess(
+            executable: binary, arguments: ["version"], environment: [:], limits: .init(deadline: .seconds(10))
+        ).capture(limit: 65_536)
+        #expect(version.status == 0)
+        #expect(String(decoding: version.data, as: UTF8.self).contains("omarchy-spotify-backend"))
 
         let real = SpotifyEngineSession(
             executable: { binary },

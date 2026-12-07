@@ -24,7 +24,11 @@ final class NoiseControlCoordinator {
             } catch let error as NoiseControlError {
                 guard let self, self.generation == generation else { return }
                 self.feedback.message(error.message, .danger)
-            } catch {}
+            } catch is CancellationError {
+            } catch {
+                guard let self, self.generation == generation else { return }
+                self.feedback.message(String(localized: "Unavailable", table: "Tinykast"), .danger)
+            }
         }
     }
 

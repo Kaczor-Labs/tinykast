@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 import Synchronization
 
 @MainActor
@@ -50,7 +49,6 @@ final class HideCommandMModule: TinykastModule {
             reset: { [weak self] in self?.refreshTarget() }
         ))
         let workspace = NSWorkspace.shared.notificationCenter
-        let inputSources = DistributedNotificationCenter.default()
         observers = [
             NotificationToken(
                 workspace.addObserver(
@@ -58,17 +56,11 @@ final class HideCommandMModule: TinykastModule {
                 ) { [weak self] _ in
                     MainActor.assumeIsolated { self?.refreshTarget() }
                 }, center: workspace),
-            NotificationToken(
-                inputSources.addObserver(
-                    forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
-                    object: nil, queue: .main
-                ) { [weak self] _ in
-                    MainActor.assumeIsolated { self?.relayout() }
-                }, center: inputSources),
+            TinykastInput.observeLayout { [weak self] in self?.relayout() },
         ]
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         generation = UUID()
         if let subscription { context.unsubscribe(subscription) }
         subscription = nil

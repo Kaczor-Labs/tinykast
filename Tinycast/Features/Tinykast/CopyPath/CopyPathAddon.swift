@@ -3,7 +3,8 @@ import Foundation
 /// Copies the Finder selection, or the front folder, as paths, shell-quoted paths or file links.
 enum CopyPathAddon: TinykastAddon {
     static let switchID = "copyPath"
-    static let title = String(localized: "Finder", table: "Tinykast")
+    static let section = TinykastSection.finder
+    nonisolated static let searchKeywords = ["copy path"]
 
     static let switches = [
         TinykastSwitch(

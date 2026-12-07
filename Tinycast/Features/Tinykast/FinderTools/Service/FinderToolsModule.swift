@@ -1,5 +1,4 @@
 import AppKit
-import Carbon.HIToolbox
 import Synchronization
 
 /// Finder's ⌘X then ⌘V as a move, and ⌘V with a copied image saved as a file: two taps.
@@ -46,14 +45,11 @@ final class FinderToolsModule: TinykastModule {
             observe(NSWorkspace.didActivateApplicationNotification, in: NSWorkspace.shared.notificationCenter) {
                 $0.applicationActivated()
             },
-            observe(
-                Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
-                in: DistributedNotificationCenter.default()
-            ) { $0.relayout() },
+            TinykastInput.observeLayout { [weak self] in self?.relayout() },
         ]
     }
 
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         generation = UUID()
         worker?.cancel()
         worker = nil
@@ -175,9 +171,7 @@ final class FinderToolsModule: TinykastModule {
     }
 
     private func relayout() {
-        let characters = (0..<128).reduce(into: [UInt16: String]()) { result, code in
-            result[UInt16(code)] = system.commandCharacter(code)
-        }
+        let characters = TinykastInput.characters(system.commandCharacter)
         policy.value.withLock { $0.characters = characters }
         images.relayout()
     }

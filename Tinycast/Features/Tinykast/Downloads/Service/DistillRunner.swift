@@ -18,7 +18,7 @@ nonisolated struct DistillRunner: DownloadRunner {
     var dropFolder: @MainActor @Sendable () -> URL? = { nil }
     var kind: String { Self.kind }
     // A web link needs no tool, so a media link reports a missing one when it runs.
-    let tools: [DownloadTool] = []
+    let tools: [ExternalTool] = []
 
     func run(_ job: DownloadJob, context: DownloadRunContext) async throws -> URL? {
         let notes = await notes()
@@ -59,7 +59,7 @@ nonisolated struct DistillRunner: DownloadRunner {
             await holdRemaining()
             throw DownloadRunPause(detail: DistillQueueList.modelMissingLead + " " + String(
                 localized: "Download one in Settings, then choose Run Distill.", table: "Tinykast"))
-        } catch let error as DownloadToolMissing {
+        } catch let error as ExternalToolMissing {
             await holdRemaining()
             throw DownloadRunPause(detail: String(
                 localized: "Install \(error.tool.name) with \(error.tool.installCommand), then choose Run Distill.",
@@ -96,7 +96,7 @@ nonisolated struct DistillRunner: DownloadRunner {
         _ text: String, title: String, stem: String, source: String, notes: DistillNotes?, context: DownloadRunContext
     ) async throws -> URL {
         try Task.checkCancellation()
-        let output = try JobOutput.publish(Data(text.utf8), in: context.destination, stem: stem, suffix: ".txt")
+        let output = try FilePublisher.publish(Data(text.utf8), in: context.destination, stem: stem, suffix: ".txt")
         _ = try notes?.write(title: title, source: source, stem: stem, body: text)
         return output
     }

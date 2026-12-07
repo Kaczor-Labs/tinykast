@@ -3,7 +3,8 @@ import Foundation
 /// F4, F5 and the Dictation key mute every microphone at once.
 enum MicrophoneAddon: TinykastAddon {
     static let switchID = "microphoneMute"
-    static let title = String(localized: "Sound", table: "Tinykast")
+    static let section = TinykastSection.sound
+    nonisolated static let searchKeywords = ["microphone", "mute"]
 
     static let switches = [
         TinykastSwitch(
@@ -20,13 +21,13 @@ enum MicrophoneAddon: TinykastAddon {
     ]
 
     static func makeModule(_ context: TinykastContext) -> (any TinykastModule)? {
-        let dictationKey = MicrophoneDictationKey(defaults: context.values.defaults)
+        let dictationKey = MicrophoneDictationKey(defaults: context.values.journal)
         return MicrophoneMuteModule(context: context, audio: CoreMicrophoneAudio()) { dictationKey.apply($0) }
     }
 
     /// Runs with the switch off too: a crash while muting must not leave Dictation dead.
     static func hostStarted(_ context: TinykastContext) {
-        MicrophoneDictationKey(defaults: context.values.defaults).clearLeftovers()
+        MicrophoneDictationKey(defaults: context.values.journal).clearLeftovers()
     }
 
     private static func command(_ slug: String, _ name: String, _ symbol: String, muted: Bool) -> TinykastCommand {

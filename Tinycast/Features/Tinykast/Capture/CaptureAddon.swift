@@ -2,7 +2,10 @@ import SwiftUI
 
 /// Screenshots, screen recording and the colour picker, sharing one selection surface.
 enum CaptureAddon: TinykastAddon {
-    static let title = String(localized: "Capture", table: "Tinykast")
+    static let section = TinykastSection.capture
+    nonisolated static let searchKeywords = [
+        "screenshot", "screen recording", "gif", "color picker", "capture text", "qr code", "pin"
+    ]
 
     static let switches = [
         TinykastSwitch(

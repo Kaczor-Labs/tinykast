@@ -1,5 +1,5 @@
-import Foundation
 import Observation
+import SwiftUI
 
 /// Owns the downloads queue, the Distill queue and the torrents; each of the last two follows its own switch.
 @MainActor
@@ -20,8 +20,8 @@ final class DownloadsModule: TinykastModule {
 
         var switchID: String {
             switch self {
-            case .addDistill, .runDistill: DownloadsModule.distillSwitchID
-            default: DownloadsModule.switchID
+            case .addDistill, .runDistill: DownloadsAddon.distillSwitchID
+            default: DownloadsAddon.switchID
             }
         }
     }
@@ -35,7 +35,7 @@ final class DownloadsModule: TinykastModule {
         /// Read when a queue starts and again when a preference changes.
         var downloads: @MainActor () -> URL
         var queues: URL
-        var tools: DownloadToolLookup
+        var tools: ToolLocator
         var clipboard: @MainActor () -> String
         var copy: @MainActor (String) -> Void = { _ in }
         var reveal: @MainActor ([URL]) -> Void = { _ in }
@@ -51,13 +51,6 @@ final class DownloadsModule: TinykastModule {
         var work = FileManager.default.temporaryDirectory.appending(path: "Tinykast Distill", directoryHint: .isDirectory)
     }
 
-    nonisolated static let switchID = "downloads.enabled"
-    nonisolated static let aria2SwitchID = "downloads.aria2"
-    nonisolated static let distillSwitchID = "downloads.distill"
-    nonisolated static let timestampsSwitchID = "downloads.distillTimestamps"
-    nonisolated static let torrentsSwitchID = "downloads.torrents"
-    nonisolated static let keepSharingSwitchID = "downloads.keepSharing"
-    nonisolated static let bondingSwitchID = "downloads.useIPhone"
     let downloads: DownloadsQueueController
     let distill: DownloadsQueueController
     let torrents: TorrentManager
@@ -66,7 +59,8 @@ final class DownloadsModule: TinykastModule {
     let defaultApp: TorrentDefaultHandler?
     private let drops: DistillDropWatcher
     private let hud: DownloadsHUD
-    private let pill: DownloadsPill?
+    private let pill: TinykastHUDPill<DownloadsPillContent>?
+    private let actions: DownloadsPillActions
     private var window: AppWindowController?
     private var valuesToken: UUID?
     let context: TinykastContext
@@ -75,7 +69,10 @@ final class DownloadsModule: TinykastModule {
     private var active = (downloads: false, distill: false, torrents: false)
 
     /// `pill` stands in for the app's own in a suite; nil asks the host for one.
-    init(context: TinykastContext, environment: Environment, pill: (any DownloadsPillPresenting)? = nil) {
+    init(
+        context: TinykastContext, environment: Environment,
+        pill: (any TinykastPillPresenting<DownloadsPillContent>)? = nil
+    ) {
         self.context = context
         self.environment = environment
         let feedback = context.feedback
@@ -89,21 +86,27 @@ final class DownloadsModule: TinykastModule {
             maxConcurrent: 1, tools: environment.tools, report: report)
         let bonding = BondingState(interfaces: environment.interfaces, now: context.now)
         self.bonding = bonding
-        drops = DistillDropWatcher(defaults: context.values.defaults, now: context.now, distill: distill)
+        drops = DistillDropWatcher(values: context.values, now: context.now, distill: distill)
         var engine = environment.torrents ?? .init(downloads: environment.downloads)
         engine.downloads = environment.downloads
         engine.extraArguments = { [context] in
-            bonding.startTorrents(enabled: context.isEnabled(Self.bondingSwitchID))
+            bonding.startTorrents(enabled: context.isEnabled(DownloadsAddon.bondingSwitchID))
         }
         torrents = TorrentManager(
             environment: engine, now: context.now,
-            keepSharing: { [context] in context.isEnabled(Self.keepSharingSwitchID) })
+            keepSharing: { [context] in context.isEnabled(DownloadsAddon.keepSharingSwitchID) })
         defaultApp = environment.defaultApp.map {
-            TorrentDefaultHandler(defaults: context.values.defaults, system: $0, report: report)
+            TorrentDefaultHandler(values: context.values, system: $0, report: report)
         }
-        let own = pill == nil ? context.services.makeHUD.map {
-            DownloadsPill(presenter: $0(DownloadsPill.resultDwell, .downloads))
-        } : nil
+        let actions = DownloadsPillActions()
+        self.actions = actions
+        let render: @MainActor (DownloadsPillContent) -> TinykastPillFace = { content in
+            var dwells = false
+            if case .result = content { dwells = true }
+            return TinykastPillFace(
+                view: AnyView(DownloadsPillView(content: content, actions: actions)), dwells: dwells, interactive: true)
+        }
+        let own = pill == nil ? context.services.hud?.pill(dwell: DownloadsPillActions.resultDwell, render: render) : nil
         self.pill = own
         hud = DownloadsHUD(
             downloads: downloads, distill: distill, torrents: torrents, bonding: bonding, pill: pill ?? own,
@@ -113,18 +116,16 @@ final class DownloadsModule: TinykastModule {
     func start() {
         guard !running else { return }
         running = true
-        pill?.actions = .init(
-            cancel: { [weak self] in self?.cancel($0) },
-            reveal: { [environment] in environment.reveal($0.map { URL(filePath: $0) }) },
-            open: { [weak self] in self?.perform(.show) })
-        context.handleOpenURL { [weak self] in self?.open($0) ?? false }
+        actions.cancel = { [weak self] in self?.cancel($0) }
+        actions.reveal = { [environment] in environment.reveal($0.map { URL(filePath: $0) }) }
+        actions.open = { [weak self] in self?.perform(.show) }
         valuesToken = context.values.observe { [weak self] in self?.preferencesChanged() }
         hud.start()
         follow()
     }
 
     /// Ends every process group and writes both queues before it returns, so a quit loses neither.
-    func stop() {
+    func stop(reason: TinykastStopReason) {
         guard running else { return }
         running = false
         if let valuesToken { context.values.removeObserver(valuesToken) }
@@ -134,9 +135,9 @@ final class DownloadsModule: TinykastModule {
         window = nil
         if active.downloads { downloads.stop() }
         if active.distill { stopDistill() }
-        // The main switch still on means the app is quitting, which cannot wait for a tidy engine stop.
-        stopTorrents(immediately: context.isEnabled(Self.switchID))
-        defaultApp?.follow(enabled: context.isEnabled(Self.torrentsSwitchID))
+        // A quit cannot wait for a tidy engine stop, and keeps the default-app role for the next launch.
+        stopTorrents(immediately: reason == .terminating)
+        defaultApp?.follow(enabled: context.isEnabled(DownloadsAddon.torrentsSwitchID))
         active = (false, false, false)
     }
 
@@ -228,15 +229,14 @@ final class DownloadsModule: TinykastModule {
         context.feedback.message(String(localized: "Distill is starting. Try again.", table: "Tinykast"), .neutral)
     }
 
+    func switchesChanged() { follow() }
+
     /// The downloads queue runs with the module; Distill and torrents follow their own switches.
     private func follow() {
         guard running else { return }
-        let enabled = withObservationTracking {
-            (downloads: true, distill: context.isEnabled(Self.distillSwitchID),
-             torrents: context.isEnabled(Self.torrentsSwitchID))
-        } onChange: { [weak self] in
-            Task { @MainActor [weak self] in self?.follow() }
-        }
+        let enabled = (
+            downloads: true, distill: context.isEnabled(DownloadsAddon.distillSwitchID),
+            torrents: context.isEnabled(DownloadsAddon.torrentsSwitchID))
         if enabled.downloads != active.downloads { downloads.start(configure: configure) }
         if enabled.distill != active.distill {
             if enabled.distill { distill.start(configure: configureDistill) } else { stopDistill() }
@@ -254,7 +254,6 @@ final class DownloadsModule: TinykastModule {
         let folder = environment.downloads()
         downloads.destination = folder
         distill.destination = DownloadsFolders.distill(in: folder)
-        drops.refresh()
     }
 
     private func stopTorrents(immediately: Bool) {
@@ -267,24 +266,24 @@ final class DownloadsModule: TinykastModule {
         queue.register(DistillRunner(
             workDirectory: environment.work,
             transcribe: context.services.transcribe,
-            timestamps: { [context] in context.isEnabled(Self.timestampsSwitchID) },
+            timestamps: { [context] in context.isEnabled(DownloadsAddon.timestampsSwitchID) },
             holdRemaining: { [weak queue] in queue?.hold(DistillRunner.kind) },
             notes: { [context, trash = environment.trash] in
-                DistillNotes.folder(in: context.values.defaults).map {
+                DistillNotes.folder(in: context.values).map {
                     DistillNotes(folder: $0, saved: context.now(), trash: trash)
                 }
             },
-            dropFolder: { [context] in DistillNotes.dropFolder(in: context.values.defaults) }))
+            dropFolder: { [context] in DistillNotes.dropFolder(in: context.values) }))
         drops.start()
     }
 
     private func configure(_ queue: DownloadQueue) {
         let context = context
         let bonding = bonding
-        let wanted: @MainActor @Sendable () -> Bool = { context.isEnabled(Self.bondingSwitchID) }
+        let wanted: @MainActor @Sendable () -> Bool = { context.isEnabled(DownloadsAddon.bondingSwitchID) }
         for format in [MediaArguments.Format.video, .audio] {
             queue.register(MediaDownloadRunner(format: format, aria2Enabled: {
-                context.isEnabled(Self.aria2SwitchID)
+                context.isEnabled(DownloadsAddon.aria2SwitchID)
             }, bonding: .init(
                 begin: { bonding.startDownload($0, enabled: wanted()) },
                 end: { bonding.endDownload($0) })))

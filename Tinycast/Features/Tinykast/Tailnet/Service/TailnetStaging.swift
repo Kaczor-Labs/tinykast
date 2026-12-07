@@ -37,7 +37,7 @@ struct TailnetStaging: Sendable {
     /// A new, empty batch folder only the user can enter, with the list of what should arrive in it.
     @concurrent
     func open(_ files: [TailnetInboxFile]?) async throws -> URL {
-        for folder in [root, incoming] { try Self.makePrivate(folder) }
+        for folder in [root, incoming] { try PrivateStorage.directory(folder) }
         let batch = incoming.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         guard mkdir(batch.path, 0o700) == 0 else { throw Self.failure() }
         guard let files else { return batch }
@@ -142,7 +142,7 @@ struct TailnetStaging: Sendable {
     /// Never deleted afterwards; a name already there keeps the file in staging instead.
     private func setAside(_ file: URL, from batch: URL) {
         let folder = unconfirmed.appending(path: batch.lastPathComponent, directoryHint: .isDirectory)
-        guard (try? Self.makePrivate(unconfirmed)) != nil, (try? Self.makePrivate(folder)) != nil else { return }
+        guard (try? PrivateStorage.directory(unconfirmed)) != nil, (try? PrivateStorage.directory(folder)) != nil else { return }
         _ = renamex_np(file.path, folder.appending(path: file.lastPathComponent).path, UInt32(RENAME_EXCL))
     }
 
@@ -152,12 +152,6 @@ struct TailnetStaging: Sendable {
 
     private static func names(in folder: URL) -> [String] {
         ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
-    }
-
-    private static func makePrivate(_ folder: URL) throws {
-        let attributes: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: attributes)
-        try FileManager.default.setAttributes(attributes, ofItemAtPath: folder.path)
     }
 
     private static func failure() -> POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }

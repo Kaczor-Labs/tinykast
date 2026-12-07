@@ -14,15 +14,86 @@ final class TinykastTapRecorder: Sendable {
     func note(_ entry: String) { log.withLock { $0.append(entry) } }
 }
 
-/// An uptime clock a suite moves by hand, readable from the tap thread.
+/// An uptime clock a suite moves by hand, readable from any thread, and a timer that waits for a tick.
 final class TinykastTestClock: Sendable {
-    private let value: Mutex<TimeInterval>
+    private struct State {
+        var now: TimeInterval
+        var permits = 0
+        var waiters: [UUID: CheckedContinuation<Void, any Error>] = [:]
+        var pauses = 0
+    }
 
-    init(_ now: TimeInterval = 100) { value = Mutex(now) }
+    private let state: Mutex<State>
+
+    init(_ now: TimeInterval = 100) { state = Mutex(State(now: now)) }
 
     var now: TimeInterval {
-        get { value.withLock { $0 } }
-        set { value.withLock { $0 = newValue } }
+        get { state.withLock { $0.now } }
+        set { state.withLock { $0.now = newValue } }
+    }
+
+    /// How often a timer asked to wait; zero means none was ever armed.
+    var pauses: Int { state.withLock { $0.pauses } }
+
+    func advance(_ seconds: TimeInterval) { state.withLock { $0.now += seconds } }
+
+    func tick() {
+        let waiter = state.withLock { state -> CheckedContinuation<Void, any Error>? in
+            guard let id = state.waiters.keys.first else {
+                state.permits += 1
+                return nil
+            }
+            return state.waiters.removeValue(forKey: id)
+        }
+        waiter?.resume()
+    }
+
+    /// Waits for a tick, or throws once its task is cancelled.
+    func pause() async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let proceed = state.withLock { state -> Bool in
+                    state.pauses += 1
+                    guard state.permits == 0 else {
+                        state.permits -= 1
+                        return true
+                    }
+                    state.waiters[id] = continuation
+                    return false
+                }
+                if proceed {
+                    continuation.resume()
+                } else if Task.isCancelled {
+                    state.withLock { $0.waiters.removeValue(forKey: id) }?.resume(throwing: CancellationError())
+                }
+            }
+        } onCancel: {
+            state.withLock { $0.waiters.removeValue(forKey: id) }?.resume(throwing: CancellationError())
+        }
+    }
+}
+
+/// Records what a module would put on its pill, and lets a test wait for one.
+@MainActor
+final class TinykastRecordingPill<Content: Sendable>: TinykastPillPresenting {
+    private(set) var shown: [Content] = []
+    private(set) var dismissals = 0
+    private let stream = AsyncStream<Content>.makeStream()
+
+    func show(_ content: Content) {
+        shown.append(content)
+        stream.continuation.yield(content)
+    }
+
+    func dismiss() { dismissals += 1 }
+
+    /// The first content not yet handed to a test that `pick` turns into a value.
+    func take<Value>(_ pick: (Content) -> Value?) async -> Value? {
+        for await content in stream.stream {
+            if let value = pick(content) { return value }
+        }
+        return nil
     }
 }
 

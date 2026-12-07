@@ -35,7 +35,7 @@ struct TailnetReceiveSettingsView: View {
         ) {
             if status?.isStopped == true {
                 Button(String(localized: "Try Again", table: "Tinykast")) {
-                    context.values.set(UUID().uuidString, for: TailnetAddon.retryTokenKey)
+                    context.values.signal(TailnetAddon.retrySignal)
                 }
             }
         }

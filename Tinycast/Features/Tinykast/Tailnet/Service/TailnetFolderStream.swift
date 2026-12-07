@@ -2,7 +2,7 @@ import Foundation
 
 /// One folder's turn: `bsdtar` piped into `tailscale file cp` through the pump.
 struct TailnetFolderStream: Sendable {
-    private typealias Ended = Result<DownloadProcessResult, any Error>
+    private typealias Ended = Result<ToolProcessResult, any Error>
 
     private let archiver: ChildProcess
     private let child: ChildProcess

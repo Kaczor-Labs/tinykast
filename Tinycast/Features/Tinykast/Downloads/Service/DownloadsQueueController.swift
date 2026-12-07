@@ -10,13 +10,13 @@ final class DownloadsQueueController {
     var destination: URL { didSet { queue?.destination = destination } }
     @ObservationIgnored private let maxConcurrent: Int
     @ObservationIgnored private let file: URL
-    @ObservationIgnored private let tools: DownloadToolLookup
+    @ObservationIgnored private let tools: ToolLocator
     @ObservationIgnored private let report: @MainActor (String) -> Void
     @ObservationIgnored private var operation: UUID?
     @ObservationIgnored private var transition: Task<Void, Never>?
     @ObservationIgnored private var reportedPersistenceError: String?
 
-    init(file: URL, destination: URL, maxConcurrent: Int = 3, tools: DownloadToolLookup,
+    init(file: URL, destination: URL, maxConcurrent: Int = 3, tools: ToolLocator,
          report: @escaping @MainActor (String) -> Void) {
         self.file = file
         self.destination = destination

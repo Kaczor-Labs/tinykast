@@ -57,26 +57,6 @@ struct SoloistRenewalPolicy: Sendable {
     }
 }
 
-/// How long to wait before the next try; each failure doubles it up to a cap.
-struct SoloistBackoff: Sendable, Equatable {
-    let base: Duration
-    let cap: Duration
-    private(set) var attempts = 0
-
-    init(base: Duration, cap: Duration) {
-        self.base = base
-        self.cap = cap
-    }
-
-    mutating func next() -> Duration {
-        let delay = min(base * (1 << min(attempts, 16)), cap)
-        attempts += 1
-        return delay
-    }
-
-    mutating func reset() { attempts = 0 }
-}
-
 /// The helper's `soloist ensure --json` report, as far as the app reads it.
 struct SoloistInstall: Decodable, Sendable, Equatable {
     struct Build: Decodable, Sendable, Equatable {

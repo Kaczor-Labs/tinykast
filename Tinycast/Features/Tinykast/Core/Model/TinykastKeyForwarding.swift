@@ -36,9 +36,6 @@ enum TinykastKeyForwarding {
         "codes.rambo.VirtualBuddy",
     ]
 
-    /// Ignores a native quit request, so only the key itself quits it.
-    static let steamBundleIdentifier = "com.valvesoftware.steam"
-
     static func forwardsKeys(_ bundleIdentifier: String?) -> Bool {
         bundleIdentifier.map(bundleIdentifiers.contains) ?? false
     }

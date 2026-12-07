@@ -3,7 +3,8 @@ import Foundation
 /// Pastes the clipboard's text without formatting; the clipboard keeps its original contents.
 enum PastePlainTextAddon: TinykastAddon {
     static let switchID = "pastePlainText"
-    static let title = String(localized: "Clipboard", table: "Tinykast")
+    static let section = TinykastSection.clipboard
+    nonisolated static let searchKeywords = ["plain text"]
 
     static let switches = [
         TinykastSwitch(

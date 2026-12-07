@@ -1,6 +1,5 @@
 import AppKit
 import ApplicationServices
-import Carbon.HIToolbox
 
 extension FinderToolsSystem {
     static let finderBundleID = "com.apple.finder"
@@ -15,17 +14,9 @@ extension FinderToolsSystem {
         frontmostPID: { NSWorkspace.shared.frontmostApplication?.processIdentifier },
         changeCount: { NSPasteboard.general.changeCount },
         fileCount: { PasteboardFiles.urls(on: .general).count },
-        commandCharacter: { ASCIIKeyboardLayout.character(for: $0, modifiers: UInt32(cmdKey >> 8)) },
+        commandCharacter: { TinykastInput.commandCharacter($0) },
         focus: { await focusChain(pid: $0) },
-        post: { pid, keyCode, modifiers in
-            for down in [true, false] {
-                guard let event = CGEvent(keyboardEventSource: nil, virtualKey: keyCode, keyDown: down)
-                else { continue }
-                event.flags = flags(modifiers)
-                event.setIntegerValueField(.eventSourceUserData, value: Paster.tinycastEventTag)
-                event.postToPid(pid)
-            }
-        },
+        post: { pid, keyCode, modifiers in TinykastInput.postKey(keyCode, flags: flags(modifiers), to: pid) },
         sleep: { try? await Task.sleep(for: $0) }
     )
 

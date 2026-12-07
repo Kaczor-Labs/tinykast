@@ -84,6 +84,25 @@ nonisolated enum TinykastFinder {
         text.utf8.reduce(0) { ($0 << 8) | OSType($1) }
     }
 
+    /// What a Finder question that failed tells the user; a refusal offers Automation settings.
+    @MainActor
+    static func reportFailure(
+        _ error: any Error, feedback: TinykastFeedback, openSettings: @escaping @MainActor @Sendable () -> Void
+    ) {
+        switch error {
+        case is CancellationError:
+            return
+        case let failure as TinykastFinderStatus.Failure where failure == .refused:
+            let open = String(localized: "Open System Settings", table: "Tinykast")
+            let title = String(localized: "Allow Automation access for Finder.", table: "Tinykast")
+            Task { if await feedback.confirm(title, nil, open) { openSettings() } }
+        case let failure as TinykastFinderStatus.Failure where failure == .timedOut:
+            feedback.message(String(localized: "Finder did not answer.", table: "Tinykast"), .danger)
+        default:
+            feedback.message(String(localized: "Unavailable", table: "Tinykast"), .danger)
+        }
+    }
+
     /// Opens Privacy & Security › Automation, where a refused Finder read is allowed.
     @MainActor
     static func openAutomationSettings() {

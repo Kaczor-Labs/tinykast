@@ -3,7 +3,6 @@
 // Adapted from Vorssaint faada18d's Finder cut and paste: ask Finder where, then write the PNG there.
 
 import AppKit
-import Carbon.HIToolbox
 import ImageIO
 import OSLog
 import UniformTypeIdentifiers
@@ -16,7 +15,7 @@ extension PasteImageSystem {
             else { return nil }
             return app.processIdentifier
         },
-        commandCharacter: { ASCIIKeyboardLayout.character(for: $0, modifiers: UInt32(cmdKey >> 8)) },
+        commandCharacter: { TinykastInput.commandCharacter($0) },
         clipboardTypes: { NSPasteboard.general.types?.map(\.rawValue) ?? [] },
         clipboardImage: {
             let board = NSPasteboard.general
@@ -27,17 +26,7 @@ extension PasteImageSystem {
         },
         focus: { await PasteImageFinder.focus() },
         save: { await PasteImageFinder.save($0, at: $1) },
-        replay: { keyCode in
-            let source = CGEventSource(stateID: .combinedSessionState)
-            let events = [true, false].compactMap {
-                CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(keyCode), keyDown: $0)
-            }
-            for event in events {
-                event.flags = .maskCommand
-                event.setIntegerValueField(.eventSourceUserData, value: Paster.tinycastEventTag)
-                event.post(tap: .cgSessionEventTap)
-            }
-        },
+        replay: { keyCode in TinykastInput.postKey(CGKeyCode(keyCode), flags: .maskCommand, to: nil) },
         openAutomationSettings: { TinykastFinder.openAutomationSettings() }
     )
 }
@@ -47,7 +36,7 @@ nonisolated enum PasteImageFinder {
     typealias SendEvent = @Sendable (NSAppleEventDescriptor) -> (reply: NSAppleEventDescriptor?, status: Int)
 
     private static let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "", category: "PasteImage")
+        subsystem: TinykastIdentity.bundleID, category: "PasteImage")
 
     private static let files = PasteImageFiles(
         write: { try $0.write(to: $1, options: .withoutOverwriting) },

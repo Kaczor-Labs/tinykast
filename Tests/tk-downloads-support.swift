@@ -91,15 +91,15 @@ final class DownloadsWorld {
     var bin: URL { scratch.url.appending(path: "bin", directoryHint: .isDirectory) }
 
     /// Only the scratch `bin`, so a suite never runs a tool the machine happens to have.
-    var tools: DownloadToolLookup { DownloadToolLookup(directories: [bin], home: scratch.url, environment: [:]) }
+    var tools: ToolLocator { ToolLocator(directories: [bin], home: scratch.url, environment: [:]) }
 
     /// The machine's own yt-dlp, ffmpeg and aria2c, with a scratch home for whatever they cache.
-    var installedTools: DownloadToolLookup {
-        DownloadToolLookup(home: scratch.url, environment: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"])
+    var installedTools: ToolLocator {
+        ToolLocator(home: scratch.url, environment: ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin"])
     }
 
     func environment(
-        tools: DownloadToolLookup? = nil, torrents: TorrentManager.Environment? = nil,
+        tools: ToolLocator? = nil, torrents: TorrentManager.Environment? = nil,
         interfaces: [BondingInterface] = []
     ) -> DownloadsModule.Environment {
         DownloadsModule.Environment(
@@ -130,13 +130,9 @@ final class DownloadsWorld {
     }
 }
 
-/// Records what the module would put on its pill, and lets a test wait for one.
-@MainActor
-final class RecordingPill: DownloadsPillPresenting {
-    private(set) var shown: [DownloadsPillContent] = []
-    private(set) var dismissals = 0
-    private let stream = AsyncStream<DownloadsPillContent>.makeStream()
+typealias RecordingPill = TinykastRecordingPill<DownloadsPillContent>
 
+extension TinykastRecordingPill<DownloadsPillContent> {
     var progress: [DownloadsPillModel.Progress] {
         shown.compactMap { if case .progress(let value) = $0 { value } else { nil } }
     }
@@ -145,29 +141,14 @@ final class RecordingPill: DownloadsPillPresenting {
         shown.compactMap { if case .result(let value) = $0 { value } else { nil } }
     }
 
-    func show(_ content: DownloadsPillContent) {
-        shown.append(content)
-        stream.continuation.yield(content)
-    }
-
-    func dismiss() { dismissals += 1 }
-
-    /// The next progress line not yet handed to a test that `matches`.
     func nextProgress(
         where matches: (DownloadsPillModel.Progress) -> Bool = { _ in true }
     ) async -> DownloadsPillModel.Progress? {
-        for await content in stream.stream {
-            if case .progress(let value) = content, matches(value) { return value }
-        }
-        return nil
+        await take { if case .progress(let value) = $0, matches(value) { value } else { nil } }
     }
 
-    /// The next result not yet handed to a test.
     func nextResult() async -> DownloadsPillModel.Result? {
-        for await content in stream.stream {
-            if case .result(let value) = content { return value }
-        }
-        return nil
+        await take { if case .result(let value) = $0 { value } else { nil } }
     }
 }
 
@@ -199,7 +180,7 @@ struct GatedRunner: DownloadRunner {
     }
 
     let kind: String
-    let tools: [DownloadTool] = []
+    let tools: [ExternalTool] = []
     let gates: Gates
     /// Reported in order before the gate, as a tool prints progress.
     var reports: [Double] = []
@@ -210,7 +191,7 @@ struct GatedRunner: DownloadRunner {
         await gates.wait(job.source)
         try Task.checkCancellation()
         if failing.contains(job.source) { throw MediaFailure(detail: "boom") }
-        return try JobOutput.publish(Data(job.source.utf8), in: context.destination, stem: job.source, suffix: ".txt")
+        return try FilePublisher.publish(Data(job.source.utf8), in: context.destination, stem: job.source, suffix: ".txt")
     }
 }
 
@@ -282,7 +263,7 @@ final class LocalHTTPServer: Sendable {
     struct Route: Sendable {
         var type: String
         var body = Data()
-        /// Sends a kilobyte at a time, forever, so a client is still mid-download when the test cancels it.
+        /// Sends a first stretch of a gigabyte body, then holds the connection open until the client goes.
         var trickles = false
         /// Answers 302 with this as its `Location`.
         var redirect: URL?
@@ -383,9 +364,14 @@ final class LocalHTTPServer: Sendable {
     }
 
     private func trickle(_ connection: NWConnection) {
-        connection.send(content: Data(repeating: 0x41, count: 1024), completion: .contentProcessed { [self] error in
-            guard error == nil else { return connection.cancel() }
-            Self.queue.asyncAfter(deadline: .now() + .milliseconds(50)) { [self] in trickle(connection) }
+        connection.send(content: Data(repeating: 0x41, count: 262_144), completion: .contentProcessed { [self] error in
+            error == nil ? hold(connection) : connection.cancel()
         })
+    }
+
+    private func hold(_ connection: NWConnection) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [self] _, _, isComplete, error in
+            isComplete || error != nil ? connection.cancel() : hold(connection)
+        }
     }
 }

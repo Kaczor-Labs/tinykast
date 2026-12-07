@@ -48,7 +48,8 @@ struct BitwardenCLI: BitwardenBackend {
         let child = ChildProcess(
             executable: binary.executable, arguments: binary.leadingArguments + command.arguments,
             environment: command.environment(appData: appData, home: home, session: session),
-            grace: grace, limits: ChildProcess.Limits(deadline: Self.deadline(command)), standardInput: standardInput)
+            grace: grace, limits: ChildProcess.Limits(deadline: Self.deadline(command)),
+            input: standardInput.map { .descriptor($0) } ?? .null)
         let answer: (status: Int32, data: Data, errors: String)
         do {
             answer = try await child.captureWithErrors(limit: Self.outputLimit(command))
