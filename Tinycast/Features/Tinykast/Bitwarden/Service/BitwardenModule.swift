@@ -1,36 +1,13 @@
 import Foundation
 import Observation
 
-/// The only owner of the session key and the metadata index; both live in RAM and die on any lock.
+/// The vault session's owner: the key and the metadata index live in RAM and die on any lock.
 @MainActor
 @Observable
 final class BitwardenModule: TinykastModule {
 
     private(set) var state: BitwardenState
-    private(set) var results: [BitwardenItemSummary] = []
-    /// The picker's search text; every change is activity for the idle lock.
-    var query = "" {
-        didSet {
-            guard query != oldValue else { return }
-            if state.hasSession { send(.activity) }
-            refreshResults()
-        }
-    }
-    /// The picker's chosen item; a change drops its code and any pending master password prompt.
-    var selection: String? {
-        didSet {
-            guard selection != oldValue else { return }
-            dropCode()
-            endReprompt()
-        }
-    }
-    /// The item whose code the picker shows; its seed stays in `codeSource`, never in a view.
-    private(set) var codeItemID: String?
-    /// A secret of a `reprompt` item waits for the master password again.
-    private(set) var reprompt: BitwardenRequest?
-    private(set) var repromptError: BitwardenErrorCode?
-    private(set) var verifying = false
-    private(set) var showsSetup = false
+    @ObservationIgnored let pickerState = BitwardenPickerState()
     @ObservationIgnored private let context: TinykastContext
     @ObservationIgnored private let system: BitwardenSystem
     @ObservationIgnored private let runner = BitwardenCallRunner()
@@ -42,10 +19,6 @@ final class BitwardenModule: TinykastModule {
     @ObservationIgnored private var lastLock: Task<Void, Never>?
     @ObservationIgnored private var picker: BitwardenPicker?
     @ObservationIgnored private var started = false
-    /// Internal for a suite to check the wipe; never read by a view.
-    @ObservationIgnored private(set) var codeSource: BitwardenCodeSource?
-    /// Bumped whenever a prompt starts or ends, so a late check can never answer a newer prompt.
-    @ObservationIgnored private var repromptToken = 0
     @ObservationIgnored private let lease: BitwardenClipboardLease
     @ObservationIgnored private var monitor: BitwardenLockMonitor?
 
@@ -60,6 +33,32 @@ final class BitwardenModule: TinykastModule {
     var appData: URL? { setup?.appData }
 
     var indexCount: Int { matcher?.count ?? 0 }
+
+    var results: [BitwardenItemSummary] { pickerState.results }
+
+    /// The picker's search text; every change is activity for the idle lock.
+    var query: String {
+        get { pickerState.query }
+        set {
+            guard newValue != pickerState.query else { return }
+            pickerState.query = newValue
+            if state.hasSession { send(.activity) }
+            refreshResults()
+        }
+    }
+
+    var selection: String? {
+        get { pickerState.selection }
+        set { pickerState.selection = newValue }
+    }
+
+    var codeItemID: String? { pickerState.codeItemID }
+    var reprompt: BitwardenRequest? { pickerState.reprompt }
+    var repromptError: BitwardenErrorCode? { pickerState.repromptError }
+    var verifying: Bool { pickerState.verifying }
+    var showsSetup: Bool { pickerState.showsSetup }
+    /// Internal for a suite to check the wipe; never read by a view.
+    var codeSource: BitwardenCodeSource? { pickerState.codeSource }
 
     func start() {
         guard !started else { return }
@@ -107,25 +106,20 @@ final class BitwardenModule: TinykastModule {
     }
 
     func openSetup() {
-        showsSetup = true
+        pickerState.showsSetup = true
         picker?.show()
     }
 
     func lock() { send(.lock(.explicit)) }
 
     func sync() {
-        endReprompt()
-        dropCode()
+        pickerState.endReprompt()
+        pickerState.dropCode()
         send(.syncRequested)
     }
 
     /// The picker's window closed: the code it showed and any prompt go with it.
-    func pickerClosed() {
-        showsSetup = false
-        selection = nil
-        dropCode()
-        endReprompt()
-    }
+    func pickerClosed() { pickerState.closed() }
 
     func copy(_ field: BitwardenField, itemID: String) { request(BitwardenRequest(itemID: itemID, action: .copy(field))) }
 
@@ -134,7 +128,7 @@ final class BitwardenModule: TinykastModule {
     /// The shown code and the seconds it has left, made from the seed in RAM on every call.
     func codeReading(at date: Date) -> BitwardenCodeReading? { codeSource?.reading(at: date) }
 
-    func cancelReprompt() { endReprompt() }
+    func cancelReprompt() { pickerState.endReprompt() }
 
     /// `bw unlock` again, the password on stdin as for the first unlock; its new key replaces the old.
     func confirmReprompt(password: String) {
@@ -143,13 +137,13 @@ final class BitwardenModule: TinykastModule {
         do throws(BitwardenPassword.Rejected) {
             line = BitwardenPasswordLine(try BitwardenPassword.line(password))
         } catch {
-            repromptError = .invalidPassword
+            pickerState.repromptError = .invalidPassword
             return
         }
-        repromptError = nil
-        verifying = true
+        pickerState.repromptError = nil
+        pickerState.verifying = true
         let generation = state.generation
-        let token = repromptToken
+        let token = pickerState.repromptToken
         // The key is taken inside the queue slot, so no later call can start with the replaced one.
         let task = runner.enqueue { [weak self] () -> Bool in
             let data = try await backend.run(.unlock, session: nil, input: line)
@@ -160,18 +154,19 @@ final class BitwardenModule: TinykastModule {
             line.wipe()
             guard let self, self.isCurrent(generation) else { return }
             if case .failure(let error) = result, error is CancellationError { return }
-            guard self.repromptToken == token, self.reprompt == request else { return }
-            self.verifying = false
+            let pickerState = self.pickerState
+            guard pickerState.repromptToken == token, pickerState.reprompt == request else { return }
+            pickerState.verifying = false
             switch result {
             case .success(true):
-                self.reprompt = nil
+                pickerState.repromptConfirmed()
                 self.fetch(request, repromptConfirmed: true)
             case .success(false):
                 self.send(.lock(.explicit))
             case .failure(let error):
                 let code = (error as? BitwardenFailure)?.code ?? .cliFailed
                 guard BitwardenState.unlockLeftLocked.contains(code) else { return self.send(.lock(.explicit)) }
-                self.repromptError = code
+                pickerState.repromptError = code
             }
         }
     }
@@ -214,20 +209,6 @@ final class BitwardenModule: TinykastModule {
         return true
     }
 
-    private func startReprompt(_ request: BitwardenRequest) {
-        repromptToken += 1
-        reprompt = request
-        repromptError = nil
-        verifying = false
-    }
-
-    private func endReprompt() {
-        repromptToken += 1
-        reprompt = nil
-        repromptError = nil
-        verifying = false
-    }
-
     private func request(_ request: BitwardenRequest) {
         guard let item = matcher?.item(request.itemID), fresh() else { return }
         switch request.action {
@@ -241,7 +222,7 @@ final class BitwardenModule: TinykastModule {
             fallthrough
         case .copy, .showCode:
             guard request.action == .copy(.password) || item.hasTotp else { return }
-            guard !item.reprompt else { return startReprompt(request) }
+            guard !item.reprompt else { return pickerState.startReprompt(request) }
             fetch(request, repromptConfirmed: false)
         }
     }
@@ -264,7 +245,7 @@ final class BitwardenModule: TinykastModule {
             guard let self, self.isCurrent(generation) else { return }
             switch result {
             case .success(.value(let value)): self.received(value, for: request)
-            case .success(.repromptRequired): self.startReprompt(request)
+            case .success(.repromptRequired): self.pickerState.startReprompt(request)
             case .success(.missing): self.failed(.decodeFailed)
             case .failure(is CancellationError): return
             case .failure(let error): self.failed((error as? BitwardenFailure)?.code ?? .cliFailed)
@@ -315,9 +296,7 @@ final class BitwardenModule: TinykastModule {
         switch request.action {
         case .showCode:
             guard selection == request.itemID else { return source.wipe() }
-            dropCode()
-            codeSource = source
-            codeItemID = request.itemID
+            pickerState.showCode(source, itemID: request.itemID)
         case .copy:
             guard let reading = Self.copyReading(source, at: context.now()) else { return }
             copySecret(reading.code, message: String(localized: "Code Copied", table: "Tinykast"))
@@ -344,12 +323,6 @@ final class BitwardenModule: TinykastModule {
         picker?.close()
     }
 
-    private func dropCode() {
-        codeSource?.wipe()
-        codeSource = nil
-        codeItemID = nil
-    }
-
     private func send(_ event: BitwardenState.Event, password: BitwardenPasswordLine? = nil) {
         for effect in state.handle(event, now: system.now()) { perform(effect, password: password) }
     }
@@ -370,12 +343,7 @@ final class BitwardenModule: TinykastModule {
     private func wipe() {
         session = nil
         matcher = nil
-        results = []
-        if !query.isEmpty { query = "" }
-        selection = nil
-        dropCode()
-        endReprompt()
-        showsSetup = false
+        pickerState.reset()
         lease.end()
         timer?.cancel()
         timer = nil
@@ -469,11 +437,7 @@ final class BitwardenModule: TinykastModule {
         }
     }
 
-    private func refreshResults() {
-        results = matcher?.search(query) ?? []
-        if let selection, results.contains(where: { $0.id == selection }) { return }
-        selection = results.first?.id
-    }
+    private func refreshResults() { pickerState.show(matcher?.search(query) ?? []) }
 
     private func schedule(_ deadline: ContinuousClock.Instant) {
         timer?.cancel()
