@@ -255,8 +255,9 @@ ever setting `.fullScreenPrimary` on it, so testing that flag would make Fullscr
 Settings. The Notes panel is `.fullScreenAuxiliary` and stays a no-op, as an unwilling external
 window already is.
 
-This mirrors `InjectionTarget` in [Text injection](text-injection.md), which solved the same problem
-for keystrokes: same shape, same `Service/` position, one idea applied twice.
+This mirrors `InjectionTarget` in [Snippets](snippets.md#text-delivery-and-pasteboard-safety), which
+solved the same problem for keystrokes: same shape, same `Service/` position, one idea applied
+twice.
 
 ## Applying a placement
 
