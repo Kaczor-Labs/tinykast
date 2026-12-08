@@ -6,8 +6,10 @@
 AGENTS.md
 NOTICE.md
 README.md
+Tests/TinycastTests/Clipboard/ClipboardSearchTests.swift
 Tests/TinycastTests/Settings/SettingsHistoryTests.swift
 Tinycast.xcodeproj/project.pbxproj
+Tinycast.xcodeproj/xcshareddata/xcschemes/Tinycast.xcscheme
 Tinycast/App/AppCore+SettingsProcess.swift
 Tinycast/App/AppCore.swift
 Tinycast/App/SharedStateMirror.swift

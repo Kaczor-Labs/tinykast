@@ -476,9 +476,10 @@ tinykast/sync-upstream-test.sh
 ```
 
 Upstream's rules for code, tests and docs apply unchanged: [AGENTS.md](../AGENTS.md) and
-[docs/](../docs/README.md). One exception: the scheme marks `TinycastTests`
-`parallelizable = "NO"`, so the suites run one at a time, not in parallel as
-[docs/testing.md](../docs/testing.md) says. Each test is still written parallel-safe.
+[docs/](../docs/README.md). One exception: the scheme caps Swift Testing at four tests at a time
+(`SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH` in `project.yml`), where
+[docs/testing.md](../docs/testing.md) leaves the width open. A wider run queues more main-actor work
+than the timed suites allow.
 
 ### Hygiene
 

@@ -1,9 +1,12 @@
 import Foundation
+import SQLite3
 import Testing
 
 @testable import Tinycast
 
+// Seventy 2,500-row histories at once hold every pool thread and starve the other suites.
 @MainActor
+@Suite(.serialized)
 struct ClipboardSearchTests {
     nonisolated private static let queries = [
         "", " ", "a", "al", "common", "invoice", "rare", "absent-value",
@@ -14,13 +17,13 @@ struct ClipboardSearchTests {
     func searchKeepsOrdinaryAndRecognizedRowsInOrderAcrossHistoryChanges(
         _ query: String, _ filter: ClipboardFilter
     ) async throws {
-        let history = try SearchHistory()
+        let history = try await SearchHistory()
         let store = history.store
         let term = query.trimmingCharacters(in: .whitespaces)
 
         for stage in SearchHistory.Stage.allCases {
-            try history.advance(to: stage)
-            let expected = history.results(for: term, filter: filter)
+            try await history.advance(to: stage)
+            let expected = await history.results(for: term, filter: filter)
             _ = store.search("", filter: .all)
             let immediate = store.search(query, filter: filter)
             #expect(immediate.map(ResultRow.init) == expected.immediate, "\(stage)")
@@ -47,7 +50,7 @@ struct ClipboardSearchTests {
 
     @Test(.timeLimit(.minutes(1)))
     func switchingFiltersWhileOCRIsPendingPublishesOnlyTheFinalFileRequest() async throws {
-        let history = try SearchHistory(through: .enabledAfterReopen)
+        let history = try await SearchHistory(through: .enabledAfterReopen)
         let store = history.store
 
         try await confirmation { published in
@@ -73,7 +76,7 @@ struct ClipboardSearchTests {
 
     @Test(.timeLimit(.minutes(1)))
     func hidingCancelsPendingOCRPublicationAndPreventsNewOCRWork() async throws {
-        let history = try SearchHistory(through: .enabledAfterReopen)
+        let history = try await SearchHistory(through: .enabledAfterReopen)
         let store = history.store
 
         try await confirmation(expectedCount: 0) { published in
@@ -93,8 +96,8 @@ struct ClipboardSearchTests {
     }
 
     @Test(arguments: queries)
-    func closedHistoryReturnsNoResults(_ query: String) throws {
-        let history = try SearchHistory(through: .cleared)
+    func closedHistoryReturnsNoResults(_ query: String) async throws {
+        let history = try await SearchHistory(through: .cleared)
         history.store.close()
         #expect(history.store.search(query, filter: .all).isEmpty)
     }
@@ -121,7 +124,7 @@ struct ClipboardSearchTests {
         let store: ClipboardStore
         private(set) var metadata: [UUID: String] = [:]
 
-        init() throws {
+        init() async throws {
             scratch = try ScratchDirectory("clipboard-search")
             store = ClipboardStore(directory: scratch.url)
             store.maxAge = ClipboardRetention.forever.maxAge
@@ -145,30 +148,33 @@ struct ClipboardSearchTests {
                     imagePath: kind == .image ? "/fixture/\(index).png" : nil,
                     createdAt: date, sourceBundleID: nil, pinnedAt: index < 220 ? date : nil)
             }
-            let inserted = ClipboardStore.importStoredItems(inDatabaseAt: store.dbURL, entries)
+            let inserted = await Self.importStoredItems(entries, inDatabaseAt: store.dbURL)
             try #require(inserted == entries.count)
             store.load()
         }
 
-        convenience init(through lastStage: Stage) throws {
-            try self.init()
+        convenience init(through lastStage: Stage) async throws {
+            try await self.init()
             for stage in Stage.allCases {
-                try advance(to: stage)
+                try await advance(to: stage)
                 if stage == lastStage { break }
             }
         }
 
         isolated deinit { store.close() }
 
-        func advance(to stage: Stage) throws {
+        func advance(to stage: Stage) async throws {
             switch stage {
             case .initiallyDisabled:
                 break
             case .enabled:
                 try #require(store.setTextSearchEnabled(true))
-                for (index, entry) in entries.enumerated() where entry.kind != .text && index % 7 != 0 {
-                    try recognize("Common invoice" + Self.suffix(at: index), for: entry)
-                }
+                let recognized = entries.enumerated()
+                    .filter { $0.element.kind != .text && $0.offset % 7 != 0 }
+                    .map { ($0.element.id, "Common invoice" + Self.suffix(at: $0.offset)) }
+                let stored = await Self.storeExtractedText(recognized, inDatabaseAt: store.dbURL)
+                try #require(stored == recognized.count)
+                for (id, text) in recognized { metadata[id] = text }
             case .lateRecognition:
                 try recognize("common invoice rare", for: entries[224])
             case .promotedAndPinned:
@@ -200,7 +206,7 @@ struct ClipboardSearchTests {
 
         func results(
             for term: String, filter: ClipboardFilter
-        ) -> (
+        ) async -> (
             immediate: [ResultRow], recognized: [ResultRow]?
         ) {
             let pins = store.items.filter(\.isPinned).sorted {
@@ -212,9 +218,7 @@ struct ClipboardSearchTests {
 
             var candidates = store.items
             if term.count >= 3 {
-                var stored: [ClipboardItem] = []
-                ClipboardStore.forEachStoredItem(inDatabaseAt: store.dbURL) { stored.append($0) }
-                candidates = Array(stored.reversed())
+                candidates = await Self.storedItems(inDatabaseAt: store.dbURL).reversed()
             }
             let ordinary = candidates.filter { $0.matches(term) }
                 .prefix(term.count < 3 ? Int.max : 200).filter { !$0.isPinned }
@@ -239,6 +243,43 @@ struct ClipboardSearchTests {
         private func recognize(_ text: String, for entry: ClipboardItem) throws {
             try #require(store.setExtractedText(text, for: entry, generation: store.extractionGeneration))
             metadata[entry.id] = text
+        }
+
+        // Off the main actor: every `@MainActor` suite's time limit waits on it.
+        @concurrent private static func importStoredItems(
+            _ entries: [ClipboardItem], inDatabaseAt url: URL
+        ) async -> Int {
+            ClipboardStore.importStoredItems(inDatabaseAt: url, entries)
+        }
+
+        @concurrent private static func storedItems(inDatabaseAt url: URL) async -> [ClipboardItem] {
+            var stored: [ClipboardItem] = []
+            ClipboardStore.forEachStoredItem(inDatabaseAt: url) { stored.append($0) }
+            return stored
+        }
+
+        // One commit for the batch; `ClipboardTextTests` covers `setExtractedText` itself.
+        @concurrent private static func storeExtractedText(
+            _ texts: [(UUID, String)], inDatabaseAt url: URL
+        ) async -> Int {
+            var db: OpaquePointer?
+            defer { sqlite3_close_v2(db) }
+            guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else { return 0 }
+            var stmt: OpaquePointer?
+            defer { sqlite3_finalize(stmt) }
+            let sql = "INSERT INTO item_text(item_id, text) VALUES(?1, ?2)"
+            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return 0 }
+            let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+            var stored = 0
+            sqlite3_exec(db, "BEGIN", nil, nil, nil)
+            for (id, text) in texts {
+                sqlite3_bind_text(stmt, 1, id.uuidString, -1, transient)
+                sqlite3_bind_text(stmt, 2, text, -1, transient)
+                if sqlite3_step(stmt) == SQLITE_DONE { stored += 1 }
+                sqlite3_reset(stmt)
+            }
+            guard sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK else { return 0 }
+            return stored
         }
 
         private static func suffix(at index: Int) -> String {
