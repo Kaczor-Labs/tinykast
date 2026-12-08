@@ -40,6 +40,18 @@ report() {
     rm -f "$body"
 }
 
+# Resolves a merge whose only conflicts are upstream edits to files the fork dropped.
+keep_dropped_files_dropped() {
+    local conflicts unresolved
+    conflicts=$(git diff --name-only --diff-filter=U)
+    unresolved=$(printf '%s\n' "$conflicts" | grep -vxF -f tinykast/upstream-dropped.txt || true)
+    [ -n "$conflicts" ] && [ -z "$unresolved" ] || return 1
+    while IFS= read -r file; do
+        git rm --quiet -- "$file"
+    done <<< "$conflicts"
+    git commit --quiet --no-edit
+}
+
 # Runs only once upstream is known clean: custom already holds it, or its merge passed hygiene.
 fast_forward_main() {
     if git merge-base --is-ancestor origin/main upstream/main; then
@@ -68,7 +80,8 @@ if git rev-parse --quiet --verify "origin/$BRANCH" >/dev/null \
 else
     push=true
     git checkout --quiet -B "$BRANCH" origin/custom
-    if ! git merge --no-edit -m "Merge upstream main ($upstream_sha) into custom" upstream/main; then
+    if ! git merge --no-edit -m "Merge upstream main ($upstream_sha) into custom" upstream/main \
+        && ! keep_dropped_files_dropped; then
         conflicts=$(git diff --name-only --diff-filter=U)
         git merge --abort
         report <<EOF

@@ -19,6 +19,8 @@ upstream's and still holds. The fork's own rules, which `tinykast/check-hygiene.
 - **An upstream file changes only as a hook**: a line or two that calls into `Features/Tinykast/`,
   added as its own line rather than edited into an upstream line, in a file that
   `tinykast/upstream-hooks.txt` lists.
+- **An upstream file is deleted only when `tinykast/upstream-dropped.txt` lists it**, such as an
+  upstream workflow on `pull_request_target`, which GitHub refuses to start on this public repo.
 - **An add-on reaches the app through its `TinykastContext` only**, and reports through the app's
   own HUD and dialogs (`TinykastFeedback`). The fork adds no notch surface; an add-on's HUD is built on
   the app's own `HUDPresenter`, made directly or through `context.services.makeHUD`, and its panel

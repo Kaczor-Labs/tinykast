@@ -1,6 +1,6 @@
 #!/bin/bash
 # Checks everything the fork adds on top of upstream: nothing private, nothing outside its own
-# folders except the listed hooks, and no upstream workflow left able to run here.
+# folders except the listed hooks and drops, and no upstream workflow left able to run here.
 # Runs on Linux and macOS. TINYKAST_UPSTREAM_REF names the upstream commit when it is already
 # fetched; TINYKAST_DENYLIST is an optional extended regex of names that must never appear.
 set -euo pipefail
@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 
 source tinykast/constants.sh
 HOOKS="tinykast/upstream-hooks.txt"
+DROPPED="tinykast/upstream-dropped.txt"
 OWNED='^(tinykast/|Tinycast/Features/Tinykast/|Tests/tk-[^/]+\.swift$|\.github/workflows/(sync-upstream|tinykast-ci)\.yml$)'
 
 failures=0
@@ -33,6 +34,16 @@ while IFS= read -r file; do
     fi
 done <<< "$changed"
 
+# An upstream file is deleted only when the drop list names it, and a dropped file stays deleted.
+while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    grep -qxF -- "$file" "$DROPPED" || fail "$file: an upstream file was deleted outside $DROPPED"
+done < <(git diff --name-only --diff-filter=D "$base")
+
+while IFS= read -r file; do
+    [ ! -e "$file" ] || fail "$file: a file $DROPPED drops is back"
+done < <(grep -vE '^(#|[[:space:]]*$)' "$DROPPED")
+
 while IFS= read -r file; do
     [ -n "$file" ] || continue
     if grep -qE '^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)?import[[:space:]]+(AppKit|SwiftUI|Cocoa)([^A-Za-z]|$)' "$file"; then
@@ -40,11 +51,13 @@ while IFS= read -r file; do
     fi
 done < <(git ls-files --cached --others --exclude-standard 'Tinycast/Features/Tinykast/*/Model/*.swift')
 
-# 2. Workflows: every upstream workflow is pinned to upstream's own repository.
+# 2. Workflows: each is gated on upstream, and GitHub refuses pull_request_target before any gate.
 for workflow in .github/workflows/*.yml; do
     printf '%s\n' "$workflow" | grep -qE "$OWNED" && continue
     grep -qF "github.repository == '$UPSTREAM_REPOSITORY'" "$workflow" \
         || fail "$workflow: an upstream workflow is not gated on $UPSTREAM_REPOSITORY"
+    ! grep -v '^[[:space:]]*#' "$workflow" | grep -qw pull_request_target \
+        || fail "$workflow: an upstream workflow runs on pull_request_target; list it in $DROPPED"
 done
 
 # 3. Identity: a bad merge must not hand the fork upstream's bundle identifier back.

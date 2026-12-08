@@ -44,6 +44,7 @@ setup() {
     mkdir -p "$dir/work/tinykast" "$dir/work/.github/workflows"
     cp "$here/sync-upstream.sh" "$here/check-hygiene.sh" "$here/constants.sh" "$dir/work/tinykast/"
     : > "$dir/work/tinykast/upstream-hooks.txt"
+    : > "$dir/work/tinykast/upstream-dropped.txt"
     echo "on: push" > "$dir/work/.github/workflows/tinykast-ci.yml"
     echo fork > "$dir/work/tinykast/fork.txt"
     commit "$dir/work" fork
@@ -117,6 +118,32 @@ an_upstream_merge_that_fails_hygiene_is_never_pushed() {
     check "hygiene: no pull request is opened" sh -c "! grep -q '^pr ' '$dir/gh.log'"
 }
 
+an_upstream_edit_to_a_dropped_file_keeps_it_dropped() {
+    setup dropped
+    upstream_commits .github/workflows/bot.yml "if: github.repository == 'abue-ammar/tinycast'"
+    git -C "$dir/work" pull --quiet --no-rebase --no-edit "$dir/upstream.git" main
+    git -C "$dir/work" rm --quiet .github/workflows/bot.yml
+    echo .github/workflows/bot.yml > "$dir/work/tinykast/upstream-dropped.txt"
+    commit "$dir/work" "fork drops bot.yml"
+    git -C "$dir/work" push --quiet origin custom
+    upstream_commits .github/workflows/bot.yml "if: github.repository == 'abue-ammar/tinycast' # edited"
+    check "dropped: exits 0" sync
+    check "dropped: the sync branch still lacks the file" \
+        sh -c "! git -C '$dir/origin.git' cat-file -e sync/upstream-main:.github/workflows/bot.yml"
+    check "dropped: a pull request targets custom" grep -q "^pr create --base custom" "$dir/gh.log"
+    check "dropped: no issue is filed" sh -c "! grep -q '^issue create' '$dir/gh.log'"
+}
+
+an_upstream_pull_request_target_workflow_is_never_pushed() {
+    setup target
+    upstream_commits .github/workflows/bot.yml \
+        "$(printf 'on: pull_request_target\nif: github.repository == %s\n' "'abue-ammar/tinycast'")"
+    check "target: exits 0" sync
+    check "target: an issue is filed" grep -q "^issue create --title Upstream sync needs a hand" "$dir/gh.log"
+    check "target: the issue names the workflow" grep -q "bot.yml.*pull_request_target" "$dir/gh.log"
+    check "target: no sync branch is pushed" sh -c "! git -C '$dir/origin.git' rev-parse --verify --quiet sync/upstream-main"
+}
+
 an_up_to_date_fork_does_nothing() {
     setup current
     check "current: exits 0" sync
@@ -126,6 +153,8 @@ an_up_to_date_fork_does_nothing() {
 a_clean_merge_opens_a_pull_request
 a_conflict_files_one_issue_listing_the_files
 an_upstream_merge_that_fails_hygiene_is_never_pushed
+an_upstream_edit_to_a_dropped_file_keeps_it_dropped
+an_upstream_pull_request_target_workflow_is_never_pushed
 an_up_to_date_fork_does_nothing
 
 [ "$failures" -eq 0 ] || exit 1

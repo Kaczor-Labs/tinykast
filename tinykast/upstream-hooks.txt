@@ -1,8 +1,6 @@
 # Upstream files the fork edits, one path per line. tinykast/check-hygiene.sh fails on a change to
 # any other upstream file, so a new hook is a deliberate line here. Keep each hook to a few lines.
-.github/workflows/coauthors.yml
 .github/workflows/release.yml
-.github/workflows/triage.yml
 AGENTS.md
 NOTICE.md
 README.md
