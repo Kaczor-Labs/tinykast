@@ -33,11 +33,12 @@ final class SpotifyModule: TinykastModule {
     private var lifetime: UUID?
     private var valuesToken: UUID?
     private var lastFailure: SoloistSupervisor.Failure?
-    /// The one search, save or setup in flight; a newer one replaces it.
-    private var flow: Task<Void, Never>?
+    /// The one search, save or setup in flight; a newer one replaces it. A suite awaits its end.
+    private(set) var flow: Task<Void, Never>?
     /// Names that flow, so a dialog or HUD button an earlier one left behind cannot touch this one.
     private var flowID: UUID?
-    private var pairing: Task<Void, Never>?
+    /// The pairing dialog's task; readable so a suite can await a stale one's end.
+    private(set) var pairing: Task<Void, Never>?
 
     init(_ context: TinykastContext, environment: SpotifyEnvironment) {
         self.context = context

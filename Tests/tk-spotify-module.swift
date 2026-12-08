@@ -37,11 +37,6 @@ struct SpotifyModuleTests {
         while !done() { await Task.yield() }
     }
 
-    /// Lets work that was resumed just now run: it was queued on the main actor before this continues.
-    private func turns() async {
-        for _ in 0..<3 { await Task.yield() }
-    }
-
     /// Nil when the answer needed the main thread, which waits here as it does inside a teardown.
     private static func answerWhileTheMainThreadWaits(
         _ handler: @escaping @MainActor (SpotifyRemoteCommand) -> Bool
@@ -189,9 +184,10 @@ struct SpotifyModuleTests {
 
         module.run(.setUp)
         await pairing.shown.next()
+        let stale = try #require(module.pairing)
         module.run(.save)
         pairing.answer(true)
-        await turns()
+        await stale.value
         #expect(opened.value.isEmpty)
     }
 
@@ -216,10 +212,11 @@ struct SpotifyModuleTests {
 
         module.run(.setUp)
         await pairing.shown.next()
+        let stale = try #require(module.pairing)
         module.run(.search)
         await question.shown.next()
         pairing.answer(false)
-        await turns()
+        await stale.value
         question.answer(nil)
         await settle { wasCancelled.value != nil }
         #expect(wasCancelled.value == false)
@@ -239,9 +236,12 @@ struct SpotifyModuleTests {
 
         #expect(module.open(try #require(URL(string: "tinykast://addons/spotify/search?q=daft%20punk"))))
         await picker.shown.next()
+        let stale = try #require(module.flow)
         module.run(.save)
+        let save = try #require(module.flow)
         picker.answer(0)
-        await turns()
+        await stale.value
+        await save.value
         #expect(rig.messages == [SpotifyText.nothingPlaying])
     }
 
