@@ -476,7 +476,9 @@ tinykast/sync-upstream-test.sh
 ```
 
 Upstream's rules for code, tests and docs apply unchanged: [AGENTS.md](../AGENTS.md) and
-[docs/](../docs/README.md).
+[docs/](../docs/README.md). One exception: the scheme marks `TinycastTests`
+`parallelizable = "NO"`, so the suites run one at a time, not in parallel as
+[docs/testing.md](../docs/testing.md) says. Each test is still written parallel-safe.
 
 ### Hygiene
 
@@ -498,7 +500,8 @@ secret in CI, is an extended regular expression of names that must never appear.
 `tinykast-ci.yml` runs the hygiene check and the sync script's test on every push and pull request
 to `custom`. Its `mac` job
 (project generation, lint, build and tests on `xcode-27`) runs when the repository is public or the
-workflow is started by hand, so a private repository spends no macOS minutes on pushes. Upstream's
+workflow is started by hand, so a private repository spends no macOS minutes on pushes. It skips
+`ClipboardTextTests` and `FormInputTests`, which need a display or Vision OCR. Upstream's
 own workflows are gated to upstream's repository and never run here.
 
 ### Upstream sync
