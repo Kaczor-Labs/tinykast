@@ -4,7 +4,7 @@ import Testing
 
 @testable import Tinycast
 
-// Seventy 2,500-row histories at once hold every pool thread and starve the other suites.
+// 114 histories of 2,500 rows at once hold every pool thread and starve the other suites.
 @MainActor
 @Suite(.serialized)
 struct ClipboardSearchTests {
@@ -265,6 +265,7 @@ struct ClipboardSearchTests {
             var db: OpaquePointer?
             defer { sqlite3_close_v2(db) }
             guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK else { return 0 }
+            sqlite3_busy_timeout(db, 5_000)
             var stmt: OpaquePointer?
             defer { sqlite3_finalize(stmt) }
             let sql = "INSERT INTO item_text(item_id, text) VALUES(?1, ?2)"
