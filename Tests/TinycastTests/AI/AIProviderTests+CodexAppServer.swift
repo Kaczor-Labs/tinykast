@@ -107,10 +107,10 @@ extension AIProviderTests {
     @Test(.timeLimit(.minutes(1)))
     func stopTerminatesCodexThatNeverReadsItsClosedInputOnceTheGraceEnds() async throws {
         let codex = try await PausedCodex()
-        let exit = try codex.processExit()
+        let processEnded = try codex.processExit()
         codex.client.stop()
         codex.endStopGrace()
-        await exit.value
+        await processEnded()
     }
 }
 
@@ -163,19 +163,20 @@ private final class PausedCodex {
     }
 
     /// Watched from before Stop, so an exit can never come and go unseen.
-    func processExit() throws -> Task<Void, Never> {
+    func processExit() throws -> @Sendable () async -> Void {
         let text = try String(contentsOf: root.appending(path: "pid"), encoding: .utf8)
         return Self.endOfProcess(try #require(pid_t(text)))
     }
 
-    nonisolated private static func endOfProcess(_ pid: pid_t) -> Task<Void, Never> {
+    /// Awaited in the caller's task, so the test's time limit ends the wait too.
+    nonisolated private static func endOfProcess(_ pid: pid_t) -> @Sendable () async -> Void {
         let (exits, exited) = AsyncStream.makeStream(of: Void.self)
         let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .global())
         source.setEventHandler { exited.finish() }
         source.activate()
-        return Task {
+        return {
+            defer { source.cancel() }
             for await _ in exits {}
-            source.cancel()
         }
     }
 
@@ -205,7 +206,7 @@ private final class PausedCodex {
         try await Self.waitForLastLine("eof", in: root.appending(path: "received"))
     }
 
-    /// Woken by each write to the log rather than by a timer; Stop's own backstop would kill it.
+    /// Woken by each write to the log rather than by a timer.
     nonisolated private static func waitForLastLine(_ line: String, in log: URL) async throws {
         let descriptor = open(log.path, O_EVTONLY)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
