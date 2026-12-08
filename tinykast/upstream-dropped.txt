@@ -1,0 +1,5 @@
+# Upstream files the fork deletes, one path per line. tinykast/check-hygiene.sh fails on any other
+# deleted upstream file, and tinykast/sync-upstream.sh keeps these deleted when upstream edits them.
+# Upstream's pull-request bots run on pull_request_target, which GitHub refuses on this public repo.
+.github/workflows/coauthors.yml
+.github/workflows/triage.yml

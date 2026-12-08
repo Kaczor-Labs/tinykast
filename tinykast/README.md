@@ -456,6 +456,7 @@ User-facing text an add-on owns goes in `Tinycast/Features/Tinykast/Tinykast.xcs
 | `Tinycast/Features/Tinykast/TinykastRegistry.swift` | the list of compiled-in add-ons                                |
 | `Tests/tk-*.swift`                        | the fork's Swift Testing suites, part of the `TinycastTests` target      |
 | `tinykast/upstream-hooks.txt`             | the upstream files the fork is allowed to edit                           |
+| `tinykast/upstream-dropped.txt`           | the upstream files the fork deletes                                      |
 | `tinykast/constants.sh`                   | the upstream repository and build paths the scripts share                |
 | `tinykast/check-hygiene.sh`               | the privacy and isolation check                                          |
 | `tinykast/sync-upstream.sh`               | the daily upstream merge                                                 |
@@ -486,8 +487,10 @@ than the timed suites allow.
 `tinykast/check-hygiene.sh` compares the checkout with upstream's `main` and fails when:
 
 - a changed file is outside the fork's folders and not listed in `tinykast/upstream-hooks.txt`;
+- a deleted upstream file is not listed in `tinykast/upstream-dropped.txt`, or a listed one is back;
 - a `Model/` file of the fork imports AppKit, SwiftUI or Cocoa;
-- an upstream workflow is not gated on `github.repository == 'abue-ammar/tinycast'`;
+- an upstream workflow is not gated on `github.repository == 'abue-ammar/tinycast'`, or runs on
+  `pull_request_target`, which GitHub refuses on this public repository before any gate is read;
 - `project.yml` no longer names the `app.tinykast` bundle identifier;
 - a line the fork adds holds a home path, a tailnet name, a private network address, an access
   token, a private key or an email address.
@@ -503,13 +506,16 @@ to `custom`. Its `mac` job
 (project generation, lint, build and tests on `xcode-27`) runs when the repository is public or the
 workflow is started by hand, so a private repository spends no macOS minutes on pushes. It skips
 `ClipboardTextTests` and `FormInputTests`, which need a display or Vision OCR. Upstream's
-own workflows are gated to upstream's repository and never run here.
+own workflows are gated to upstream's repository and never run here. Its pull-request bots,
+`triage.yml` and `coauthors.yml`, run on `pull_request_target`, so the fork drops them instead:
+GitHub would end each run in a startup failure before the gate is read.
 
 ### Upstream sync
 
 `sync-upstream.yml` runs `tinykast/sync-upstream.sh` every day and on demand:
 
-1. Upstream's `main` is merged into `sync/upstream-main`, cut from `custom`.
+1. Upstream's `main` is merged into `sync/upstream-main`, cut from `custom`. When the only
+   conflicts are upstream edits to files in `tinykast/upstream-dropped.txt`, they stay deleted.
 2. The hygiene check runs on the merged tree before anything is pushed, so a new ungated upstream
    workflow never reaches a branch here.
 3. `main` is fast-forwarded to upstream's `main`, and a pull request against `custom` is opened or

@@ -88,6 +88,7 @@ described in [docs/features/](docs/features/).
 | `Tinycast/Features/Tinykast/TinykastRegistry.swift` | the list of compiled-in add-ons                  |
 | `tinykast/`                          | the fork's manual and its scripts: tests, hygiene, upstream sync |
 | `tinykast/upstream-hooks.txt`        | the upstream files the fork is allowed to edit                  |
+| `tinykast/upstream-dropped.txt`      | the upstream files the fork deletes                             |
 | `Tests/tk-*.swift`                   | the fork's Swift Testing suites                                 |
 | `Tests/TinycastTests/`               | upstream's suites                                               |
 | `Scripts/`                           | upstream's scripts: lint, formatting, packaging, data generators |
