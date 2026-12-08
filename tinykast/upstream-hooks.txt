@@ -24,4 +24,6 @@ Tinycast/Features/Settings/SettingsSearchCatalog.swift
 Tinycast/Features/Settings/SettingsTab.swift
 Tinycast/Info.plist
 Tinycast/Windows/Dialog/DialogController.swift
+docs/architecture.md
+docs/features/window-management.md
 project.yml

@@ -31,8 +31,8 @@ test suites and the purity check in `./Scripts/lint.sh` are what hold them apart
 │ HotKeySpelling · WindowManagementFileFormat ·                              │
 │ MeetingLink · MeetingEvent · UpcomingWindow · MeetingDay · MenuBarSummary  │
 │ AutoJoinPolicy · EventDraft · SupportReminderSchedule ·                    │
-│ MenuSearch{Item,Shortcut,Query,TreeNode,SnapshotPolicy,Target} ·           │
-│ WindowSwitch{Entry,Order,Query}                                            │
+│ MenuSearch{Item,Shortcut,Query,Target} · MenuTreeNode ·                    │
+│ MenuSnapshotPolicy · WindowSwitch{Entry,Order,Query}                       │
 └──────────────────────────────────┬─────────────────────────────────────────┘
                                    │ consumed by
 ┌─ EFFECT ─────────────────────────▼─────────────────────────────────────────┐
