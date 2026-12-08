@@ -107,7 +107,7 @@ tinykast/run-tests.sh          # builds the Debug app, then runs every suite
 ```
 
 [.github/workflows/tinykast-ci.yml](.github/workflows/tinykast-ci.yml) runs the same checks on every
-push and pull request to `custom`. The rules for code are in [AGENTS.md](AGENTS.md), and the fork's
+push and pull request to `custom`, minus two suites that need a display. The rules for code are in [AGENTS.md](AGENTS.md), and the fork's
 checks and the daily upstream merge are in the
 [manual](tinykast/README.md#develop-and-test).
 

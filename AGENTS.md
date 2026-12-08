@@ -35,6 +35,8 @@ upstream's and still holds. The fork's own rules, which `tinykast/check-hygiene.
   `Tinycast Dev.app`, `com.abueammar.tinycast` or `tinycast://`, this fork builds `Tinykast.app`,
   `Tinykast Dev.app`, `app.tinykast` and `tinykast://`; where they say there is no CI and no test
   script, the fork has both.
+- **The suites run one at a time.** `docs/testing.md` says they run in parallel, but the scheme
+  marks `TinycastTests` `parallelizable = "NO"`. Write each test parallel-safe all the same.
 
 The add-on API, the sync and CI are described in [tinykast/README.md](tinykast/README.md).
 
