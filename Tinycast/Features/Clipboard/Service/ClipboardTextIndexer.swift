@@ -8,6 +8,7 @@ final class ClipboardTextIndexer {
     private let extract: @Sendable (ClipboardItem) async throws -> String
     private let wait: @MainActor (Duration) async throws -> Void
     private let retryDelay: TimeInterval
+    private let now: () -> Date
     private var task: Task<Void, Never>?
     private var isEnabled = false
     private var waitingForRetry = false
@@ -20,13 +21,15 @@ final class ClipboardTextIndexer {
         store: ClipboardStore, retryDelay: TimeInterval = 30,
         canRun: @escaping () -> Bool,
         extract: @escaping @Sendable (ClipboardItem) async throws -> String = ClipboardTextWorker.extract,
-        wait: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        wait: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        now: @escaping () -> Date = Date.init
     ) {
         self.store = store
         self.retryDelay = retryDelay
         self.canRun = canRun
         self.extract = extract
         self.wait = wait
+        self.now = now
     }
 
     isolated deinit {
@@ -68,10 +71,10 @@ final class ClipboardTextIndexer {
             while !Task.isCancelled {
                 do { try await wait(Self.delay) } catch { return }
                 guard let self, self.isEnabled else { return }
-                guard let item = self.store.nextExtractionItem() else {
+                guard let item = self.store.nextExtractionItem(now: self.now()) else {
                     guard let retry = self.store.nextExtractionRetry else { return }
                     self.waitingForRetry = true
-                    do { try await wait(.seconds(max(0, retry.timeIntervalSinceNow))) } catch {
+                    do { try await wait(.seconds(max(0, retry.timeIntervalSince(self.now())))) } catch {
                         return
                     }
                     self.waitingForRetry = false
@@ -100,7 +103,7 @@ final class ClipboardTextIndexer {
                         "Clipboard text extraction failed: \(String(describing: error), privacy: .private)")
                     self.store.recordExtractionFailure(
                         for: item, generation: generation,
-                        retryAt: Date().addingTimeInterval(self.retryDelay))
+                        retryAt: self.now().addingTimeInterval(self.retryDelay))
                 }
             }
         }
