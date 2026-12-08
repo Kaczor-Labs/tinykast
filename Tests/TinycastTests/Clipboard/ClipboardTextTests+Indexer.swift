@@ -131,13 +131,14 @@ extension ClipboardTextTests {
         let store = scenario.store
         let later = try scenario.capture("/tmp/later.pdf")
         store.recordExtractionFailure(
-            for: later, generation: store.extractionGeneration, retryAt: Date().addingTimeInterval(30))
+            for: later, generation: store.extractionGeneration,
+            retryAt: IndexerScenario.now.addingTimeInterval(30))
         scenario.indexer.start()
         defer { scenario.indexer.stop() }
 
         try await scenario.waits.next().resume()
         let retry = try await scenario.waits.next()
-        #expect(retry.duration > .seconds(29))
+        #expect(retry.duration == .seconds(30))
 
         let fresh = try scenario.capture("/tmp/fresh.pdf")
         try await scenario.waits.next().resume()
@@ -190,6 +191,9 @@ private struct ExtractionFailure: Error {}
 /// Text search on, wired as `AppCore` wires it; a failed item is due again at once.
 @MainActor
 private final class IndexerScenario {
+    /// The indexer's clock, which stands still so a retry's wait is exact.
+    nonisolated static let now = Date(timeIntervalSinceReferenceDate: 0)
+
     let store: ClipboardStore
     let extractor: ScriptedExtractor
     let waits: Waits
@@ -208,7 +212,8 @@ private final class IndexerScenario {
         let flag = Flag(idle)
         let indexer = ClipboardTextIndexer(
             store: store, retryDelay: 0, canRun: { flag.value },
-            extract: { try await extractor.extract($0) }, wait: { try await waits.wait($0) })
+            extract: { try await extractor.extract($0) }, wait: { try await waits.wait($0) },
+            now: { Self.now })
         store.onItemsChanged = { [weak indexer] in indexer?.schedule() }
         self.store = store
         self.extractor = extractor

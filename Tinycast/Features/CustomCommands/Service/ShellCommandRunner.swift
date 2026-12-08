@@ -134,7 +134,7 @@ enum ShellCommandRunner {
     /// Runs under a pseudo-terminal; see `PseudoTerminal` for why a pipe cannot do this.
     nonisolated static func stream(
         _ command: String, arguments: [String] = [], loadingShellEnvironment: Bool = false,
-        workingDirectory: String? = nil
+        workingDirectory: String? = nil, stopGrace: DispatchTimeInterval = stopGrace
     ) -> ShellCommandSession {
         let launch: Launch
         do {

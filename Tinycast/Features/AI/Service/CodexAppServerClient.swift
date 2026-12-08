@@ -54,9 +54,19 @@ final class CodexAppServerClient {
     /// Bumped by `stop`, so a launch still reading the list does not start a process after it.
     private var generation = 0
 
-    init(codexHome: URL? = nil, workspace: URL) {
+    private let stopGrace: @Sendable () async -> Void
+    /// Sees each frame as the writer takes it; Stop keeps only a frame already taken.
+    private let frameTaken: @Sendable (Data) -> Void
+
+    init(
+        codexHome: URL? = nil, workspace: URL,
+        stopGrace: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .seconds(1)) },
+        frameTaken: @escaping @Sendable (Data) -> Void = { _ in }
+    ) {
         self.codexHome = codexHome
         self.workspace = workspace
+        self.stopGrace = stopGrace
+        self.frameTaken = frameTaken
     }
 
     /// Process-scoped, never written to the reader's config; `plugins=false` drops plugin servers.
@@ -247,7 +257,7 @@ final class CodexAppServerClient {
         processID = launchID
         // A server that dies mid-write must fail the write, not SIGPIPE Tinycast.
         _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        input = CodexInputWriter(stdin.fileHandleForWriting)
+        input = CodexInputWriter(stdin.fileHandleForWriting, taken: frameTaken)
         self.toolServers = toolServers
 
         // A failed handshake would otherwise leave `isRunning` true on an uninitialized server.
@@ -330,8 +340,8 @@ final class CodexAppServerClient {
         guard let process else { return }
         process.terminationHandler = nil
         cleanup(error: error)
-        Task.detached {
-            try? await Task.sleep(for: .seconds(1))
+        Task.detached { [stopGrace] in
+            await stopGrace()
             if process.isRunning { process.terminate() }
         }
     }
@@ -492,16 +502,19 @@ private final class CodexInputWriter: Sendable {
     }
 
     private let handle: FileHandle
+    private let taken: @Sendable (Data) -> Void
     private let queue = DispatchQueue(label: "com.tinycast.codex-input")
 
-    init(_ handle: FileHandle) {
+    init(_ handle: FileHandle, taken: @escaping @Sendable (Data) -> Void) {
         self.handle = handle
+        self.taken = taken
     }
 
     func write(_ data: Data, failed: @escaping @Sendable (Error) -> Void) -> Write {
         let write = Write(data)
-        queue.async { [handle] in
+        queue.async { [handle, taken] in
             guard let data = write.take() else { return }
+            taken(data)
             do {
                 try handle.write(contentsOf: data)
             } catch {

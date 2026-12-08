@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Stands in for `codex`. `mcp list` reports no servers of the reader's own. `app-server` logs each
 // method to $TC_CODEX_STUB_ROOT/received, answers every request with an empty result, holds after
-// `pause` until a `resume` file appears, and logs `eof` once its input ends.
+// `pause` until a `resume` file appears, and logs `eof` once its input ends. Its pid is in `pid`.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -15,6 +15,7 @@ const root = process.env.TC_CODEX_STUB_ROOT;
 const record = (entry) => fs.appendFileSync(path.join(root, "received"), entry + "\n");
 const send = (message) => fs.writeSync(1, JSON.stringify(message) + "\n");
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+fs.writeFileSync(path.join(root, "pid"), String(process.pid));
 
 function* lines() {
     const chunk = Buffer.alloc(65_536);

@@ -83,11 +83,13 @@ extension AIProviderTests {
         #expect(try codex.received().contains("bulk\nbarrier\n"))
     }
 
+    /// Stop's backstop is held, so the stub can only leave through the end of its input.
     @MainActor
     @Test(.timeLimit(.minutes(1)))
     func stopRetiresQueuedWritesAndClosesInputAfterTheInFlightFrame() async throws {
         let codex = try await PausedCodex()
         let bulk = codex.sendBulk()
+        try await codex.waitUntilTaken("bulk")
         let queued = Task.immediate { try await codex.client.request(method: "stopped") }
         codex.client.stop()
         _ = await bulk.result
@@ -99,6 +101,17 @@ extension AIProviderTests {
         #expect(!received.contains("stopped"), "Stop retires writes still waiting on the queue")
         #expect(received.hasSuffix("bulk\neof\n"), "the in-flight frame arrives whole, then the input ends")
     }
+
+    /// The paused stub never reads its input, so only Stop's backstop can end it.
+    @MainActor
+    @Test(.timeLimit(.minutes(1)))
+    func stopTerminatesCodexThatNeverReadsItsClosedInputOnceTheGraceEnds() async throws {
+        let codex = try await PausedCodex()
+        let processEnded = try codex.processExit()
+        codex.client.stop()
+        codex.endStopGrace()
+        await processEnded()
+    }
 }
 
 @MainActor
@@ -106,6 +119,8 @@ private final class PausedCodex {
     let client: CodexAppServerClient
     private let scratch: ScratchDirectory
     private let root: URL
+    private let grace = AsyncStream<Void>.makeStream()
+    private let taken = AsyncStream<String>.makeStream()
 
     init() async throws {
         scratch = try ScratchDirectory("codex-app-server")
@@ -115,18 +130,60 @@ private final class PausedCodex {
         let stub = try await NodeScript("AI/codex-app-server-stub.js", in: scratch, named: "codex")
         let launch = InstalledAILaunch(
             commandPath: stub.executable.path, environment: ["TC_CODEX_STUB_ROOT": root.path])
-        client = CodexAppServerClient(workspace: scratch.url.appending(path: "workspace"))
+        let graceEnded = Task { [events = grace.stream] in for await _ in events {} }
+        client = CodexAppServerClient(
+            workspace: scratch.url.appending(path: "workspace"),
+            stopGrace: { await graceEnded.value },
+            frameTaken: { [taken = taken.continuation] in taken.yield(Self.method(of: $0) ?? "") })
         client.launchSettings = { launch }
         try await client.start()
         _ = try await client.request(method: "pause")
     }
 
+    deinit { grace.continuation.finish() }
+
     /// Larger than the pipe holds, so it stays in flight until Codex reads again.
     func sendBulk() -> Task<[String: JSONValue], Error> {
         Task.immediate { [client] in
+            // Longer than the test's limit, so only the test's own steps settle the request.
             try await client.request(
                 method: "bulk", params: ["data": String(repeating: "x", count: 4_000_000)],
-                timeout: .seconds(5))
+                timeout: .seconds(3_600))
+        }
+    }
+
+    /// The writer has handed the frame to the pipe, so Stop can no longer retire it.
+    func waitUntilTaken(_ method: String) async throws {
+        for await taken in taken.stream where taken == method { return }
+        throw CancellationError()
+    }
+
+    func endStopGrace() {
+        grace.continuation.finish()
+    }
+
+    /// Watched from before Stop, so an exit can never come and go unseen.
+    func processExit() throws -> @Sendable () async -> Void {
+        let text = try String(contentsOf: root.appending(path: "pid"), encoding: .utf8)
+        return Self.endOfProcess(try #require(pid_t(text)))
+    }
+
+    /// Awaited in the caller's task, so the test's time limit ends the wait too.
+    nonisolated private static func endOfProcess(_ pid: pid_t) -> @Sendable () async -> Void {
+        let (exits, exited) = AsyncStream.makeStream(of: Void.self)
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .global())
+        source.setEventHandler { exited.finish() }
+        source.activate()
+        return {
+            defer { source.cancel() }
+            for await _ in exits {}
+        }
+    }
+
+    nonisolated private static func method(of frame: Data) -> String? {
+        switch CodexAppServerProtocol.parse(frame) {
+        case .request(_, let method, _), .notification(let method, _): method
+        default: nil
         }
     }
 
@@ -149,7 +206,7 @@ private final class PausedCodex {
         try await Self.waitForLastLine("eof", in: root.appending(path: "received"))
     }
 
-    /// Woken by each write to the log rather than by a timer; Stop's own backstop would kill it.
+    /// Woken by each write to the log rather than by a timer.
     nonisolated private static func waitForLastLine(_ line: String, in log: URL) async throws {
         let descriptor = open(log.path, O_EVTONLY)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }

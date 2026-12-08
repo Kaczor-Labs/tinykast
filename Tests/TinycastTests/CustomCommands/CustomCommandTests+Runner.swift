@@ -126,23 +126,22 @@ extension CustomCommandTests {
         #expect(lines.last == "20000")
     }
 
-    /// Stopped once the prompt shows, so a slow shell start under load cannot race the stop.
-    @Test func stopEndsACommandWaitingAtAPromptWithinTheGracePeriod() async {
-        let session = ShellCommandRunner.stream("printf 'Continue? '; sleep 5")
-        var stoppedAt: ContinuousClock.Instant?
+    /// With no force-kill backstop and a command that outlives the time limit, only SIGTERM ends it.
+    @Test func stopEndsACommandWaitingAtAPromptWithoutTheForceKill() async {
+        let session = ShellCommandRunner.stream("printf 'Continue? '; sleep 600", stopGrace: .never)
+        var stopped = false
         var result: ShellCommandResult?
         for await event in session.events {
             switch event {
             case .output(let text):
-                guard stoppedAt == nil, text.contains("Continue?") else { continue }
-                stoppedAt = .now
+                guard !stopped, text.contains("Continue?") else { continue }
+                stopped = true
                 session.stop()
             case .finished(let finished):
                 result = finished
             }
         }
         #expect(result?.termination == .stopped)
-        #expect(stoppedAt.map { $0.duration(to: .now) < .seconds(1.5) } == true)
     }
 
     @Test func aStreamedRunReportsItsExitStatus() async {
